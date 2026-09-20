@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/models/installment.dart';
 import '../../../../core/models/loan.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -6,56 +7,237 @@ import '../../../../core/widgets/soft_card.dart';
 
 class LoansScreen extends StatefulWidget {
   const LoansScreen({super.key});
-  @override State<LoansScreen> createState() => _LoansScreenState();
+  @override
+  State<LoansScreen> createState() => _LoansScreenState();
 }
 
 class _LoansScreenState extends State<LoansScreen> {
   int tab = 0;
-  @override Widget build(BuildContext context) => AnimatedBuilder(animation: appState, builder: (_, __) => CustomScrollView(
-    key: const ValueKey('loans'), physics: const BouncingScrollPhysics(), slivers: [
-      SliverPadding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 24), sliver: SliverList(delegate: SliverChildListDelegate([
-        Row(children: [const Expanded(child: Text('وام‌ها و اقساط', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.ink))), IconButton(onPressed: () {}, icon: const Icon(Icons.notifications_none_rounded))]),
-        const SizedBox(height: 14),
-        Container(padding: const EdgeInsets.all(5), decoration: BoxDecoration(color: const Color(0xFFEDEDE8), borderRadius: BorderRadius.circular(17)), child: Row(children: [
-          Expanded(child: _TabPill(text: 'وام‌های من', active: tab == 0, onTap: () => setState(() => tab = 0))),
-          Expanded(child: _TabPill(text: 'اقساط', active: tab == 1, onTap: () => setState(() => tab = 1))),
-        ])),
-        const SizedBox(height: 18),
-        if (tab == 0)
-          for (final loan in appState.loans) Padding(padding: const EdgeInsets.only(bottom: 14), child: _LoanCard(loan: loan))
-        else
-          const _InstallmentsView(),
-      ]))),
-    ],
-  ));
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: appState,
+        builder: (_, __) => CustomScrollView(
+          key: const ValueKey('loans'),
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  Row(children: [
+                    const Expanded(child: Text('وام‌ها و اقساط', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.ink))),
+                    IconButton(onPressed: () => _showLoanInfo(context), icon: const Icon(Icons.info_outline_rounded)),
+                  ]),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(color: const Color(0xFFEDEDE8), borderRadius: BorderRadius.circular(17)),
+                    child: Row(children: [
+                      Expanded(child: _TabPill(text: 'وام‌های من', active: tab == 0, onTap: () => setState(() => tab = 0))),
+                      Expanded(child: _TabPill(text: 'اقساط', active: tab == 1, onTap: () => setState(() => tab = 1))),
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                  if (tab == 0)
+                    for (final loan in appState.loans) Padding(padding: const EdgeInsets.only(bottom: 14), child: _LoanCard(loan: loan))
+                  else
+                    const _InstallmentsView(),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  void _showLoanInfo(BuildContext context) => showModalBottomSheet(
+        context: context,
+        showDragHandle: true,
+        backgroundColor: AppColors.surface,
+        builder: (_) => const Padding(
+          padding: EdgeInsets.fromLTRB(20, 8, 20, 30),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('مدیریت وام‌ها', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            SizedBox(height: 10),
+            Text('در این بخش می‌توانی وضعیت وام، اقساط پرداخت‌شده، سررسید بعدی و جزئیات تأخیر را ببینی.'),
+          ]),
+        ),
+      );
 }
 
 class _TabPill extends StatelessWidget {
   const _TabPill({required this.text, required this.active, required this.onTap});
-  final String text; final bool active; final VoidCallback onTap;
-  @override Widget build(BuildContext context) => InkWell(borderRadius: BorderRadius.circular(14), onTap: onTap, child: Container(padding: const EdgeInsets.symmetric(vertical: 12), decoration: BoxDecoration(color: active ? AppColors.primary : Colors.transparent, borderRadius: BorderRadius.circular(14)), alignment: Alignment.center, child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: active ? Colors.white : AppColors.muted))));
+  final String text;
+  final bool active;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(color: active ? AppColors.primary : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+          alignment: Alignment.center,
+          child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: active ? Colors.white : AppColors.muted)),
+        ),
+      );
 }
 
 class _LoanCard extends StatelessWidget {
   const _LoanCard({required this.loan});
   final Loan loan;
-  @override Widget build(BuildContext context) => SoftCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Row(children: [Container(width: 44, height: 44, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.account_balance_wallet_rounded, color: AppColors.primary)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(loan.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)), const SizedBox(height: 3), Text(loan.overdueDays > 0 ? '${loan.overdueDays} روز تأخیر' : 'در حال بازپرداخت', style: TextStyle(color: loan.overdueDays > 0 ? AppColors.danger : AppColors.muted, fontSize: 11))])), Text(_money(loan.amount), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))]),
-    const SizedBox(height: 18), ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: loan.progress, minHeight: 8, backgroundColor: AppColors.primarySoft, color: AppColors.primary)),
-    const SizedBox(height: 9), Row(children: [Text('${loan.paidInstallments} قسط پرداخت شده', style: const TextStyle(fontSize: 11, color: AppColors.muted)), const Spacer(), Text('${loan.remainingInstallments} قسط باقی مانده', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.ink))]),
-    const SizedBox(height: 14), Row(children: [Expanded(child: OutlinedButton(onPressed: () => _loanDetails(context, loan), child: const Text('جزئیات'))), const SizedBox(width: 10), Expanded(child: FilledButton(onPressed: loan.remainingInstallments == 0 ? null : () { appState.payInstallment(loan); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('قسط به‌صورت آزمایشی ثبت شد.'))); }, child: const Text('ثبت پرداخت')))]),
-  ]));
+  @override
+  Widget build(BuildContext context) => SoftCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(width: 44, height: 44, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.account_balance_wallet_rounded, color: AppColors.primary)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(loan.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              const SizedBox(height: 3),
+              Text(loan.overdueDays > 0 ? '${loan.overdueDays} روز تأخیر' : 'در حال بازپرداخت', style: TextStyle(color: loan.overdueDays > 0 ? AppColors.danger : AppColors.muted, fontSize: 11)),
+            ])),
+            Text(_money(loan.amount), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+          ]),
+          const SizedBox(height: 18),
+          ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: loan.progress, minHeight: 8, backgroundColor: AppColors.primarySoft, color: AppColors.primary)),
+          const SizedBox(height: 9),
+          Row(children: [
+            Text('${loan.paidInstallments} قسط پرداخت شده', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+            const Spacer(),
+            Text('${loan.remainingInstallments} قسط باقی مانده', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.ink)),
+          ]),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(child: OutlinedButton(onPressed: () => _openDetails(context, loan), child: const Text('جزئیات کامل'))),
+            const SizedBox(width: 10),
+            Expanded(child: FilledButton(onPressed: loan.remainingInstallments == 0 ? null : () => _pay(context, loan), child: const Text('پرداخت قسط'))),
+          ]),
+        ]),
+      );
+
+  void _pay(BuildContext context, Loan loan) {
+    appState.payInstallment(loan);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('قسط به‌صورت آزمایشی ثبت شد.')));
+  }
+
+  void _openDetails(BuildContext context, Loan loan) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => LoanDetailsScreen(loan: loan)));
 }
 
 class _InstallmentsView extends StatelessWidget {
   const _InstallmentsView();
-  @override Widget build(BuildContext context) => Column(children: [
-    for (final loan in appState.loans)
-      for (var i = 0; i < loan.remainingInstallments.clamp(0, 3); i++)
-        Padding(padding: const EdgeInsets.only(bottom: 10), child: SoftCard(padding: const EdgeInsets.all(15), child: Row(children: [Container(width: 44, height: 44, decoration: BoxDecoration(color: AppColors.peachSoft, borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.event_rounded, color: AppColors.warning)), const SizedBox(width: 11), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('${loan.title} • قسط ${loan.paidInstallments + i + 1}', style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 3), Text(i == 0 ? 'سررسید بعدی: ${loan.dueDate}' : 'قسط بعدی', style: const TextStyle(fontSize: 10, color: AppColors.muted))])), Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Text(_money(loan.installmentAmount), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)), const Text('تومان', style: TextStyle(fontSize: 9, color: AppColors.muted))])]))),
-  ]);
+  @override
+  Widget build(BuildContext context) {
+    final nextItems = appState.loans.expand(appState.installmentsFor).where((e) => e.status != InstallmentStatus.paid).take(8).toList();
+    if (nextItems.isEmpty) return const _EmptyLoansState();
+    return Column(children: [
+      SoftCard(
+        color: AppColors.primarySoft,
+        child: Row(children: [
+          const Icon(Icons.event_available_rounded, color: AppColors.primary),
+          const SizedBox(width: 10),
+          Expanded(child: Text('${nextItems.length} قسط در انتظار پرداخت', style: const TextStyle(fontWeight: FontWeight.w800))),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      for (final installment in nextItems) Padding(padding: const EdgeInsets.only(bottom: 10), child: _InstallmentTile(installment: installment)),
+    ]);
+  }
 }
 
-void _loanDetails(BuildContext context, Loan loan) => showModalBottomSheet(context: context, showDragHandle: true, backgroundColor: AppColors.surface, builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 28), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text(loan.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)), const SizedBox(height: 18), _DetailRow('مبلغ وام', '${_money(loan.amount)} تومان'), _DetailRow('قسط ماهانه', '${_money(loan.installmentAmount)} تومان'), _DetailRow('پرداخت شده', '${loan.paidInstallments} از ${loan.totalInstallments}'), _DetailRow('مانده', '${_money(loan.remainingAmount)} تومان'), _DetailRow('سررسید بعدی', loan.dueDate)]))));
-class _DetailRow extends StatelessWidget { const _DetailRow(this.title, this.value); final String title, value; @override Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(children: [Text(title, style: const TextStyle(color: AppColors.muted)), const Spacer(), Text(value, style: const TextStyle(fontWeight: FontWeight.w800))])); }
+class _InstallmentTile extends StatelessWidget {
+  const _InstallmentTile({required this.installment});
+  final LoanInstallment installment;
+  @override
+  Widget build(BuildContext context) {
+    final overdue = installment.status == InstallmentStatus.overdue;
+    return SoftCard(
+      padding: const EdgeInsets.all(15),
+      child: Row(children: [
+        Container(width: 44, height: 44, decoration: BoxDecoration(color: overdue ? AppColors.peachSoft : AppColors.primarySoft, borderRadius: BorderRadius.circular(14)), child: Icon(overdue ? Icons.warning_amber_rounded : Icons.event_rounded, color: overdue ? AppColors.danger : AppColors.primary)),
+        const SizedBox(width: 11),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('قسط ${installment.number}', style: const TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 3),
+          Text(overdue ? 'سررسید گذشته • ${installment.dueDate}' : 'سررسید: ${installment.dueDate}', style: TextStyle(fontSize: 10, color: overdue ? AppColors.danger : AppColors.muted)),
+        ])),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(_money(installment.totalPayable), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+          const Text('تومان', style: TextStyle(fontSize: 9, color: AppColors.muted)),
+        ]),
+      ]),
+    );
+  }
+}
+
+class LoanDetailsScreen extends StatelessWidget {
+  const LoanDetailsScreen({super.key, required this.loan});
+  final Loan loan;
+
+  @override
+  Widget build(BuildContext context) {
+    final installments = appState.installmentsFor(loan);
+    return Scaffold(
+      appBar: AppBar(title: const Text('جزئیات وام')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 30), children: [
+        SoftCard(
+          color: AppColors.primarySoft,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(loan.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(child: _Summary(title: 'مبلغ وام', value: _money(loan.amount))),
+              Expanded(child: _Summary(title: 'مانده', value: _money(loan.remainingAmount))),
+            ]),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(child: _Summary(title: 'قسط ماهانه', value: _money(loan.installmentAmount))),
+              Expanded(child: _Summary(title: 'پرداخت شده', value: '${loan.paidInstallments} از ${loan.totalInstallments}')),
+            ]),
+          ]),
+        ),
+        const SizedBox(height: 22),
+        const Text('برنامه اقساط', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 10),
+        for (final item in installments) Padding(padding: const EdgeInsets.only(bottom: 9), child: _ScheduleTile(installment: item)),
+      ]),
+    );
+  }
+}
+
+class _ScheduleTile extends StatelessWidget {
+  const _ScheduleTile({required this.installment});
+  final LoanInstallment installment;
+  @override
+  Widget build(BuildContext context) {
+    final status = installment.status;
+    final Color iconColor = status == InstallmentStatus.paid ? AppColors.success : status == InstallmentStatus.overdue ? AppColors.danger : AppColors.primary;
+    final IconData icon = status == InstallmentStatus.paid ? Icons.check_circle_rounded : status == InstallmentStatus.overdue ? Icons.warning_amber_rounded : Icons.schedule_rounded;
+    final String label = status == InstallmentStatus.paid ? 'پرداخت شده' : status == InstallmentStatus.overdue ? 'معوق' : status == InstallmentStatus.next ? 'قسط بعدی' : 'آتی';
+    return SoftCard(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      child: Row(children: [
+        Icon(icon, color: iconColor, size: 24),
+        const SizedBox(width: 11),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('قسط ${installment.number}', style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 3), Text('${installment.dueDate} • $label', style: TextStyle(fontSize: 10, color: status == InstallmentStatus.overdue ? AppColors.danger : AppColors.muted))])),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Text(_money(installment.amount), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900)), if (installment.lateFee > 0) Text('+ ${_money(installment.lateFee)} جریمه', style: const TextStyle(fontSize: 9, color: AppColors.danger))]),
+      ]),
+    );
+  }
+}
+
+class _Summary extends StatelessWidget {
+  const _Summary({required this.title, required this.value});
+  final String title;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 10, color: AppColors.muted)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900))]);
+}
+
+class _EmptyLoansState extends StatelessWidget {
+  const _EmptyLoansState();
+  @override
+  Widget build(BuildContext context) => SoftCard(child: Column(children: [const Icon(Icons.task_alt_rounded, color: AppColors.primary, size: 42), const SizedBox(height: 10), const Text('قسط معوقی وجود ندارد', style: TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 5), Text('همه پرداخت‌ها مرتب هستند.', style: TextStyle(color: AppColors.muted, fontSize: 11))]));
+}
+
 String _money(int value) => value.toString().replaceAllMapped(RegExp(r'(?<!^)(?=(\d{3})+$)'), (_) => ',');
