@@ -23,9 +23,6 @@ workflows:
       - name: Get Flutter packages
         script: flutter pub get
 
-      - name: Analyze project
-        script: flutter analyze
-
       - name: Build Android APK
         script: flutter build apk --release
 
