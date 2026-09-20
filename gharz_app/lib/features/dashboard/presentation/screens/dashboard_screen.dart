@@ -65,9 +65,73 @@ class _Header extends StatelessWidget { const _Header(); @override Widget build(
   Stack(children: [IconButton(onPressed: () => _showNotifications(context), icon: const Icon(Icons.notifications_none_rounded, size: 28)), Positioned(right: 11, top: 10, child: Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.danger, shape: BoxShape.circle)))])
 ]); }
 
-void _showNotifications(BuildContext context) => showModalBottomSheet(context: context, showDragHandle: true, backgroundColor: AppColors.surface, builder: (_) => const SafeArea(child: Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 28), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text('اعلان‌ها', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)), SizedBox(height: 18), ListTile(leading: CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.event_available_rounded, color: AppColors.primary)), title: Text('قسط مهر نزدیک است'), subtitle: Text('۱۰ روز تا سررسید باقی مانده است.')), ListTile(leading: CircleAvatar(backgroundColor: AppColors.peachSoft, child: Icon(Icons.stars_rounded, color: AppColors.warning)), title: Text('امتیاز وام شما به‌روزرسانی شد'), subtitle: Text('امتیاز فعلی: ۷,۸۵۰'))])));
+void _showNotifications(BuildContext context) => showModalBottomSheet(context: context, showDragHandle: true, backgroundColor: AppColors.surface, builder: (_) => const SafeArea(child: Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 28), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text('اعلان‌ها', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)), SizedBox(height: 18), ListTile(leading: CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.event_available_rounded, color: AppColors.primary)), title: Text('قسط مهر نزدیک است'), subtitle: Text('۱۰ روز تا سررسید باقی مانده است.')), ListTile(leading: CircleAvatar(backgroundColor: AppColors.peachSoft, child: Icon(Icons.stars_rounded, color: AppColors.warning)), title: Text('امتیاز وام شما به‌روزرسانی شد'), subtitle: Text('امتیاز فعلی: ۷,۸۵۰'))]))));
 
-class _BalanceCard extends StatelessWidget { const _BalanceCard(); @override Widget build(BuildContext context) { final state = appState; return Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFFF0F8F0), Color(0xFFDDEFE4)]), borderRadius: BorderRadius.circular(28), border: Border.all(color: const Color(0xFFD8EBDD)), boxShadow: const [BoxShadow(color: Color(0x143B6B57), blurRadius: 28, offset: Offset(0, 12))]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Icon(Icons.account_balance_rounded, color: AppColors.primary, size: 20), const SizedBox(width: 8), const Text('موجودی حساب من', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)), const Spacer(), IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints(), onPressed: state.toggleBalanceVisibility, icon: Icon(state.balanceVisible ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20, color: AppColors.primaryDark))]), const SizedBox(height: 12), Text(state.balanceVisible ? '۲۵,۸۰۰,۰۰۰' : '••••••••', style: const TextStyle(fontSize: 31, fontWeight: FontWeight.w900, letterSpacing: -.5, color: AppColors.ink)), const SizedBox(height: 2), const Text('تومان', style: TextStyle(fontSize: 13, color: AppColors.muted)), const SizedBox(height: 18), Row(children: [const _MiniStat(title: 'پس‌انداز', value: '۱۸,۵۰۰,۰۰۰'), Container(width: 1, height: 35, color: Color(0x225F8F7A)), const _MiniStat(title: 'بلاعوض', value: '۲,۳۰۰,۰۰۰')])]))); } }
+class _BalanceCard extends StatelessWidget {
+  const _BalanceCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = appState;
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFFF0F8F0), Color(0xFFDDEFE4)],
+        ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: const Color(0xFFD8EBDD)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x143B6B57),
+            blurRadius: 28,
+            offset: Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.account_balance_rounded, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              const Text('موجودی حساب من', style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.w600)),
+              const Spacer(),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: state.toggleBalanceVisibility,
+                icon: Icon(
+                  state.balanceVisible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  size: 20,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            state.balanceVisible ? '۲۵,۸۰۰,۰۰۰' : '••••••••',
+            style: const TextStyle(fontSize: 31, fontWeight: FontWeight.w900, letterSpacing: -.5, color: AppColors.ink),
+          ),
+          const SizedBox(height: 2),
+          const Text('تومان', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              const _MiniStat(title: 'پس‌انداز', value: '۱۸,۵۰۰,۰۰۰'),
+              Container(width: 1, height: 35, color: Color(0x225F8F7A)),
+              const _MiniStat(title: 'بلاعوض', value: '۲,۳۰۰,۰۰۰'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
 class _MiniStat extends StatelessWidget { const _MiniStat({required this.title, required this.value}); final String title, value; @override Widget build(BuildContext context) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 11, color: AppColors.muted)), const SizedBox(height: 3), Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.ink))])); }
 
 class _NextInstallmentCard extends StatelessWidget {

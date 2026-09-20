@@ -52,7 +52,7 @@ class _FundSummary extends StatelessWidget {
         color: AppColors.primarySoft,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const Expanded(child: Text(MockData.fund.name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
+            Expanded(child: Text(MockData.fund.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
             Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)), child: Text(MockData.fund.planTitle, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.primary))),
           ]),
           const SizedBox(height: 18),
