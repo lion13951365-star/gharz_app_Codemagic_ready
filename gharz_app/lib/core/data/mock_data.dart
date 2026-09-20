@@ -40,6 +40,7 @@ class MockData {
       totalInstallments: 12,
       paidInstallments: 5,
       dueDate: '۱۴۰۵/۰۸/۰۱',
+      overdueDays: 3,
     ),
   ];
 

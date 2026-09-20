@@ -4,6 +4,7 @@ import '../models/installment.dart';
 import '../models/loan.dart';
 import '../models/member.dart';
 import '../models/transaction.dart';
+import '../finance/financial_engine.dart';
 
 final appState = AppState();
 
@@ -29,6 +30,8 @@ class AppState extends ChangeNotifier {
     LoanRequest(id: 'r3', memberName: 'سارا محمدی', amount: 60000000, term: 24, date: '۱۴۰۵/۰۶/۲۱'),
   ];
   int balance = MockData.member.balance;
+  int memberScore = MockData.member.score;
+  final financialEngine = const FinancialEngine();
 
   void toggleManagerMode() {
     managerMode = !managerMode;
@@ -80,27 +83,46 @@ class AppState extends ChangeNotifier {
                 : next
                     ? InstallmentStatus.next
                     : InstallmentStatus.upcoming,
-        lateFee: overdue ? loan.overdueDays * 50000 : 0,
+        lateFee: overdue ? financialEngine.lateFee(loan.overdueDays) : 0,
       );
     });
   }
 
+  LoanInstallment? nextInstallmentFor(Loan loan) {
+    if (loan.remainingInstallments <= 0) return null;
+    return financialEngine.nextInstallment(loan);
+  }
+
+  int get totalOutstandingLoans => loans.fold(0, (sum, loan) => sum + financialEngine.remainingPrincipal(loan));
+
+  int get overdueLoanCount => loans.where((loan) => loan.overdueDays > 0).length;
+
+  bool canPayInstallment(Loan loan) {
+    final installment = nextInstallmentFor(loan);
+    return installment != null && financialEngine.payable(installment) <= balance;
+  }
+
   void payInstallment(Loan loan) {
-    if (loan.paidInstallments >= loan.totalInstallments) return;
+    final installment = nextInstallmentFor(loan);
+    if (installment == null) return;
+
+    final payable = financialEngine.payable(installment);
     loan.paidInstallments++;
     loan.overdueDays = 0;
-    balance -= loan.installmentAmount;
+    balance -= payable;
+
     transactions.insert(
       0,
       AccountTransaction(
         id: 'payment-${DateTime.now().millisecondsSinceEpoch}',
-        title: 'پرداخت قسط ${loan.title}',
+        title: installment.lateFee > 0 ? 'پرداخت قسط + جریمه ${loan.title}' : 'پرداخت قسط ${loan.title}',
         date: '۱۴۰۵/۰۶/۲۱',
-        amount: loan.installmentAmount,
+        amount: payable,
         type: TransactionType.installment,
         inflow: false,
       ),
     );
+    memberScore = financialEngine.calculateScore(baseScore: MockData.member.score, loans: loans);
     notifyListeners();
   }
 

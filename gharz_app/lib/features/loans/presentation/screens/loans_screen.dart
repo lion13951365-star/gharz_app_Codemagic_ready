@@ -111,14 +111,16 @@ class _LoanCard extends StatelessWidget {
           Row(children: [
             Expanded(child: OutlinedButton(onPressed: () => _openDetails(context, loan), child: const Text('جزئیات کامل'))),
             const SizedBox(width: 10),
-            Expanded(child: FilledButton(onPressed: loan.remainingInstallments == 0 ? null : () => _pay(context, loan), child: const Text('پرداخت قسط'))),
+            Expanded(child: FilledButton(onPressed: loan.remainingInstallments == 0 || !appState.canPayInstallment(loan) ? null : () => _pay(context, loan), child: const Text('پرداخت قسط'))),
           ]),
         ]),
       );
 
   void _pay(BuildContext context, Loan loan) {
     appState.payInstallment(loan);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('قسط به‌صورت آزمایشی ثبت شد.')));
+    final next = appState.nextInstallmentFor(loan);
+    if (next == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('پرداخت ${_money(next.totalPayable)} تومان ثبت شد.')));
   }
 
   void _openDetails(BuildContext context, Loan loan) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => LoanDetailsScreen(loan: loan)));

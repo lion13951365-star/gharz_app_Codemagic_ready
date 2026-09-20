@@ -40,10 +40,10 @@ class _AccountScreenState extends State<AccountScreen> {
                       const SizedBox(height: 10),
                       Text('${_money(appState.balance)} تومان', style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 16),
-                      const Row(children: [
-                        Expanded(child: _Stat(title: 'سهم ماهانه', value: '۸,۰۰۰,۰۰۰')),
-                        Expanded(child: _Stat(title: 'پس‌انداز', value: '۱۸,۵۰۰,۰۰۰')),
-                        Expanded(child: _Stat(title: 'بلاعوض', value: '۲,۳۰۰,۰۰۰')),
+                      Row(children: [
+                        _Stat(title: 'مانده وام', value: _money(appState.totalOutstandingLoans)),
+                        _Stat(title: 'امتیاز', value: '${appState.memberScore}'),
+                        _Stat(title: 'معوق', value: '${appState.overdueLoanCount}'),
                       ]),
                     ]),
                   ),
@@ -78,7 +78,7 @@ class _AccountScreenState extends State<AccountScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('فیلتر گردش حساب', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
           const SizedBox(height: 14),
-          for (final type in <TransactionType?>[null, TransactionType.share, TransactionType.savings, TransactionType.donation, TransactionType.installment])
+          for (final type in <TransactionType?>[null, TransactionType.share, TransactionType.savings, TransactionType.donation, TransactionType.installment, TransactionType.loanDisbursement])
             ListTile(
               title: Text(_label(type)),
               trailing: filter == type ? const Icon(Icons.check_rounded, color: AppColors.primary) : null,
