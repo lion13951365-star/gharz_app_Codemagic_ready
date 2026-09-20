@@ -2,15 +2,32 @@ import 'package:flutter/foundation.dart';
 import '../data/mock_data.dart';
 import '../models/installment.dart';
 import '../models/loan.dart';
+import '../models/member.dart';
 import '../models/transaction.dart';
 
 final appState = AppState();
+
+class LoanRequest {
+  LoanRequest({required this.id, required this.memberName, required this.amount, required this.term, required this.date, this.status = 'در انتظار'});
+  final String id;
+  final String memberName;
+  final int amount;
+  final int term;
+  final String date;
+  String status;
+}
 
 class AppState extends ChangeNotifier {
   bool managerMode = false;
   bool balanceVisible = true;
   final loans = MockData.loans;
   final transactions = List<AccountTransaction>.from(MockData.transactions);
+  final members = List<Member>.from(MockData.members);
+  final loanRequests = <LoanRequest>[
+    LoanRequest(id: 'r1', memberName: 'مریم احمدی', amount: 40000000, term: 16, date: '۱۴۰۵/۰۶/۱۹'),
+    LoanRequest(id: 'r2', memberName: 'حسین کریمی', amount: 25000000, term: 12, date: '۱۴۰۵/۰۶/۲۰'),
+    LoanRequest(id: 'r3', memberName: 'سارا محمدی', amount: 60000000, term: 24, date: '۱۴۰۵/۰۶/۲۱'),
+  ];
   int balance = MockData.member.balance;
 
   void toggleManagerMode() {
@@ -20,6 +37,29 @@ class AppState extends ChangeNotifier {
 
   void toggleBalanceVisibility() {
     balanceVisible = !balanceVisible;
+    notifyListeners();
+  }
+
+  void addMember({required String name, required String phone}) {
+    members.insert(0, Member(
+      id: 'm-${DateTime.now().millisecondsSinceEpoch}',
+      name: name,
+      phone: phone,
+      joinDate: '۱۴۰۵/۰۶/۲۱',
+      score: 0,
+      balance: 0,
+      activeLoans: 0,
+    ));
+    notifyListeners();
+  }
+
+  void approveRequest(LoanRequest request) {
+    request.status = 'تأیید شد';
+    notifyListeners();
+  }
+
+  void rejectRequest(LoanRequest request) {
+    request.status = 'رد شد';
     notifyListeners();
   }
 

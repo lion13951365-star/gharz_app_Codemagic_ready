@@ -1,144 +1,214 @@
 import 'package:flutter/material.dart';
 import '../../../../core/data/mock_data.dart';
+import '../../../../core/models/member.dart';
+import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/section_title.dart';
 import '../../../../core/widgets/soft_card.dart';
 
-class ManagerDashboardScreen extends StatelessWidget {
+class ManagerDashboardScreen extends StatefulWidget {
   const ManagerDashboardScreen({super.key});
+  @override
+  State<ManagerDashboardScreen> createState() => _ManagerDashboardScreenState();
+}
+
+class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
+  String query = '';
 
   @override
-  Widget build(BuildContext context) => CustomScrollView(
-        key: const ValueKey('manager'),
-        physics: const BouncingScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                Row(children: [
-                  const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('مدیریت صندوق', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.ink)),
-                    SizedBox(height: 4),
-                    Text('نمای کلی عملکرد صندوق', style: TextStyle(fontSize: 11, color: AppColors.muted)),
-                  ])),
-                  Container(width: 46, height: 46, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.account_balance_rounded, color: AppColors.primary)),
-                ]),
-                const SizedBox(height: 18),
-                const _FundSummary(),
-                const SizedBox(height: 22),
-                const SectionTitle(title: 'دسترسی مدیریت'),
-                const SizedBox(height: 12),
-                const _ManagerActions(),
-                const SizedBox(height: 24),
-                const SectionTitle(title: 'اعضا', action: 'مشاهده همه'),
-                const SizedBox(height: 10),
-                const _MemberList(),
-                const SizedBox(height: 24),
-                const SectionTitle(title: 'وضعیت وام‌ها'),
-                const SizedBox(height: 10),
-                const _LoanSummary(),
-              ]),
-            ),
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: appState,
+        builder: (_, __) {
+          final filtered = appState.members.where((m) => m.name.contains(query) || m.phone.contains(query)).toList();
+          return CustomScrollView(
+            key: const ValueKey('manager'),
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    _Header(onRefresh: () => setState(() {})),
+                    const SizedBox(height: 18),
+                    const _FundSummary(),
+                    const SizedBox(height: 22),
+                    const SectionTitle(title: 'دسترسی مدیریت'),
+                    const SizedBox(height: 12),
+                    _ManagerActions(onAddMember: () => _showAddMember(context)),
+                    const SizedBox(height: 24),
+                    SectionTitle(title: 'اعضا', action: '${filtered.length} نفر'),
+                    const SizedBox(height: 10),
+                    TextField(
+                      onChanged: (value) => setState(() => query = value),
+                      decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'جستجوی نام یا شماره عضو'),
+                    ),
+                    const SizedBox(height: 10),
+                    _MemberList(members: filtered, onTap: (member) => _showMember(context, member)),
+                    const SizedBox(height: 24),
+                    const SectionTitle(title: 'درخواست‌های وام', action: 'بررسی'),
+                    const SizedBox(height: 10),
+                    const _RequestList(),
+                    const SizedBox(height: 24),
+                    const SectionTitle(title: 'گزارش سریع'),
+                    const SizedBox(height: 10),
+                    _ReportCard(onTap: () => _showReports(context)),
+                  ]),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+
+  Future<void> _showAddMember(BuildContext context) async {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('افزودن عضو'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
+          const SizedBox(height: 10),
+          TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          FilledButton(
+            onPressed: () {
+              if (name.text.trim().isEmpty || phone.text.trim().isEmpty) return;
+              appState.addMember(name: name.text.trim(), phone: phone.text.trim());
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('عضو به‌صورت آزمایشی اضافه شد.')));
+            },
+            child: const Text('ثبت عضو'),
           ),
         ],
+      ),
+    );
+    name.dispose();
+    phone.dispose();
+  }
+
+  void _showMember(BuildContext context, Member member) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        backgroundColor: AppColors.surface,
+        builder: (_) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                CircleAvatar(radius: 25, backgroundColor: AppColors.primarySoft, child: Text(member.name.substring(0, 1), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900))),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(member.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), Text(member.phone, style: const TextStyle(color: AppColors.muted))])),
+              ]),
+              const SizedBox(height: 20),
+              Row(children: [
+                _MemberMetric(title: 'موجودی', value: _money(member.balance)),
+                _MemberMetric(title: 'امتیاز', value: '${member.score}'),
+                _MemberMetric(title: 'وام فعال', value: '${member.activeLoans}'),
+              ]),
+              const SizedBox(height: 18),
+              SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.receipt_long_outlined), label: const Text('مشاهده گردش حساب'))),
+            ]),
+          ),
+        ),
       );
+
+  void _showReports(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        backgroundColor: AppColors.surface,
+        builder: (_) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Align(alignment: Alignment.centerRight, child: Text('گزارش صندوق', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
+              const SizedBox(height: 18),
+              const _ReportLine(title: 'موجودی تقریبی صندوق', value: '۲۸۶,۴۰۰,۰۰۰ تومان'),
+              const _ReportLine(title: 'دریافت سهم این ماه', value: '۷۸,۰۰۰,۰۰۰ تومان'),
+              const _ReportLine(title: 'مانده وام اعضا', value: '۶۴۰,۰۰۰,۰۰۰ تومان'),
+              const _ReportLine(title: 'اقساط نیازمند پیگیری', value: '۳ مورد'),
+            ]),
+          ),
+        ),
+      );
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.onRefresh});
+  final VoidCallback onRefresh;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('مدیریت صندوق', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.ink)), SizedBox(height: 4), Text('کنترل اعضا، وام‌ها و گردش مالی', style: TextStyle(fontSize: 11, color: AppColors.muted))])),
+        IconButton(onPressed: onRefresh, icon: const Icon(Icons.refresh_rounded)),
+        Container(width: 44, height: 44, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.account_balance_rounded, color: AppColors.primary)),
+      ]);
 }
 
 class _FundSummary extends StatelessWidget {
   const _FundSummary();
   @override
-  Widget build(BuildContext context) => SoftCard(
-        color: AppColors.primarySoft,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(MockData.fund.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),
-            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)), child: Text(MockData.fund.planTitle, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.primary))),
-          ]),
-          const SizedBox(height: 18),
-          const Row(children: [
-            _Kpi(title: 'اعضا', value: '۸۶'),
-            _Kpi(title: 'سهم ماهانه', value: '۱,۰۰۰,۰۰۰'),
-            _Kpi(title: 'وام فعال', value: '۲۳'),
-          ]),
-        ]),
-      );
+  Widget build(BuildContext context) => SoftCard(color: AppColors.primarySoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Expanded(child: Text(MockData.fund.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900))), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)), child: Text(MockData.fund.planTitle, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.primary)))]),
+        const SizedBox(height: 18),
+        const Row(children: [_Kpi(title: 'اعضا', value: '۸۶'), _Kpi(title: 'سهم ماهانه', value: '۱,۰۰۰,۰۰۰'), _Kpi(title: 'وام فعال', value: '۲۳')]),
+      ]));
 }
 
-class _Kpi extends StatelessWidget {
-  const _Kpi({required this.title, required this.value});
-  final String title, value;
-  @override Widget build(BuildContext context) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 9, color: AppColors.muted)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900))]));
-}
+class _Kpi extends StatelessWidget { const _Kpi({required this.title, required this.value}); final String title, value; @override Widget build(BuildContext context) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 9, color: AppColors.muted)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900))])); }
 
 class _ManagerActions extends StatelessWidget {
-  const _ManagerActions();
+  const _ManagerActions({required this.onAddMember});
+  final VoidCallback onAddMember;
   @override
   Widget build(BuildContext context) => Row(children: [
-        Expanded(child: _Action(icon: Icons.group_add_rounded, title: 'افزودن عضو', onTap: () => _info(context, 'افزودن عضو'))),
+        Expanded(child: _Action(icon: Icons.group_add_rounded, title: 'افزودن عضو', onTap: onAddMember)),
         const SizedBox(width: 10),
-        Expanded(child: _Action(icon: Icons.request_quote_rounded, title: 'درخواست‌ها', onTap: () => _info(context, 'درخواست‌های وام'))),
+        Expanded(child: _Action(icon: Icons.request_quote_rounded, title: 'درخواست‌ها', onTap: () => _scrollToRequests(context))),
         const SizedBox(width: 10),
-        Expanded(child: _Action(icon: Icons.assessment_outlined, title: 'گزارش‌ها', onTap: () => _info(context, 'گزارش‌های صندوق'))),
+        Expanded(child: _Action(icon: Icons.assessment_outlined, title: 'گزارش‌ها', onTap: () => _showQuick(context))),
       ]);
 }
 
-class _Action extends StatelessWidget {
-  const _Action({required this.icon, required this.title, required this.onTap});
-  final IconData icon; final String title; final VoidCallback onTap;
-  @override Widget build(BuildContext context) => InkWell(
-        onTap: onTap, borderRadius: BorderRadius.circular(19),
-        child: Container(padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4), decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(19), border: Border.all(color: AppColors.line)), child: Column(children: [Icon(icon, color: AppColors.primary), const SizedBox(height: 8), Text(title, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800))])),
-      );
-}
+void _scrollToRequests(BuildContext context) => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('درخواست‌های وام در همین صفحه قرار دارد.')));
+void _showQuick(BuildContext context) => showDialog(context: context, builder: (_) => AlertDialog(title: const Text('گزارش سریع'), content: const Text('گزارش‌های مالی و عملیاتی در این نسخه به‌صورت آزمایشی نمایش داده می‌شوند.'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('باشه'))]));
+
+class _Action extends StatelessWidget { const _Action({required this.icon, required this.title, required this.onTap}); final IconData icon; final String title; final VoidCallback onTap; @override Widget build(BuildContext context) => InkWell(onTap: onTap, borderRadius: BorderRadius.circular(19), child: Container(padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4), decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(19), border: Border.all(color: AppColors.line)), child: Column(children: [Icon(icon, color: AppColors.primary), const SizedBox(height: 8), Text(title, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800))]))); }
 
 class _MemberList extends StatelessWidget {
-  const _MemberList();
+  const _MemberList({required this.members, required this.onTap});
+  final List<Member> members;
+  final ValueChanged<Member> onTap;
   @override
-  Widget build(BuildContext context) => SoftCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-        child: Column(children: [
-          for (final member in MockData.members)
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(vertical: 2),
-              leading: CircleAvatar(backgroundColor: AppColors.primarySoft, child: Text(member.name.substring(0, 1), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900))),
-              title: Text(member.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-              subtitle: Text('${member.activeLoans} وام فعال • امتیاز ${member.score}', style: const TextStyle(fontSize: 9, color: AppColors.muted)),
-              trailing: Text(_money(member.balance), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-            ),
-        ]),
-      );
+  Widget build(BuildContext context) => SoftCard(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), child: members.isEmpty ? const Padding(padding: EdgeInsets.all(20), child: Center(child: Text('عضوی پیدا نشد'))) : Column(children: [for (final member in members) ListTile(onTap: () => onTap(member), contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), leading: CircleAvatar(backgroundColor: AppColors.primarySoft, child: Text(member.name.substring(0, 1), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900))), title: Text(member.name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)), subtitle: Text('${member.activeLoans} وام فعال • امتیاز ${member.score}', style: const TextStyle(fontSize: 9, color: AppColors.muted)), trailing: Text(_money(member.balance), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)))]));
 }
 
-class _LoanSummary extends StatelessWidget {
-  const _LoanSummary();
+class _RequestList extends StatelessWidget {
+  const _RequestList();
   @override
-  Widget build(BuildContext context) => SoftCard(
-        child: Column(children: [
-          const _ProgressRow(title: 'در حال بازپرداخت', value: 23, total: 31),
-          const SizedBox(height: 16),
-          const _ProgressRow(title: 'تسویه شده', value: 8, total: 31),
-          const SizedBox(height: 16),
-          Row(children: [
-            const Icon(Icons.warning_amber_rounded, color: AppColors.warning),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('۳ قسط نیاز به پیگیری دارند', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
-            TextButton(onPressed: () => _info(context, 'پیگیری اقساط'), child: const Text('مشاهده')),
-          ]),
-        ]),
-      );
+  Widget build(BuildContext context) => Column(children: [for (final request in appState.loanRequests) Padding(padding: const EdgeInsets.only(bottom: 10), child: _RequestTile(request: request))]);
 }
 
-class _ProgressRow extends StatelessWidget {
-  const _ProgressRow({required this.title, required this.value, required this.total});
-  final String title; final int value, total;
+class _RequestTile extends StatelessWidget {
+  const _RequestTile({required this.request});
+  final LoanRequest request;
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Row(children: [Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)), const Spacer(), Text('$value از $total', style: const TextStyle(fontSize: 10, color: AppColors.muted))]),
-        const SizedBox(height: 7),
-        ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: value / total, minHeight: 7, backgroundColor: AppColors.primarySoft, color: AppColors.primary)),
-      ]);
+  Widget build(BuildContext context) {
+    final pending = request.status == 'در انتظار';
+    return SoftCard(padding: const EdgeInsets.all(15), child: Column(children: [
+      Row(children: [const Icon(Icons.request_quote_rounded, color: AppColors.primary), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(request.memberName, style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 3), Text('${_money(request.amount)} تومان • ${request.term} قسط • ${request.date}', style: const TextStyle(fontSize: 10, color: AppColors.muted))])), Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), decoration: BoxDecoration(color: pending ? AppColors.peachSoft : AppColors.primarySoft, borderRadius: BorderRadius.circular(12)), child: Text(request.status, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: pending ? AppColors.warning : AppColors.primary))) ]),
+      if (pending) ...[
+        const SizedBox(height: 12),
+        Row(children: [Expanded(child: OutlinedButton(onPressed: () { appState.rejectRequest(request); }, child: const Text('رد درخواست'))), const SizedBox(width: 8), Expanded(child: FilledButton(onPressed: () { appState.approveRequest(request); }, child: const Text('تأیید وام')))]),
+      ],
+    ]));
+  }
 }
 
-void _info(BuildContext context, String title) => showDialog(context: context, builder: (_) => AlertDialog(title: Text(title), content: const Text('این بخش در مرحله بعد به عملیات واقعی صندوق، سطح دسترسی و API متصل می‌شود.'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('باشه'))]));
+class _ReportCard extends StatelessWidget { const _ReportCard({required this.onTap}); final VoidCallback onTap; @override Widget build(BuildContext context) => SoftCard(child: Row(children: [Container(width: 46, height: 46, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.insights_rounded, color: AppColors.primary)), const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('خلاصه مالی صندوق', style: TextStyle(fontWeight: FontWeight.w800)), SizedBox(height: 4), Text('موجودی، دریافت‌ها، مانده وام و اقساط پیگیری', style: TextStyle(fontSize: 10, color: AppColors.muted))])), IconButton(onPressed: onTap, icon: const Icon(Icons.arrow_back_rounded))])); }
+
+class _MemberMetric extends StatelessWidget { const _MemberMetric({required this.title, required this.value}); final String title, value; @override Widget build(BuildContext context) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 9, color: AppColors.muted)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900))])); }
+class _ReportLine extends StatelessWidget { const _ReportLine({required this.title, required this.value}); final String title, value; @override Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [Expanded(child: Text(title, style: const TextStyle(fontSize: 11, color: AppColors.muted))), Text(value, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900))])); }
 String _money(int value) => value.toString().replaceAllMapped(RegExp(r'(?<!^)(?=(\d{3})+$)'), (_) => ',');
