@@ -1,0 +1,33 @@
+workflows:
+  android-apk:
+    name: Android APK - همراه صندوق
+    max_build_duration: 30
+    instance_type: linux_x2
+    working_directory: gharz_app
+
+    environment:
+      flutter: stable
+
+    scripts:
+      - name: Check Flutter project
+        script: |
+          test -f pubspec.yaml
+          echo "Flutter project found in: $(pwd)"
+
+      - name: Create Android platform files
+        script: |
+          if [ ! -d "android" ]; then
+            flutter create . --platforms=android --org com.gharz.app --project-name gharz_app
+          fi
+
+      - name: Get Flutter packages
+        script: flutter pub get
+
+      - name: Analyze project
+        script: flutter analyze
+
+      - name: Build Android APK
+        script: flutter build apk --release
+
+    artifacts:
+      - $CM_BUILD_DIR/gharz_app/build/app/outputs/flutter-apk/app-release.apk

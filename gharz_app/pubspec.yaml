@@ -1,0 +1,27 @@
+name: gharz_app
+description: "سامانه مدیریت صندوق‌های قرض‌الحسنه و پس‌انداز"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_screenutil: ^5.9.3
+  intl: ^0.19.0
+  shamsi_date: ^1.1.0
+  google_fonts: ^6.2.1
+  flutter_bloc: ^8.1.6
+  dio: ^5.4.3+1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
