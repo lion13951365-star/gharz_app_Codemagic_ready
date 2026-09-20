@@ -25,7 +25,7 @@ class AccountScreen extends StatelessWidget {
           Divider(color: AppColors.line, height: 1),
           _Row(title: 'واریز بلاعوض', date: '۱۴۰۵/۰۵/۱۰', value: '+۵۰۰,۰۰۰', positive: true),
         ])),
-      ])),
+      ]))),
     ]);
   }
 }
