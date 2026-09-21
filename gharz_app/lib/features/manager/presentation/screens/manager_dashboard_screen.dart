@@ -161,6 +161,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Align(alignment: Alignment.centerRight, child: Text('گزارش صندوق', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
               const SizedBox(height: 18),
+              _ReportLine(title: 'نقدینگی صندوق', value: '${_money(appState.fundCashBalance)} تومان'),
               _ReportLine(title: 'موجودی عضو فعال', value: '${_money(appState.balance)} تومان'),
               _ReportLine(title: 'تعداد اعضا', value: '${appState.members.length} نفر'),
               _ReportLine(title: 'مانده وام‌های نمونه', value: '${_money(appState.totalOutstandingLoans)} تومان'),
@@ -254,7 +255,7 @@ class _RequestTile extends StatelessWidget {
       Row(children: [const Icon(Icons.request_quote_rounded, color: AppColors.primary), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(request.memberName, style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 3), Text('${_money(request.amount)} تومان • ${request.term} قسط • ${request.date}', style: const TextStyle(fontSize: 10, color: AppColors.muted))])), Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), decoration: BoxDecoration(color: pending ? AppColors.peachSoft : AppColors.primarySoft, borderRadius: BorderRadius.circular(12)), child: Text(request.status, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: pending ? AppColors.warning : AppColors.primary))) ]),
       if (pending) ...[
         const SizedBox(height: 12),
-        Row(children: [Expanded(child: OutlinedButton(onPressed: () { appState.rejectRequest(request); }, child: const Text('رد درخواست'))), const SizedBox(width: 8), Expanded(child: FilledButton(onPressed: () { appState.approveRequest(request); }, child: const Text('تأیید وام')))]),
+        Row(children: [Expanded(child: OutlinedButton(onPressed: () async { await appState.rejectRequest(request); }, child: const Text('رد درخواست'))), const SizedBox(width: 8), Expanded(child: FilledButton(onPressed: () async { final ok = await appState.approveRequest(request); if (!context.mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'وام تأیید و پرداخت شد.' : 'نقدینگی صندوق برای این وام کافی نیست.'))); }, child: const Text('تأیید وام')))]),
       ],
     ]));
   }

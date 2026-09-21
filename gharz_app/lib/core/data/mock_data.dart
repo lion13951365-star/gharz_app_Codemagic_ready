@@ -4,7 +4,7 @@ import '../models/member.dart';
 import '../models/transaction.dart';
 
 class MockData {
-  static const fund = Fund(
+  static final fund = Fund(
     id: 'fund-001',
     name: 'صندوق همدلی',
     plan: SubscriptionPlan.growth,

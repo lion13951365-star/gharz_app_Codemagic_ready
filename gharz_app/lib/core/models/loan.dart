@@ -22,4 +22,26 @@ class Loan {
   int get remainingInstallments => totalInstallments - paidInstallments;
   double get progress => totalInstallments == 0 ? 0 : paidInstallments / totalInstallments;
   int get remainingAmount => remainingInstallments * installmentAmount;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'title': title,
+        'amount': amount,
+        'installmentAmount': installmentAmount,
+        'totalInstallments': totalInstallments,
+        'paidInstallments': paidInstallments,
+        'dueDate': dueDate,
+        'overdueDays': overdueDays,
+      };
+
+  factory Loan.fromMap(Map<String, dynamic> map) => Loan(
+        id: map['id'] as String? ?? '',
+        title: map['title'] as String? ?? '',
+        amount: (map['amount'] as num?)?.toInt() ?? 0,
+        installmentAmount: (map['installmentAmount'] as num?)?.toInt() ?? 0,
+        totalInstallments: (map['totalInstallments'] as num?)?.toInt() ?? 0,
+        paidInstallments: (map['paidInstallments'] as num?)?.toInt() ?? 0,
+        dueDate: map['dueDate'] as String? ?? '',
+        overdueDays: (map['overdueDays'] as num?)?.toInt() ?? 0,
+      );
 }

@@ -16,4 +16,25 @@ class AccountTransaction {
   final int amount;
   final TransactionType type;
   final bool inflow;
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'title': title,
+        'date': date,
+        'amount': amount,
+        'type': type.name,
+        'inflow': inflow,
+      };
+
+  factory AccountTransaction.fromMap(Map<String, dynamic> map) => AccountTransaction(
+        id: map['id'] as String? ?? '',
+        title: map['title'] as String? ?? '',
+        date: map['date'] as String? ?? '',
+        amount: (map['amount'] as num?)?.toInt() ?? 0,
+        type: TransactionType.values.firstWhere(
+          (e) => e.name == map['type'],
+          orElse: () => TransactionType.savings,
+        ),
+        inflow: map['inflow'] == true,
+      );
 }

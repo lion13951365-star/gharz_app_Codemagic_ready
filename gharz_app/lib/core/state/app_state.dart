@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../data/local_repository.dart';
 import '../data/mock_data.dart';
 import '../finance/financial_engine.dart';
 import '../models/fund.dart';
@@ -18,6 +19,17 @@ class LoanRequest {
   final int term;
   final String date;
   String status;
+
+  Map<String, dynamic> toMap() => {'id': id, 'memberName': memberName, 'amount': amount, 'term': term, 'date': date, 'status': status};
+
+  factory LoanRequest.fromMap(Map<String, dynamic> map) => LoanRequest(
+        id: map['id'] as String? ?? '',
+        memberName: map['memberName'] as String? ?? '',
+        amount: (map['amount'] as num?)?.toInt() ?? 0,
+        term: (map['term'] as num?)?.toInt() ?? 0,
+        date: map['date'] as String? ?? '',
+        status: map['status'] as String? ?? 'در انتظار',
+      );
 }
 
 enum UserRole { member, manager }
@@ -30,8 +42,10 @@ class AppState extends ChangeNotifier {
   String phone = '';
   String? pendingOtp;
   MemberInvite? activeInvite;
+  AppRepository? _repository;
+  bool hydrated = false;
 
-  final Fund fund = const Fund(
+  Fund fund = Fund(
     id: 'fund-1',
     name: 'صندوق همدلی',
     plan: SubscriptionPlan.growth,
@@ -39,9 +53,9 @@ class AppState extends ChangeNotifier {
     monthlyShare: 1000000,
   );
 
-  final loans = MockData.loans;
-  final transactions = List<AccountTransaction>.from(MockData.transactions);
-  final members = List<Member>.from(MockData.members);
+  List<Loan> loans = List<Loan>.from(MockData.loans.map((e) => Loan.fromMap(e.toMap())));
+  List<AccountTransaction> transactions = List<AccountTransaction>.from(MockData.transactions);
+  List<Member> members = List<Member>.from(MockData.members);
   final invites = <MemberInvite>[];
   final loanRequests = <LoanRequest>[
     LoanRequest(id: 'r1', memberName: 'مریم احمدی', amount: 40000000, term: 16, date: '۱۴۰۵/۰۶/۱۹'),
@@ -51,7 +65,52 @@ class AppState extends ChangeNotifier {
 
   int balance = MockData.member.balance;
   int memberScore = MockData.member.score;
+  int fundCashBalance = 180000000;
   final financialEngine = const FinancialEngine();
+
+  Future<void> hydrate(AppRepository repository) async {
+    _repository = repository;
+    final snapshot = await repository.load();
+    if (snapshot != null) {
+      authenticated = snapshot.authenticated;
+      phone = snapshot.phone;
+      balance = snapshot.balance;
+      memberScore = snapshot.memberScore;
+      fundCashBalance = snapshot.fundCashBalance;
+      role = snapshot.role == 'manager' ? UserRole.manager : UserRole.member;
+      managerMode = role == UserRole.manager;
+      members = snapshot.members;
+      invites
+        ..clear()
+        ..addAll(snapshot.invites);
+      transactions = snapshot.transactions;
+      loans = snapshot.loans;
+      loanRequests
+        ..clear()
+        ..addAll(snapshot.loanRequests.map(LoanRequest.fromMap));
+      fund.memberCount = members.length > fund.memberLimit ? fund.memberLimit : members.length;
+    }
+    hydrated = true;
+    notifyListeners();
+  }
+
+  Future<void> _persist() async {
+    final repository = _repository;
+    if (repository == null) return;
+    await repository.save(AppSnapshot(
+      authenticated: authenticated,
+      role: role.name,
+      phone: phone,
+      balance: balance,
+      memberScore: memberScore,
+      fundCashBalance: fundCashBalance,
+      members: List.unmodifiable(members),
+      invites: List.unmodifiable(invites),
+      transactions: List.unmodifiable(transactions),
+      loans: List.unmodifiable(loans),
+      loanRequests: loanRequests.map((e) => e.toMap()).toList(),
+    ));
+  }
 
   void startLogin({required String phoneNumber, required UserRole loginRole, String? inviteCode}) {
     phone = phoneNumber.trim();
@@ -64,21 +123,23 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool verifyOtp(String code) {
+  Future<bool> verifyOtp(String code) async {
     if (pendingOtp == null || code.trim() != pendingOtp) return false;
     authenticated = true;
     pendingOtp = null;
+    await _persist();
     notifyListeners();
     return true;
   }
 
-  void logout() {
+  Future<void> logout() async {
     authenticated = false;
     managerMode = false;
     role = UserRole.member;
     phone = '';
     pendingOtp = null;
     activeInvite = null;
+    await _persist();
     notifyListeners();
   }
 
@@ -95,16 +156,17 @@ class AppState extends ChangeNotifier {
 
   MemberInvite? createInvite({required String name, required String phoneNumber, String nationalId = ''}) {
     if (!fund.canAddMember) return null;
+    final now = DateTime.now();
     final invite = MemberInvite(
-      id: 'INV${DateTime.now().millisecondsSinceEpoch}',
+      id: 'INV${now.millisecondsSinceEpoch}',
       memberName: name,
       phone: phoneNumber,
       fundName: fund.name,
-      createdAt: DateTime.now(),
+      createdAt: now,
     );
     invites.insert(0, invite);
     members.insert(0, Member(
-      id: 'm-${DateTime.now().millisecondsSinceEpoch}',
+      id: 'm-${now.millisecondsSinceEpoch}',
       name: name,
       phone: phoneNumber,
       nationalId: nationalId,
@@ -113,20 +175,80 @@ class AppState extends ChangeNotifier {
       balance: 0,
       activeLoans: 0,
     ));
+    fund.memberCount = members.length;
+    _persist();
     notifyListeners();
     return invite;
   }
 
   void addMember({required String name, required String phone, String nationalId = ''}) => createInvite(name: name, phoneNumber: phone, nationalId: nationalId);
 
-  void approveRequest(LoanRequest request) {
+  Future<bool> approveRequest(LoanRequest request) async {
+    if (request.status != 'در انتظار') return false;
+    if (request.amount > fundCashBalance) return false;
     request.status = 'تأیید شد';
+    final installment = request.term <= 0 ? request.amount : (request.amount / request.term).ceil();
+    final loan = Loan(
+      id: 'loan-${DateTime.now().millisecondsSinceEpoch}',
+      title: 'وام ${request.memberName}',
+      amount: request.amount,
+      installmentAmount: installment,
+      totalInstallments: request.term,
+      paidInstallments: 0,
+      dueDate: '۱۴۰۵/۰۷/۲۱',
+    );
+    loans.insert(0, loan);
+    fundCashBalance -= request.amount;
+    final index = members.indexWhere((m) => m.name == request.memberName);
+    if (index >= 0) {
+      final member = members[index];
+      members[index] = Member(
+        id: member.id,
+        name: member.name,
+        phone: member.phone,
+        nationalId: member.nationalId,
+        joinDate: member.joinDate,
+        score: member.score,
+        balance: member.balance + request.amount,
+        activeLoans: member.activeLoans + 1,
+      );
+    }
+    transactions.insert(0, AccountTransaction(
+      id: 'disbursement-${DateTime.now().millisecondsSinceEpoch}',
+      title: 'پرداخت ${request.memberName} بابت وام',
+      date: '۱۴۰۵/۰۶/۲۱',
+      amount: request.amount,
+      type: TransactionType.loanDisbursement,
+      inflow: false,
+    ));
+    await _persist();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> rejectRequest(LoanRequest request) async {
+    if (request.status != 'در انتظار') return;
+    request.status = 'رد شد';
+    await _persist();
     notifyListeners();
   }
 
-  void rejectRequest(LoanRequest request) {
-    request.status = 'رد شد';
+  Future<void> createLoanRequest({required int amount, required int term}) async {
+    final name = currentMemberName;
+    loanRequests.insert(0, LoanRequest(
+      id: 'request-${DateTime.now().millisecondsSinceEpoch}',
+      memberName: name,
+      amount: amount,
+      term: term,
+      date: '۱۴۰۵/۰۶/۲۱',
+    ));
+    await _persist();
     notifyListeners();
+  }
+
+  String get currentMemberName {
+    final match = members.where((m) => m.phone == phone).toList();
+    return match.isNotEmpty ? match.first.name : MockData.member.name;
   }
 
   List<LoanInstallment> installmentsFor(Loan loan) {
@@ -163,6 +285,7 @@ class AppState extends ChangeNotifier {
     balance -= payable;
     transactions.insert(0, AccountTransaction(id: 'payment-${DateTime.now().millisecondsSinceEpoch}', title: installment.lateFee > 0 ? 'پرداخت قسط + جریمه ${loan.title}' : 'پرداخت قسط ${loan.title}', date: '۱۴۰۵/۰۶/۲۱', amount: payable, type: TransactionType.installment, inflow: false));
     memberScore = financialEngine.calculateScore(baseScore: MockData.member.score, loans: loans);
+    _persist();
     notifyListeners();
   }
 

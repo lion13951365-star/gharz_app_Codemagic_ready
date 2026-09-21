@@ -1,7 +1,7 @@
 enum SubscriptionPlan { starter, growth, advanced, organization }
 
 class Fund {
-  const Fund({
+  Fund({
     required this.id,
     required this.name,
     required this.plan,
@@ -12,7 +12,7 @@ class Fund {
   final String id;
   final String name;
   final SubscriptionPlan plan;
-  final int memberCount;
+  int memberCount;
   final int monthlyShare;
 
   int get memberLimit => switch (plan) {

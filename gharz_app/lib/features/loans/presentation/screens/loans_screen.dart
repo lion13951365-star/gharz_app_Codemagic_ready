@@ -29,6 +29,8 @@ class _LoansScreenState extends State<LoansScreen> {
                     const Expanded(child: Text('وام‌ها و اقساط', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.ink))),
                     IconButton(onPressed: () => _showLoanInfo(context), icon: const Icon(Icons.info_outline_rounded)),
                   ]),
+                  const SizedBox(height: 10),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _showRequestLoan(context), icon: const Icon(Icons.add_rounded, size: 18), label: const Text('درخواست وام جدید'))),
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(5),
@@ -49,6 +51,40 @@ class _LoansScreenState extends State<LoansScreen> {
           ],
         ),
       );
+
+  Future<void> _showRequestLoan(BuildContext context) async {
+    final amount = TextEditingController(text: '30000000');
+    final term = TextEditingController(text: '12');
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('درخواست وام جدید'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ وام (تومان)')),
+          const SizedBox(height: 10),
+          TextField(controller: term, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد اقساط')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          FilledButton(
+            onPressed: () async {
+              final value = int.tryParse(amount.text.replaceAll(',', '').trim());
+              final months = int.tryParse(term.text.trim());
+              if (value == null || value <= 0 || months == null || months <= 0) return;
+              await appState.createLoanRequest(amount: value, term: months);
+              if (context.mounted) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('درخواست وام برای بررسی مدیر ثبت شد.')));
+              }
+            },
+            child: const Text('ثبت درخواست'),
+          ),
+        ],
+      ),
+    );
+    amount.dispose();
+    term.dispose();
+  }
 
   void _showLoanInfo(BuildContext context) => showModalBottomSheet(
         context: context,
