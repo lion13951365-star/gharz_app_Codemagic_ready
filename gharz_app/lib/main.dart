@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/state/app_state.dart';
+import 'core/backend/supabase_bootstrap.dart';
 import 'core/data/local_repository.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/screens/auth_screen.dart';
@@ -10,6 +11,7 @@ import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeSupabase();
   final prefs = await SharedPreferences.getInstance();
   await appState.hydrate(LocalAppRepository(prefs));
   runApp(const GharzApp());
