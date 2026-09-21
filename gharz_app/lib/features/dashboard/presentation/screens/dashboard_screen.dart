@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../../core/data/mock_data.dart';
+import '../../../../core/models/transaction.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/section_title.dart';
@@ -114,7 +114,7 @@ class _BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            state.balanceVisible ? '۲۵,۸۰۰,۰۰۰' : '••••••••',
+            state.balanceVisible ? _money(state.balance) : '••••••••',
             style: const TextStyle(fontSize: 31, fontWeight: FontWeight.w900, letterSpacing: -.5, color: AppColors.ink),
           ),
           const SizedBox(height: 2),
@@ -122,9 +122,9 @@ class _BalanceCard extends StatelessWidget {
           const SizedBox(height: 18),
           Row(
             children: [
-              const _MiniStat(title: 'پس‌انداز', value: '۱۸,۵۰۰,۰۰۰'),
+              _MiniStat(title: 'پس‌انداز', value: _money(state.totalSavings)),
               Container(width: 1, height: 35, color: Color(0x225F8F7A)),
-              const _MiniStat(title: 'بلاعوض', value: '۲,۳۰۰,۰۰۰'),
+              _MiniStat(title: 'بلاعوض', value: _money(state.totalDonations)),
             ],
           ),
         ],
@@ -138,25 +138,193 @@ class _NextInstallmentCard extends StatelessWidget {
   const _NextInstallmentCard();
 
   @override
-  Widget build(BuildContext context) => SoftCard(
-        padding: const EdgeInsets.all(18),
-        child: Column(children: [
-          Row(children: [
-            Container(width: 45, height: 45, decoration: BoxDecoration(color: AppColors.peachSoft, borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.calendar_month_rounded, color: AppColors.warning)),
-            const SizedBox(width: 12),
-            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('قسط مهر', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)), SizedBox(height: 3), Text('۱۰ روز تا سررسید', style: TextStyle(color: AppColors.muted, fontSize: 12))])),
-            const Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Text('۲,۵۰۰,۰۰۰', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)), Text('تومان', style: TextStyle(color: AppColors.muted, fontSize: 11))]),
+  Widget build(BuildContext context) {
+    final loans = appState.loans.where((loan) => loan.remainingInstallments > 0).toList();
+    if (loans.isEmpty) {
+      return const SoftCard(child: Center(child: Padding(padding: EdgeInsets.all(20), child: Text('در حال حاضر قسط بازی وجود ندارد.'))));
+    }
+    final loan = loans.first;
+    final installment = appState.nextInstallmentFor(loan);
+    if (installment == null) return const SizedBox.shrink();
+    final overdue = installment.status == InstallmentStatus.overdue;
+    return SoftCard(
+      padding: const EdgeInsets.all(18),
+      child: Column(children: [
+        Row(children: [
+          Container(width: 45, height: 45, decoration: BoxDecoration(color: overdue ? AppColors.peachSoft : AppColors.primarySoft, borderRadius: BorderRadius.circular(15)), child: Icon(overdue ? Icons.warning_amber_rounded : Icons.calendar_month_rounded, color: overdue ? AppColors.danger : AppColors.warning)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('قسط ${installment.number} • ${loan.title}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            const SizedBox(height: 3),
+            Text(overdue ? '${loan.overdueDays} روز تأخیر' : 'سررسید: ${installment.dueDate}', style: TextStyle(color: overdue ? AppColors.danger : AppColors.muted, fontSize: 11)),
+          ])),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(_money(installment.totalPayable), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            const Text('تومان', style: TextStyle(color: AppColors.muted, fontSize: 11)),
           ]),
-          const SizedBox(height: 14),
-          SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _showPaymentInfo(context), icon: const Icon(Icons.arrow_back_rounded, size: 19), label: const Text('پرداخت قسط'))),
         ]),
+        if (installment.lateFee > 0) ...[
+          const SizedBox(height: 8),
+          Align(alignment: Alignment.centerRight, child: Text('جریمه تأخیر: ${_money(installment.lateFee)} تومان', style: const TextStyle(color: AppColors.danger, fontSize: 10, fontWeight: FontWeight.w700))),
+        ],
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: appState.canPayInstallment(loan) ? () async {
+              final amount = installment.totalPayable;
+              final ok = await appState.payInstallment(loan);
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'پرداخت ${_money(amount)} تومان ثبت شد.' : 'موجودی حساب کافی نیست.')));
+            } : null,
+            icon: const Icon(Icons.check_circle_outline_rounded, size: 19),
+            label: const Text('پرداخت قسط'),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _QuickActions extends StatelessWidget {
+  const _QuickActions();
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Expanded(child: _QuickAction(icon: Icons.add_card_rounded, title: 'ثبت واریز', color: AppColors.primarySoft, onTap: () => _showDeposit(context))),
+        const SizedBox(width: 10),
+        Expanded(child: _QuickAction(icon: Icons.request_quote_outlined, title: 'درخواست وام', color: AppColors.peachSoft, onTap: () => _showLoanRequest(context))),
+        const SizedBox(width: 10),
+        Expanded(child: _QuickAction(icon: Icons.history_rounded, title: 'گردش حساب', color: const Color(0xFFEDECE8), onTap: () => _showAccountHint(context))),
+      ]);
+}
+
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({required this.icon, required this.title, required this.color, required this.onTap});
+  final IconData icon;
+  final String title;
+  final Color color;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(19),
+        onTap: onTap,
+        child: Container(padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 6), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(19)), child: Column(children: [Icon(icon, color: AppColors.ink, size: 23), const SizedBox(height: 8), Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))])),
       );
 }
-void _showPaymentInfo(BuildContext context) => showDialog(context: context, builder: (_) => AlertDialog(title: const Text('پرداخت قسط'), content: const Text('در این نسخه پرداخت واقعی هنوز به درگاه متصل نیست. اطلاعات قسط آماده اتصال به درگاه در مرحله پرداخت آنلاین است.'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('متوجه شدم'))]));
 
-class _QuickActions extends StatelessWidget { const _QuickActions(); @override Widget build(BuildContext context) => Row(children: [Expanded(child: _QuickAction(icon: Icons.add_card_rounded, title: 'ثبت واریز', color: AppColors.primarySoft, onTap: () => _showInfo(context, 'ثبت واریز', 'در نسخه عملیاتی، این بخش به پرداخت آنلاین یا ثبت رسید متصل می‌شود.'))), const SizedBox(width: 10), Expanded(child: _QuickAction(icon: Icons.request_quote_outlined, title: 'درخواست وام', color: AppColors.peachSoft, onTap: () => _showInfo(context, 'درخواست وام', 'در مرحله بعد فرم درخواست وام و گردش تأیید مدیر اضافه می‌شود.'))), const SizedBox(width: 10), Expanded(child: _QuickAction(icon: Icons.history_rounded, title: 'گردش حساب', color: const Color(0xFFEDECE8), onTap: () => _showInfo(context, 'گردش حساب', 'برای مشاهده کامل، از بخش «حساب» استفاده کنید.')))]); }
-class _QuickAction extends StatelessWidget { const _QuickAction({required this.icon, required this.title, required this.color, required this.onTap}); final IconData icon; final String title; final Color color; final VoidCallback onTap; @override Widget build(BuildContext context) => InkWell(borderRadius: BorderRadius.circular(19), onTap: onTap, child: Container(padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 6), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(19)), child: Column(children: [Icon(icon, color: AppColors.ink, size: 23), const SizedBox(height: 8), Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))]))); }
-void _showInfo(BuildContext context, String title, String text) => showDialog(context: context, builder: (_) => AlertDialog(title: Text(title), content: Text(text), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('باشه'))]));
+Future<void> _showDeposit(BuildContext context) async {
+  final amount = TextEditingController(text: '1000000');
+  TransactionType type = TransactionType.share;
+  await showDialog<void>(
+    context: context,
+    builder: (_) => StatefulBuilder(builder: (context, setDialogState) => AlertDialog(
+      title: const Text('ثبت واریز'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButtonFormField<TransactionType>(
+          value: type,
+          decoration: const InputDecoration(labelText: 'نوع واریز'),
+          items: const [
+            DropdownMenuItem(value: TransactionType.share, child: Text('سهم ماهانه')),
+            DropdownMenuItem(value: TransactionType.savings, child: Text('پس‌انداز')),
+            DropdownMenuItem(value: TransactionType.donation, child: Text('بلاعوض')),
+          ],
+          onChanged: (value) => setDialogState(() => type = value ?? TransactionType.share),
+        ),
+        const SizedBox(height: 12),
+        TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ (تومان)')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+        FilledButton(onPressed: () async {
+          final value = int.tryParse(amount.text.replaceAll(',', '').trim());
+          if (value == null || value <= 0) return;
+          await appState.recordDeposit(type: type, amount: value);
+          if (!context.mounted) return;
+          Navigator.pop(context);
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('واریز با موفقیت ثبت شد.')));
+        }, child: const Text('ثبت واریز')),
+      ],
+    )),
+  );
+  amount.dispose();
+}
 
-class _ActivityList extends StatelessWidget { const _ActivityList(); @override Widget build(BuildContext context) => const SoftCard(padding: EdgeInsets.symmetric(horizontal: 18, vertical: 5), child: Column(children: [_Activity(icon: Icons.arrow_downward_rounded, title: 'واریز سهم ماهانه', date: '۱۴۰۵/۰۶/۰۱', amount: '+۱,۰۰۰,۰۰۰', positive: true), Divider(height: 1, color: AppColors.line), _Activity(icon: Icons.arrow_upward_rounded, title: 'پرداخت قسط وام', date: '۱۴۰۵/۰۵/۲۸', amount: '-۲,۵۰۰,۰۰۰', positive: false), Divider(height: 1, color: AppColors.line), _Activity(icon: Icons.savings_outlined, title: 'افزایش پس‌انداز', date: '۱۴۰۵/۰۵/۱۵', amount: '+۳,۰۰۰,۰۰۰', positive: true)])); }
-class _Activity extends StatelessWidget { const _Activity({required this.icon, required this.title, required this.date, required this.amount, required this.positive}); final IconData icon; final String title, date, amount; final bool positive; @override Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 14), child: Row(children: [Container(width: 40, height: 40, decoration: BoxDecoration(color: positive ? AppColors.primarySoft : AppColors.peachSoft, borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: positive ? AppColors.primary : AppColors.warning, size: 20)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)), const SizedBox(height: 4), Text(date, style: const TextStyle(fontSize: 10, color: AppColors.muted))])), Text(amount, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: positive ? AppColors.success : AppColors.danger))])); }
+Future<void> _showLoanRequest(BuildContext context) async {
+  final amount = TextEditingController(text: '30000000');
+  final term = TextEditingController(text: '12');
+  await showDialog<void>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: const Text('درخواست وام'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ وام (تومان)')),
+        const SizedBox(height: 10),
+        TextField(controller: term, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد اقساط')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+        FilledButton(onPressed: () async {
+          final value = int.tryParse(amount.text.replaceAll(',', '').trim());
+          final months = int.tryParse(term.text.trim());
+          if (value == null || value <= 0 || months == null || months <= 0) return;
+          await appState.createLoanRequest(amount: value, term: months);
+          if (!context.mounted) return;
+          Navigator.pop(context);
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('درخواست وام ثبت شد.')));
+        }, child: const Text('ثبت درخواست')),
+      ],
+    ),
+  );
+  amount.dispose();
+  term.dispose();
+}
+
+void _showAccountHint(BuildContext context) => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('گردش کامل تراکنش‌ها در بخش «حساب» قابل مشاهده است.')));
+
+class _ActivityList extends StatelessWidget {
+  const _ActivityList();
+
+  @override
+  Widget build(BuildContext context) {
+    final items = appState.transactions.take(4).toList();
+    if (items.isEmpty) return const SoftCard(child: Center(child: Padding(padding: EdgeInsets.all(20), child: Text('هنوز تراکنشی ثبت نشده است.'))));
+    return SoftCard(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
+      child: Column(children: [
+        for (var i = 0; i < items.length; i++) ...[
+          _TransactionActivity(transaction: items[i]),
+          if (i != items.length - 1) const Divider(height: 1, color: AppColors.line),
+        ],
+      ]),
+    );
+  }
+}
+
+class _TransactionActivity extends StatelessWidget {
+  const _TransactionActivity({required this.transaction});
+  final AccountTransaction transaction;
+
+  @override
+  Widget build(BuildContext context) {
+    final positive = transaction.inflow;
+    final icon = switch (transaction.type) {
+      TransactionType.share => Icons.payments_outlined,
+      TransactionType.savings => Icons.savings_outlined,
+      TransactionType.donation => Icons.volunteer_activism_outlined,
+      TransactionType.installment => Icons.arrow_upward_rounded,
+      TransactionType.loanDisbursement => Icons.account_balance_wallet_outlined,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(children: [
+        Container(width: 40, height: 40, decoration: BoxDecoration(color: positive ? AppColors.primarySoft : AppColors.peachSoft, borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: positive ? AppColors.primary : AppColors.warning, size: 20)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(transaction.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)), const SizedBox(height: 4), Text(transaction.date, style: const TextStyle(fontSize: 10, color: AppColors.muted))])),
+        Text('${positive ? '+' : '-'}${_money(transaction.amount)}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: positive ? AppColors.success : AppColors.danger)),
+      ]),
+    );
+  }
+}
+
+String _money(int value) => value.toString().replaceAllMapped(RegExp(r'(?<!^)(?=(\d{3})+$)'), (_) => ',');

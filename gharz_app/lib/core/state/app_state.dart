@@ -276,18 +276,57 @@ class AppState extends ChangeNotifier {
     return installment != null && financialEngine.payable(installment) <= balance;
   }
 
-  void payInstallment(Loan loan) {
+  Future<bool> payInstallment(Loan loan) async {
     final installment = nextInstallmentFor(loan);
-    if (installment == null || !canPayInstallment(loan)) return;
+    if (installment == null || !canPayInstallment(loan)) return false;
     final payable = financialEngine.payable(installment);
     loan.paidInstallments++;
     loan.overdueDays = 0;
     balance -= payable;
-    transactions.insert(0, AccountTransaction(id: 'payment-${DateTime.now().millisecondsSinceEpoch}', title: installment.lateFee > 0 ? 'پرداخت قسط + جریمه ${loan.title}' : 'پرداخت قسط ${loan.title}', date: '۱۴۰۵/۰۶/۲۱', amount: payable, type: TransactionType.installment, inflow: false));
+    fundCashBalance += payable;
+    transactions.insert(0, AccountTransaction(
+      id: 'payment-${DateTime.now().millisecondsSinceEpoch}',
+      title: installment.lateFee > 0 ? 'پرداخت قسط + جریمه ${loan.title}' : 'پرداخت قسط ${loan.title}',
+      date: '۱۴۰۵/۰۶/۲۱',
+      amount: payable,
+      type: TransactionType.installment,
+      inflow: false,
+    ));
     memberScore = financialEngine.calculateScore(baseScore: MockData.member.score, loans: loans);
-    _persist();
+    await _persist();
     notifyListeners();
+    return true;
   }
+
+  Future<bool> recordDeposit({required TransactionType type, required int amount}) async {
+    if (amount <= 0 || !{TransactionType.share, TransactionType.savings, TransactionType.donation}.contains(type)) return false;
+    final titles = {
+      TransactionType.share: 'واریز سهم ماهانه',
+      TransactionType.savings: 'افزایش پس‌انداز',
+      TransactionType.donation: 'واریز بلاعوض',
+    };
+    balance += amount;
+    fundCashBalance += amount;
+    transactions.insert(0, AccountTransaction(
+      id: 'deposit-${DateTime.now().millisecondsSinceEpoch}',
+      title: titles[type]!,
+      date: '۱۴۰۵/۰۶/۲۱',
+      amount: amount,
+      type: type,
+      inflow: true,
+    ));
+    await _persist();
+    notifyListeners();
+    return true;
+  }
+
+  int totalByType(TransactionType type) => transactions
+      .where((item) => item.type == type && item.inflow)
+      .fold(0, (sum, item) => sum + item.amount);
+
+  int get totalSavings => totalByType(TransactionType.savings);
+  int get totalDonations => totalByType(TransactionType.donation);
+  int get totalShares => totalByType(TransactionType.share);
 
   String _installmentDate(Loan loan, int number) {
     if (number == loan.paidInstallments + 1) return loan.dueDate;

@@ -164,7 +164,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
               _ReportLine(title: 'نقدینگی صندوق', value: '${_money(appState.fundCashBalance)} تومان'),
               _ReportLine(title: 'موجودی عضو فعال', value: '${_money(appState.balance)} تومان'),
               _ReportLine(title: 'تعداد اعضا', value: '${appState.members.length} نفر'),
-              _ReportLine(title: 'مانده وام‌های نمونه', value: '${_money(appState.totalOutstandingLoans)} تومان'),
+              _ReportLine(title: 'موجودی نقد صندوق', value: '${_money(appState.fundCashBalance)} تومان'),
+              _ReportLine(title: 'مانده وام‌ها', value: '${_money(appState.totalOutstandingLoans)} تومان'),
               _ReportLine(title: 'اقساط نیازمند پیگیری', value: '${appState.overdueLoanCount} مورد'),
             ]),
           ),
@@ -189,7 +190,7 @@ class _FundSummary extends StatelessWidget {
   Widget build(BuildContext context) => SoftCard(color: AppColors.primarySoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [Expanded(child: Text(MockData.fund.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900))), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)), child: Text(MockData.fund.planTitle, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.primary)))]),
         const SizedBox(height: 18),
-        const Row(children: [_Kpi(title: 'اعضا', value: '۸۶'), _Kpi(title: 'سهم ماهانه', value: '۱,۰۰۰,۰۰۰'), _Kpi(title: 'وام فعال', value: '۲۳')]),
+        Row(children: [_Kpi(title: 'اعضا', value: '${appState.members.length}'), _Kpi(title: 'سهم ماهانه', value: _money(appState.fund.monthlyShare)), _Kpi(title: 'وام فعال', value: '${appState.loans.where((loan) => loan.remainingInstallments > 0).length}')]),
       ]));
 }
 

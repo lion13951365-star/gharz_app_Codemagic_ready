@@ -152,11 +152,15 @@ class _LoanCard extends StatelessWidget {
         ]),
       );
 
-  void _pay(BuildContext context, Loan loan) {
-    appState.payInstallment(loan);
-    final next = appState.nextInstallmentFor(loan);
-    if (next == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('پرداخت ${_money(next.totalPayable)} تومان ثبت شد.')));
+  Future<void> _pay(BuildContext context, Loan loan) async {
+    final installment = appState.nextInstallmentFor(loan);
+    if (installment == null) return;
+    final amount = installment.totalPayable;
+    final ok = await appState.payInstallment(loan);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? 'پرداخت ${_money(amount)} تومان با موفقیت ثبت شد.' : 'موجودی حساب برای پرداخت این قسط کافی نیست.')),
+    );
   }
 
   void _openDetails(BuildContext context, Loan loan) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => LoanDetailsScreen(loan: loan)));
