@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/models/app_notification.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/soft_card.dart';

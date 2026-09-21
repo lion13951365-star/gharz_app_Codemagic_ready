@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/models/app_notification.dart';
+import '../../../../core/models/payment_receipt.dart';
 import '../../../../core/models/installment.dart';
 import '../../../../core/models/transaction.dart';
 import '../../../../core/state/app_state.dart';
