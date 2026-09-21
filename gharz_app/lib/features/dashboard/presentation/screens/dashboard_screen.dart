@@ -63,7 +63,7 @@ class _HomeTab extends StatelessWidget {
 
 class _Header extends StatelessWidget { const _Header(); @override Widget build(BuildContext context) => Row(children: [
   Container(width: 48, height: 48, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(17)), child: const Icon(Icons.eco_rounded, color: AppColors.primary, size: 26)),
-  const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('سلام، ${appState.currentMemberName} 👋', style: TextStyle(fontSize: 15, color: AppColors.muted)), SizedBox(height: 3), Text('صندوق همدلی', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: AppColors.ink))])),
+  const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('سلام، ${appState.currentMemberName} 👋', style: const TextStyle(fontSize: 15, color: AppColors.muted)), const SizedBox(height: 3), const Text('صندوق همدلی', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: AppColors.ink))])),
   Stack(children: [IconButton(onPressed: () => _showNotifications(context), icon: const Icon(Icons.notifications_none_rounded, size: 28)), if (appState.unreadNotificationCount > 0) Positioned(right: 11, top: 10, child: Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.danger, shape: BoxShape.circle)))])
 ]); }
 
