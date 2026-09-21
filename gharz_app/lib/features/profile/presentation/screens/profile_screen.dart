@@ -10,7 +10,15 @@ class ProfileScreen extends StatelessWidget {
     const Text('پروفایل من', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.ink)), const SizedBox(height: 20),
     const SoftCard(child: Row(children: [CircleAvatar(radius: 30, backgroundColor: AppColors.primarySoft, child: Icon(Icons.person_rounded, color: AppColors.primary, size: 32)), SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('علی رضایی', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), SizedBox(height: 4), Text('عضو صندوق همدلی', style: TextStyle(fontSize: 11, color: AppColors.muted))])), Icon(Icons.edit_outlined, color: AppColors.muted)])),
     const SizedBox(height: 22), const _ScoreCard(), const SizedBox(height: 22),
-    SoftCard(color: appState.managerMode ? AppColors.primarySoft : AppColors.surface, padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 6), child: SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('حالت مدیر صندوق', style: TextStyle(fontWeight: FontWeight.w800)), subtitle: Text(appState.managerMode ? 'پنل مدیریت فعال است' : 'نمایش امکانات مدیریت صندوق', style: const TextStyle(fontSize: 11, color: AppColors.muted)), value: appState.managerMode, onChanged: (_) => appState.toggleManagerMode())),
+    SoftCard(
+      color: appState.managerMode ? AppColors.primarySoft : AppColors.surface,
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(appState.managerMode ? Icons.admin_panel_settings_rounded : Icons.person_rounded, color: AppColors.primary),
+        title: Text(appState.managerMode ? 'مدیر صندوق' : 'عضو صندوق', style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(appState.managerMode ? 'دسترسی مدیریتی این حساب از سمت صندوق تعیین شده است.' : 'دسترسی عضو این صندوق از سمت حساب شما تعیین شده است.', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+      ),
+    ),
     const SizedBox(height: 14),
     ...const [_Menu(icon: Icons.person_outline_rounded, title: 'اطلاعات شخصی'), _Menu(icon: Icons.notifications_none_rounded, title: 'اعلان‌ها'), _Menu(icon: Icons.lock_outline_rounded, title: 'امنیت و ورود'), _Menu(icon: Icons.help_outline_rounded, title: 'راهنما و پشتیبانی')],
     const SizedBox(height: 8),

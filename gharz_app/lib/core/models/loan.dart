@@ -7,6 +7,7 @@ class Loan {
     required this.totalInstallments,
     required this.paidInstallments,
     required this.dueDate,
+    this.memberId,
     this.overdueDays = 0,
   });
 
@@ -17,6 +18,7 @@ class Loan {
   final int totalInstallments;
   int paidInstallments;
   final String dueDate;
+  final String? memberId;
   int overdueDays;
 
   int get remainingInstallments => totalInstallments - paidInstallments;
@@ -31,6 +33,7 @@ class Loan {
         'totalInstallments': totalInstallments,
         'paidInstallments': paidInstallments,
         'dueDate': dueDate,
+        'memberId': memberId,
         'overdueDays': overdueDays,
       };
 
@@ -42,6 +45,7 @@ class Loan {
         totalInstallments: (map['totalInstallments'] as num?)?.toInt() ?? 0,
         paidInstallments: (map['paidInstallments'] as num?)?.toInt() ?? 0,
         dueDate: map['dueDate'] as String? ?? '',
+        memberId: map['memberId'] as String?,
         overdueDays: (map['overdueDays'] as num?)?.toInt() ?? 0,
       );
 }

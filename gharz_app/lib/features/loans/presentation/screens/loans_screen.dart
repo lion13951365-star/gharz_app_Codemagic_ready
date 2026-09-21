@@ -42,7 +42,7 @@ class _LoansScreenState extends State<LoansScreen> {
                   ),
                   const SizedBox(height: 18),
                   if (tab == 0)
-                    for (final loan in appState.loans) Padding(padding: const EdgeInsets.only(bottom: 14), child: _LoanCard(loan: loan))
+                    for (final loan in appState.visibleLoans) Padding(padding: const EdgeInsets.only(bottom: 14), child: _LoanCard(loan: loan))
                   else
                     const _InstallmentsView(),
                 ]),
@@ -170,7 +170,7 @@ class _InstallmentsView extends StatelessWidget {
   const _InstallmentsView();
   @override
   Widget build(BuildContext context) {
-    final nextItems = appState.loans.expand(appState.installmentsFor).where((e) => e.status != InstallmentStatus.paid).take(8).toList();
+    final nextItems = appState.visibleLoans.expand(appState.installmentsFor).where((e) => e.status != InstallmentStatus.paid).take(8).toList();
     if (nextItems.isEmpty) return const _EmptyLoansState();
     return Column(children: [
       SoftCard(

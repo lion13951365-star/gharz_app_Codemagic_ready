@@ -32,6 +32,7 @@ class MockData {
       totalInstallments: 20,
       paidInstallments: 12,
       dueDate: '۱۴۰۵/۰۷/۰۱',
+      memberId: 'm1',
     ),
     Loan(
       id: 'loan-002',
@@ -42,14 +43,15 @@ class MockData {
       paidInstallments: 5,
       dueDate: '۱۴۰۵/۰۸/۰۱',
       overdueDays: 3,
+      memberId: 'm1',
     ),
   ];
 
   static const transactions = <AccountTransaction>[
-    AccountTransaction(id: 't1', title: 'واریز سهم ماهانه', date: '۱۴۰۵/۰۶/۰۱', amount: 1000000, type: TransactionType.share, inflow: true),
-    AccountTransaction(id: 't2', title: 'پرداخت قسط وام', date: '۱۴۰۵/۰۵/۲۸', amount: 2500000, type: TransactionType.installment, inflow: false),
-    AccountTransaction(id: 't3', title: 'افزایش پس‌انداز', date: '۱۴۰۵/۰۵/۱۵', amount: 3000000, type: TransactionType.savings, inflow: true),
-    AccountTransaction(id: 't4', title: 'واریز بلاعوض', date: '۱۴۰۵/۰۵/۱۰', amount: 500000, type: TransactionType.donation, inflow: true),
+    AccountTransaction(id: 't1', title: 'واریز سهم ماهانه', date: '۱۴۰۵/۰۶/۰۱', amount: 1000000, type: TransactionType.share, inflow: true, memberId: 'm1'),
+    AccountTransaction(id: 't2', title: 'پرداخت قسط وام', date: '۱۴۰۵/۰۵/۲۸', amount: 2500000, type: TransactionType.installment, inflow: false, memberId: 'm1'),
+    AccountTransaction(id: 't3', title: 'افزایش پس‌انداز', date: '۱۴۰۵/۰۵/۱۵', amount: 3000000, type: TransactionType.savings, inflow: true, memberId: 'm1'),
+    AccountTransaction(id: 't4', title: 'واریز بلاعوض', date: '۱۴۰۵/۰۵/۱۰', amount: 500000, type: TransactionType.donation, inflow: true, memberId: 'm1'),
   ];
 
   static const members = <Member>[

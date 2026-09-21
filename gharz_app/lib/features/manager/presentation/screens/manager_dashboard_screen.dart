@@ -7,6 +7,7 @@ import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/section_title.dart';
 import '../../../../core/widgets/soft_card.dart';
+import 'member_detail_screen.dart';
 
 class ManagerDashboardScreen extends StatefulWidget {
   const ManagerDashboardScreen({super.key});
@@ -132,31 +133,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
         ),
       );
 
-  void _showMember(BuildContext context, Member member) => showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        backgroundColor: AppColors.surface,
-        builder: (_) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                CircleAvatar(radius: 25, backgroundColor: AppColors.primarySoft, child: Text(member.name.substring(0, 1), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900))),
-                const SizedBox(width: 12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(member.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), Text('${member.phone} • کد ملی ${member.nationalId}', style: const TextStyle(color: AppColors.muted))])),
-              ]),
-              const SizedBox(height: 20),
-              Row(children: [
-                _MemberMetric(title: 'موجودی', value: _money(member.balance)),
-                _MemberMetric(title: 'امتیاز', value: '${member.score}'),
-                _MemberMetric(title: 'وام فعال', value: '${member.activeLoans}'),
-              ]),
-              const SizedBox(height: 18),
-              SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.receipt_long_outlined), label: const Text('مشاهده گردش حساب'))),
-            ]),
-          ),
-        ),
-      );
+  void _showMember(BuildContext context, Member member) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberDetailScreen(memberId: member.id)));
 
   void _showPlan(BuildContext context) => showModalBottomSheet<void>(
         context: context,
@@ -254,15 +232,90 @@ class _ManagerActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(children: [
         Expanded(child: _Action(icon: Icons.group_add_rounded, title: 'افزودن عضو', onTap: onAddMember)),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
+        Expanded(child: _Action(icon: Icons.payments_outlined, title: 'ثبت دریافت', onTap: () => _showMemberPayment(context))),
+        const SizedBox(width: 8),
         Expanded(child: _Action(icon: Icons.request_quote_rounded, title: 'درخواست‌ها', onTap: () => _scrollToRequests(context))),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(child: _Action(icon: Icons.assessment_outlined, title: 'گزارش‌ها', onTap: () => _showQuick(context))),
       ]);
 }
 
-void _scrollToRequests(BuildContext context) => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('درخواست‌های وام در همین صفحه قرار دارد.')));
-void _showQuick(BuildContext context) => showDialog(context: context, builder: (_) => AlertDialog(title: const Text('گزارش سریع'), content: const Text('گزارش‌های مالی و عملیاتی در این نسخه به‌صورت آزمایشی نمایش داده می‌شوند.'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('باشه'))]));
+void _scrollToRequests(BuildContext context) => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('درخواست‌های وام پایین همین صفحه قرار دارد.')));
+
+void _showQuick(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('گزارش وضعیت صندوق', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            const Text('تصویر لحظه‌ای از عملیات صندوق همدلی', style: TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 18),
+            _ReportLine(title: 'موجودی نقد صندوق', value: '${_money(appState.fundCashBalance)} تومان'),
+            _ReportLine(title: 'دریافت‌ها', value: '${_money(appState.totalInflows)} تومان'),
+            _ReportLine(title: 'پرداخت‌ها', value: '${_money(appState.totalOutflows)} تومان'),
+            _ReportLine(title: 'مانده وام اعضا', value: '${_money(appState.totalOutstandingLoans)} تومان'),
+            _ReportLine(title: 'وام‌های دارای تأخیر', value: '${appState.overdueLoanCount} مورد'),
+            _ReportLine(title: 'اعضای فعال', value: '${appState.members.length} نفر'),
+          ]),
+        ),
+      ),
+    );
+
+Future<void> _showMemberPayment(BuildContext context, {Member? initialMember}) async {
+  Member? selected = initialMember ?? (appState.members.isEmpty ? null : appState.members.first);
+  TransactionType type = TransactionType.share;
+  final amount = TextEditingController(text: '1000000');
+  await showDialog<void>(
+    context: context,
+    builder: (_) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: const Text('ثبت دریافت از عضو'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<Member>(
+            value: selected,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'عضو'),
+            items: [for (final member in appState.members) DropdownMenuItem(value: member, child: Text(member.name))],
+            onChanged: (value) => setState(() => selected = value),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<TransactionType>(
+            value: type,
+            decoration: const InputDecoration(labelText: 'نوع دریافت'),
+            items: const [
+              DropdownMenuItem(value: TransactionType.share, child: Text('سهم ماهانه')),
+              DropdownMenuItem(value: TransactionType.savings, child: Text('پس‌انداز')),
+              DropdownMenuItem(value: TransactionType.donation, child: Text('بلاعوض')),
+            ],
+            onChanged: (value) => setState(() => type = value ?? TransactionType.share),
+          ),
+          const SizedBox(height: 10),
+          TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ (تومان)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+          FilledButton(
+            onPressed: selected == null ? null : () async {
+              final value = int.tryParse(amount.text.replaceAll(',', '').trim());
+              if (value == null || value <= 0 || selected == null) return;
+              final ok = await appState.recordMemberDeposit(member: selected!, type: type, amount: value);
+              if (!context.mounted) return;
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'دریافت با موفقیت ثبت شد.' : 'ثبت دریافت انجام نشد.')));
+            },
+            child: const Text('ثبت دریافت'),
+          ),
+        ],
+      ),
+    ),
+  );
+  amount.dispose();
+}
 
 class _Action extends StatelessWidget { const _Action({required this.icon, required this.title, required this.onTap}); final IconData icon; final String title; final VoidCallback onTap; @override Widget build(BuildContext context) => InkWell(onTap: onTap, borderRadius: BorderRadius.circular(19), child: Container(padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4), decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(19), border: Border.all(color: AppColors.line)), child: Column(children: [Icon(icon, color: AppColors.primary), const SizedBox(height: 8), Text(title, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800))]))); }
 

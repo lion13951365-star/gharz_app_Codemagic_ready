@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/models/app_notification.dart';
 import '../../../../core/models/transaction.dart';
 import '../../../../core/state/app_state.dart';
-import '../../../../core/models/installment.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/section_title.dart';
 import '../../../../core/widgets/soft_card.dart';
@@ -63,7 +62,7 @@ class _HomeTab extends StatelessWidget {
 
 class _Header extends StatelessWidget { const _Header(); @override Widget build(BuildContext context) => Row(children: [
   Container(width: 48, height: 48, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(17)), child: const Icon(Icons.eco_rounded, color: AppColors.primary, size: 26)),
-  const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('سلام، علی 👋', style: TextStyle(fontSize: 15, color: AppColors.muted)), SizedBox(height: 3), Text('صندوق همدلی', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: AppColors.ink))])),
+  const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('سلام، ${appState.currentMemberName} 👋', style: TextStyle(fontSize: 15, color: AppColors.muted)), SizedBox(height: 3), Text('صندوق همدلی', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: AppColors.ink))])),
   Stack(children: [IconButton(onPressed: () => _showNotifications(context), icon: const Icon(Icons.notifications_none_rounded, size: 28)), if (appState.unreadNotificationCount > 0) Positioned(right: 11, top: 10, child: Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.danger, shape: BoxShape.circle)))])
 ]); }
 
@@ -195,7 +194,7 @@ class _NextInstallmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loans = appState.loans.where((loan) => loan.remainingInstallments > 0).toList();
+    final loans = appState.visibleLoans.where((loan) => loan.remainingInstallments > 0).toList();
     if (loans.isEmpty) {
       return const SoftCard(child: Center(child: Padding(padding: EdgeInsets.all(20), child: Text('در حال حاضر قسط بازی وجود ندارد.'))));
     }

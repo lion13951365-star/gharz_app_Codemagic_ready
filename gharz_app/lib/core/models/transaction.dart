@@ -8,6 +8,7 @@ class AccountTransaction {
     required this.amount,
     required this.type,
     required this.inflow,
+    this.memberId,
   });
 
   final String id;
@@ -16,6 +17,7 @@ class AccountTransaction {
   final int amount;
   final TransactionType type;
   final bool inflow;
+  final String? memberId;
 
   Map<String, dynamic> toMap() => {
         'id': id,
@@ -24,6 +26,7 @@ class AccountTransaction {
         'amount': amount,
         'type': type.name,
         'inflow': inflow,
+        'memberId': memberId,
       };
 
   factory AccountTransaction.fromMap(Map<String, dynamic> map) => AccountTransaction(
@@ -36,5 +39,6 @@ class AccountTransaction {
           orElse: () => TransactionType.savings,
         ),
         inflow: map['inflow'] == true,
+        memberId: map['memberId'] as String?,
       );
 }

@@ -18,7 +18,7 @@ class _AccountScreenState extends State<AccountScreen> {
     return AnimatedBuilder(
       animation: appState,
       builder: (context, _) {
-        final allItems = appState.transactions;
+        final allItems = appState.visibleTransactions;
         final items = filter == null
             ? allItems
             : allItems.where((e) => e.type == filter).toList();
@@ -41,9 +41,9 @@ class _AccountScreenState extends State<AccountScreen> {
                       Text('${_money(appState.balance)} تومان', style: const TextStyle(fontSize: 27, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 16),
                       Row(children: [
-                        _Stat(title: 'مانده وام', value: _money(appState.totalOutstandingLoans)),
+                        _Stat(title: 'مانده وام', value: _money(appState.visibleLoans.fold(0, (sum, loan) => sum + appState.financialEngine.remainingPrincipal(loan)))),
                         _Stat(title: 'امتیاز', value: '${appState.memberScore}'),
-                        _Stat(title: 'معوق', value: '${appState.overdueLoanCount}'),
+                        _Stat(title: 'معوق', value: '${appState.visibleLoans.where((loan) => loan.overdueDays > 0).length}'),
                       ]),
                     ]),
                   ),
