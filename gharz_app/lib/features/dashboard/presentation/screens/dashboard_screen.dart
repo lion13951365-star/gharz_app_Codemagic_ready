@@ -68,7 +68,7 @@ class _Header extends StatelessWidget { const _Header(); @override Widget build(
 ]); }
 
 void _showNotifications(BuildContext context) {
-  final items = List.of(appState.notifications);
+  final items = List.of(appState.visibleNotifications);
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -228,10 +228,37 @@ class _NextInstallmentCard extends StatelessWidget {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: appState.canPayInstallment(loan) ? () async {
-              final amount = installment.totalPayable;
-              final ok = await appState.payInstallment(loan);
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: const Text('تأیید پرداخت قسط'),
+                  content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(loan.title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 12),
+                    Text('قسط ${installment.number}: ${_money(installment.amount)} تومان'),
+                    if (installment.lateFee > 0) ...[
+                      const SizedBox(height: 5),
+                      Text('جریمه تأخیر: ${_money(installment.lateFee)} تومان', style: const TextStyle(color: AppColors.danger, fontSize: 11)),
+                    ],
+                    const SizedBox(height: 8),
+                    Text('مبلغ نهایی: ${_money(installment.totalPayable)} تومان', style: const TextStyle(fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 8),
+                    const Text('با تأیید، مبلغ از موجودی کسر و تراکنش مالی ثبت می‌شود.', style: TextStyle(fontSize: 10, color: AppColors.muted)),
+                  ]),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+                    FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تأیید و پرداخت')),
+                  ],
+                ),
+              );
+              if (confirmed != true) return;
+              final receipt = await appState.payInstallment(loan);
               if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'پرداخت ${_money(amount)} تومان ثبت شد.' : 'موجودی حساب کافی نیست.')));
+              if (receipt == null) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پرداخت انجام نشد.')));
+                return;
+              }
+              await _showPaymentReceipt(context, receipt);
             } : null,
             icon: const Icon(Icons.check_circle_outline_rounded, size: 19),
             label: const Text('پرداخت قسط'),
@@ -240,6 +267,27 @@ class _NextInstallmentCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+Future<void> _showPaymentReceipt(BuildContext context, PaymentReceipt receipt) async {
+  await showDialog<void>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: const Row(children: [Icon(Icons.verified_rounded, color: AppColors.success), SizedBox(width: 8), Text('رسید پرداخت')]),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('پرداخت با موفقیت ثبت شد.', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        Text('قسط ${receipt.installmentNumber} • ${_money(receipt.totalAmount)} تومان'),
+        const SizedBox(height: 5),
+        Text(receipt.loanTitle, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+        const SizedBox(height: 5),
+        Text('تاریخ: ${receipt.paidAt}', style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+        const SizedBox(height: 10),
+        Text('شماره تراکنش: ${receipt.id}', style: const TextStyle(fontSize: 9, color: AppColors.muted)),
+      ]),
+      actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
+    ),
+  );
 }
 
 class _QuickActions extends StatelessWidget {

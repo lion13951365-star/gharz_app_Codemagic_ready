@@ -9,6 +9,7 @@ import '../models/installment.dart';
 import '../models/invite.dart';
 import '../models/loan.dart';
 import '../models/member.dart';
+import '../models/payment_receipt.dart';
 import '../models/transaction.dart';
 
 final appState = AppState();
@@ -123,15 +124,21 @@ class AppState extends ChangeNotifier {
     ));
   }
 
-  void _addNotification({required String title, required String message, NotificationType type = NotificationType.info}) {
-    notifications.insert(0, notificationService.buildPreview(title: title, message: message, type: type));
+  void _addNotification({required String title, required String message, NotificationType type = NotificationType.info, NotificationAudience audience = NotificationAudience.all}) {
+    notifications.insert(0, notificationService.buildPreview(title: title, message: message, type: type, audience: audience));
     if (notifications.length > 50) notifications.removeLast();
   }
 
-  int get unreadNotificationCount => notifications.where((item) => !item.read).length;
+  bool _notificationVisible(AppNotification item) => item.audience == NotificationAudience.all ||
+      (managerMode && item.audience == NotificationAudience.manager) ||
+      (!managerMode && item.audience == NotificationAudience.member);
+
+  List<AppNotification> get visibleNotifications => notifications.where(_notificationVisible).toList(growable: false);
+
+  int get unreadNotificationCount => visibleNotifications.where((item) => !item.read).length;
 
   Future<void> markAllNotificationsRead() async {
-    for (final item in notifications) {
+    for (final item in notifications.where(_notificationVisible)) {
       item.read = true;
     }
     await _persist();
@@ -225,7 +232,7 @@ class AppState extends ChangeNotifier {
       activeLoans: 0,
     ));
     fund.memberCount = members.length;
-    _addNotification(title: 'دعوت عضو آماده شد', message: 'دعوت‌نامه اختصاصی ${name} برای ${phoneNumber} ساخته شد.');
+    _addNotification(title: 'دعوت عضو آماده شد', message: 'دعوت‌نامه اختصاصی ${name} برای ${phoneNumber} ساخته شد.', audience: NotificationAudience.manager);
     _persist();
     notifyListeners();
     return invite;
@@ -246,6 +253,7 @@ class AppState extends ChangeNotifier {
       title: 'درخواست وام ثبت شد',
       message: 'درخواست وام ${member.name} به مبلغ $amount تومان ثبت شد.',
       type: NotificationType.loan,
+      audience: NotificationAudience.manager,
     );
     await _persist();
     notifyListeners();
@@ -266,7 +274,7 @@ class AppState extends ChangeNotifier {
     if (request.status != 'در انتظار') return false;
     if (request.amount > fundCashBalance) return false;
     request.status = 'تأیید شد';
-    _addNotification(title: 'درخواست وام تأیید شد', message: 'درخواست وام ${request.memberName} به مبلغ ${request.amount} تومان تأیید شد.', type: NotificationType.loan);
+    _addNotification(title: 'درخواست وام تأیید شد', message: 'درخواست وام ${request.memberName} به مبلغ ${request.amount} تومان تأیید شد.', type: NotificationType.loan, audience: NotificationAudience.member);
     final installment = request.term <= 0 ? request.amount : (request.amount / request.term).ceil();
     final index = members.indexWhere((m) => m.name == request.memberName);
     final loan = Loan(
@@ -311,7 +319,7 @@ class AppState extends ChangeNotifier {
   Future<void> rejectRequest(LoanRequest request) async {
     if (request.status != 'در انتظار') return;
     request.status = 'رد شد';
-    _addNotification(title: 'درخواست وام رد شد', message: 'درخواست وام ${request.memberName} توسط مدیر صندوق رد شد.', type: NotificationType.loan);
+    _addNotification(title: 'درخواست وام رد شد', message: 'درخواست وام ${request.memberName} توسط مدیر صندوق رد شد.', type: NotificationType.loan, audience: NotificationAudience.member);
     await _persist();
     notifyListeners();
   }
@@ -325,7 +333,7 @@ class AppState extends ChangeNotifier {
       term: term,
       date: '۱۴۰۵/۰۶/۲۱',
     ));
-    _addNotification(title: 'درخواست وام ثبت شد', message: 'درخواست ${amount} تومان برای ${term} قسط ثبت شد.', type: NotificationType.loan);
+    _addNotification(title: 'درخواست وام ثبت شد', message: 'درخواست ${amount} تومان برای ${term} قسط ثبت شد.', type: NotificationType.loan, audience: NotificationAudience.manager);
     await _persist();
     notifyListeners();
   }
@@ -373,10 +381,12 @@ class AppState extends ChangeNotifier {
     return installment != null && financialEngine.payable(installment) <= balance;
   }
 
-  Future<bool> payInstallment(Loan loan) async {
+  Future<PaymentReceipt?> payInstallment(Loan loan) async {
     final installment = nextInstallmentFor(loan);
-    if (installment == null || !canPayInstallment(loan)) return false;
+    if (installment == null || !canPayInstallment(loan)) return null;
     final payable = financialEngine.payable(installment);
+    final transactionId = 'payment-${DateTime.now().millisecondsSinceEpoch}';
+
     loan.paidInstallments++;
     loan.overdueDays = 0;
     balance -= payable;
@@ -390,7 +400,7 @@ class AppState extends ChangeNotifier {
       );
     }
     transactions.insert(0, AccountTransaction(
-      id: 'payment-${DateTime.now().millisecondsSinceEpoch}',
+      id: transactionId,
       title: installment.lateFee > 0 ? 'پرداخت قسط + جریمه ${loan.title}' : 'پرداخت قسط ${loan.title}',
       date: '۱۴۰۵/۰۶/۲۱',
       amount: payable,
@@ -399,10 +409,19 @@ class AppState extends ChangeNotifier {
       memberId: loan.memberId,
     ));
     memberScore = financialEngine.calculateScore(baseScore: MockData.member.score, loans: loans);
-    _addNotification(title: 'پرداخت قسط ثبت شد', message: '${payable} تومان برای ${loan.title} پرداخت شد.', type: NotificationType.payment);
+    _addNotification(title: 'پرداخت قسط ثبت شد', message: '${payable} تومان برای ${loan.title} پرداخت شد.', type: NotificationType.payment, audience: NotificationAudience.manager);
     await _persist();
     notifyListeners();
-    return true;
+    return PaymentReceipt(
+      id: transactionId,
+      loanTitle: loan.title,
+      installmentNumber: installment.number,
+      principalAmount: installment.amount,
+      lateFee: installment.lateFee,
+      totalAmount: payable,
+      paidAt: '۱۴۰۵/۰۶/۲۱',
+      remainingBalance: balance,
+    );
   }
 
   Future<bool> recordMemberDeposit({required Member member, required TransactionType type, required int amount}) async {
@@ -470,7 +489,7 @@ class AppState extends ChangeNotifier {
       inflow: true,
       memberId: currentMember?.id,
     ));
-    _addNotification(title: 'واریز ثبت شد', message: '${titles[type]} به مبلغ ${amount} تومان ثبت شد.', type: NotificationType.payment);
+    _addNotification(title: 'واریز ثبت شد', message: '${titles[type]} به مبلغ ${amount} تومان ثبت شد.', type: NotificationType.payment, audience: NotificationAudience.manager);
     await _persist();
     notifyListeners();
     return true;

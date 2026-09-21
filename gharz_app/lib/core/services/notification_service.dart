@@ -13,11 +13,13 @@ class NotificationService {
     required String title,
     required String message,
     NotificationType type = NotificationType.info,
+    NotificationAudience audience = NotificationAudience.all,
   }) => AppNotification(
         id: 'n-${DateTime.now().microsecondsSinceEpoch}',
         title: title,
         message: message,
         createdAt: DateTime.now(),
         type: type,
+        audience: audience,
       );
 }

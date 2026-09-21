@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/data/mock_data.dart';
 import '../../../../core/models/member.dart';
+import '../../../../core/models/app_notification.dart';
 import '../../../../core/models/transaction.dart';
 import '../../../../core/models/invite.dart';
 import '../../../../core/state/app_state.dart';
@@ -32,7 +33,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 30),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    _Header(onRefresh: () => setState(() {})),
+                    _Header(onRefresh: () => setState(() {}), onNotifications: () => _showNotifications(context)),
                     const SizedBox(height: 18),
                     const _FundSummary(),
                     const SizedBox(height: 10),
@@ -182,15 +183,58 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.onRefresh});
+  const _Header({required this.onRefresh, required this.onNotifications});
   final VoidCallback onRefresh;
+  final VoidCallback onNotifications;
   @override
   Widget build(BuildContext context) => Row(children: [
         const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('مدیریت صندوق', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.ink)), SizedBox(height: 4), Text('کنترل اعضا، وام‌ها و گردش مالی', style: TextStyle(fontSize: 11, color: AppColors.muted))])),
+        IconButton(onPressed: onNotifications, icon: Stack(clipBehavior: Clip.none, children: [const Icon(Icons.notifications_none_rounded), if (appState.unreadNotificationCount > 0) Positioned(right: -2, top: -3, child: Container(width: 9, height: 9, decoration: const BoxDecoration(color: AppColors.danger, shape: BoxShape.circle)))])),
         IconButton(onPressed: onRefresh, icon: const Icon(Icons.refresh_rounded)),
         Container(width: 44, height: 44, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(15)), child: const Icon(Icons.account_balance_rounded, color: AppColors.primary)),
       ]);
 }
+
+
+  void _showNotifications(BuildContext context) {
+    final items = List.of(appState.visibleNotifications);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Expanded(child: Text('اعلان‌های مدیر', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
+              if (items.isNotEmpty) TextButton(onPressed: () async { await appState.markAllNotificationsRead(); if (context.mounted) Navigator.pop(context); }, child: const Text('همه خوانده شد')),
+            ]),
+            const SizedBox(height: 8),
+            if (items.isEmpty)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 30), child: Center(child: Text('اعلان جدیدی ندارید.')))
+            else
+              Flexible(child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: items.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (_, index) {
+                  final item = items[index];
+                  final icon = item.type == NotificationType.payment ? Icons.payments_outlined : item.type == NotificationType.loan ? Icons.request_quote_outlined : item.type == NotificationType.reminder ? Icons.event_available_outlined : Icons.info_outline_rounded;
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(backgroundColor: item.read ? AppColors.surface : AppColors.primarySoft, child: Icon(icon, color: AppColors.primary)),
+                    title: Text(item.title, style: TextStyle(fontSize: 12, fontWeight: item.read ? FontWeight.w600 : FontWeight.w900)),
+                    subtitle: Text(item.message, style: const TextStyle(fontSize: 10, height: 1.6, color: AppColors.muted)),
+                  );
+                },
+              )),
+          ]),
+        ),
+      ),
+    );
+  }
 
 class _FundSummary extends StatelessWidget {
   const _FundSummary();

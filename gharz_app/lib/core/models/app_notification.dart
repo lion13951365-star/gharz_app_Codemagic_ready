@@ -6,6 +6,7 @@ class AppNotification {
     required this.createdAt,
     this.type = NotificationType.info,
     this.read = false,
+    this.audience = NotificationAudience.all,
   });
 
   final String id;
@@ -14,6 +15,7 @@ class AppNotification {
   final DateTime createdAt;
   final NotificationType type;
   bool read;
+  final NotificationAudience audience;
 
   Map<String, dynamic> toMap() => {
         'id': id,
@@ -22,6 +24,7 @@ class AppNotification {
         'createdAt': createdAt.toIso8601String(),
         'type': type.name,
         'read': read,
+        'audience': audience.name,
       };
 
   factory AppNotification.fromMap(Map<String, dynamic> map) => AppNotification(
@@ -34,7 +37,13 @@ class AppNotification {
           orElse: () => NotificationType.info,
         ),
         read: map['read'] == true,
+        audience: NotificationAudience.values.firstWhere(
+          (e) => e.name == map['audience'],
+          orElse: () => NotificationAudience.all,
+        ),
       );
 }
 
 enum NotificationType { info, payment, loan, reminder }
+
+enum NotificationAudience { all, manager, member }

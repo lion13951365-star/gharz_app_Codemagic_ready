@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/models/installment.dart';
 import '../../../../core/models/loan.dart';
+import '../../../../core/models/payment_receipt.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/soft_card.dart';
@@ -101,6 +102,22 @@ class _LoansScreenState extends State<LoansScreen> {
       );
 }
 
+class _PaymentLine extends StatelessWidget {
+  const _PaymentLine({required this.title, required this.value, this.strong = false});
+  final String title;
+  final String value;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(children: [
+      Expanded(child: Text(title, style: TextStyle(fontSize: 11, color: strong ? AppColors.ink : AppColors.muted, fontWeight: strong ? FontWeight.w800 : FontWeight.w500))),
+      Text(value, style: TextStyle(fontSize: 11, fontWeight: strong ? FontWeight.w900 : FontWeight.w700)),
+    ]),
+  );
+}
+
 class _TabPill extends StatelessWidget {
   const _TabPill({required this.text, required this.active, required this.onTap});
   final String text;
@@ -156,10 +173,66 @@ class _LoanCard extends StatelessWidget {
     final installment = appState.nextInstallmentFor(loan);
     if (installment == null) return;
     final amount = installment.totalPayable;
-    final ok = await appState.payInstallment(loan);
+    if (amount > appState.balance) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('موجودی حساب برای پرداخت این قسط کافی نیست.')));
+      }
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('تأیید پرداخت قسط'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(loan.title, style: const TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 14),
+          _PaymentLine(title: 'قسط', value: '${installment.number}'),
+          _PaymentLine(title: 'مبلغ قسط', value: '${_money(installment.amount)} تومان'),
+          if (installment.lateFee > 0) _PaymentLine(title: 'جریمه تأخیر', value: '${_money(installment.lateFee)} تومان'),
+          const Divider(height: 18),
+          _PaymentLine(title: 'مبلغ قابل پرداخت', value: '${_money(amount)} تومان', strong: true),
+          const SizedBox(height: 8),
+          Text('پس از تأیید، مبلغ از موجودی شما کسر و تراکنش مالی ثبت می‌شود.', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تأیید و پرداخت')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final receipt = await appState.payInstallment(loan);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(ok ? 'پرداخت ${_money(amount)} تومان با موفقیت ثبت شد.' : 'موجودی حساب برای پرداخت این قسط کافی نیست.')),
+    if (receipt == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پرداخت انجام نشد؛ موجودی یا وضعیت قسط را بررسی کنید.')));
+      return;
+    }
+    await _showReceipt(context, receipt);
+  }
+
+  Future<void> _showReceipt(BuildContext context, PaymentReceipt receipt) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Row(children: [Icon(Icons.verified_rounded, color: AppColors.success), SizedBox(width: 8), Text('رسید پرداخت')]),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('پرداخت با موفقیت ثبت شد.', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 14),
+          _PaymentLine(title: 'وام', value: receipt.loanTitle),
+          _PaymentLine(title: 'شماره قسط', value: '${receipt.installmentNumber}'),
+          _PaymentLine(title: 'اصل قسط', value: '${_money(receipt.principalAmount)} تومان'),
+          if (receipt.lateFee > 0) _PaymentLine(title: 'جریمه', value: '${_money(receipt.lateFee)} تومان'),
+          _PaymentLine(title: 'مبلغ نهایی', value: '${_money(receipt.totalAmount)} تومان', strong: true),
+          _PaymentLine(title: 'تاریخ', value: receipt.paidAt),
+          const Divider(height: 18),
+          Text('شماره تراکنش: ${receipt.id}', style: const TextStyle(fontSize: 9, color: AppColors.muted)),
+          const SizedBox(height: 4),
+          Text('موجودی جدید: ${_money(receipt.remainingBalance)} تومان', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+        ]),
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('بستن'))],
+      ),
     );
   }
 
