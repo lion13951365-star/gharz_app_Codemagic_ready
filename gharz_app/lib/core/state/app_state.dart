@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../data/local_repository.dart';
+import '../models/app_notification.dart';
+import '../services/notification_service.dart';
 import '../data/mock_data.dart';
 import '../finance/financial_engine.dart';
 import '../models/fund.dart';
@@ -67,6 +69,8 @@ class AppState extends ChangeNotifier {
   int memberScore = MockData.member.score;
   int fundCashBalance = 180000000;
   final financialEngine = const FinancialEngine();
+  final notificationService = const NotificationService();
+  final notifications = <AppNotification>[];
 
   Future<void> hydrate(AppRepository repository) async {
     _repository = repository;
@@ -88,6 +92,9 @@ class AppState extends ChangeNotifier {
       loanRequests
         ..clear()
         ..addAll(snapshot.loanRequests.map(LoanRequest.fromMap));
+      notifications
+        ..clear()
+        ..addAll(snapshot.notifications);
       fund.memberCount = members.length > fund.memberLimit ? fund.memberLimit : members.length;
     }
     hydrated = true;
@@ -109,8 +116,27 @@ class AppState extends ChangeNotifier {
       transactions: List.unmodifiable(transactions),
       loans: List.unmodifiable(loans),
       loanRequests: loanRequests.map((e) => e.toMap()).toList(),
+      notifications: List.unmodifiable(notifications),
     ));
   }
+
+  void _addNotification({required String title, required String message, NotificationType type = NotificationType.info}) {
+    notifications.insert(0, notificationService.buildPreview(title: title, message: message, type: type));
+    if (notifications.length > 50) notifications.removeLast();
+  }
+
+  int get unreadNotificationCount => notifications.where((item) => !item.read).length;
+
+  Future<void> markAllNotificationsRead() async {
+    for (final item in notifications) {
+      item.read = true;
+    }
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<bool> sendSmsPreview({required String phoneNumber, required String message}) =>
+      notificationService.sendSms(phone: phoneNumber, message: message);
 
   void startLogin({required String phoneNumber, required UserRole loginRole, String? inviteCode}) {
     phone = phoneNumber.trim();
@@ -176,6 +202,7 @@ class AppState extends ChangeNotifier {
       activeLoans: 0,
     ));
     fund.memberCount = members.length;
+    _addNotification(title: 'دعوت عضو آماده شد', message: 'دعوت‌نامه اختصاصی ${name} برای ${phoneNumber} ساخته شد.');
     _persist();
     notifyListeners();
     return invite;
@@ -187,6 +214,7 @@ class AppState extends ChangeNotifier {
     if (request.status != 'در انتظار') return false;
     if (request.amount > fundCashBalance) return false;
     request.status = 'تأیید شد';
+    _addNotification(title: 'درخواست وام تأیید شد', message: 'درخواست وام ${request.memberName} به مبلغ ${request.amount} تومان تأیید شد.', type: NotificationType.loan);
     final installment = request.term <= 0 ? request.amount : (request.amount / request.term).ceil();
     final loan = Loan(
       id: 'loan-${DateTime.now().millisecondsSinceEpoch}',
@@ -229,6 +257,7 @@ class AppState extends ChangeNotifier {
   Future<void> rejectRequest(LoanRequest request) async {
     if (request.status != 'در انتظار') return;
     request.status = 'رد شد';
+    _addNotification(title: 'درخواست وام رد شد', message: 'درخواست وام ${request.memberName} توسط مدیر صندوق رد شد.', type: NotificationType.loan);
     await _persist();
     notifyListeners();
   }
@@ -242,6 +271,7 @@ class AppState extends ChangeNotifier {
       term: term,
       date: '۱۴۰۵/۰۶/۲۱',
     ));
+    _addNotification(title: 'درخواست وام ثبت شد', message: 'درخواست ${amount} تومان برای ${term} قسط ثبت شد.', type: NotificationType.loan);
     await _persist();
     notifyListeners();
   }
@@ -293,6 +323,7 @@ class AppState extends ChangeNotifier {
       inflow: false,
     ));
     memberScore = financialEngine.calculateScore(baseScore: MockData.member.score, loans: loans);
+    _addNotification(title: 'پرداخت قسط ثبت شد', message: '${payable} تومان برای ${loan.title} پرداخت شد.', type: NotificationType.payment);
     await _persist();
     notifyListeners();
     return true;
@@ -315,6 +346,7 @@ class AppState extends ChangeNotifier {
       type: type,
       inflow: true,
     ));
+    _addNotification(title: 'واریز ثبت شد', message: '${titles[type]} به مبلغ ${amount} تومان ثبت شد.', type: NotificationType.payment);
     await _persist();
     notifyListeners();
     return true;

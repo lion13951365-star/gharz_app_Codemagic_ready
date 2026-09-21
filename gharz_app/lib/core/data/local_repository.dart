@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/app_notification.dart';
 import '../models/invite.dart';
 import '../models/loan.dart';
 import '../models/member.dart';
@@ -27,6 +28,7 @@ class AppSnapshot {
     required this.transactions,
     required this.loans,
     required this.loanRequests,
+    required this.notifications,
   });
 
   final bool authenticated;
@@ -40,6 +42,7 @@ class AppSnapshot {
   final List<AccountTransaction> transactions;
   final List<Loan> loans;
   final List<Map<String, dynamic>> loanRequests;
+  final List<AppNotification> notifications;
 }
 
 class LocalAppRepository implements AppRepository {
@@ -76,6 +79,9 @@ class LocalAppRepository implements AppRepository {
         loanRequests: ((map['loanRequests'] as List?) ?? const [])
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList(),
+        notifications: ((map['notifications'] as List?) ?? const [])
+            .map((e) => AppNotification.fromMap(Map<String, dynamic>.from(e as Map)))
+            .toList(),
       );
     } catch (_) {
       return null;
@@ -96,6 +102,7 @@ class LocalAppRepository implements AppRepository {
       'transactions': snapshot.transactions.map((e) => e.toMap()).toList(),
       'loans': snapshot.loans.map((e) => e.toMap()).toList(),
       'loanRequests': snapshot.loanRequests,
+      'notifications': snapshot.notifications.map((e) => e.toMap()).toList(),
     };
     await prefs.setString(_key, jsonEncode(payload));
   }

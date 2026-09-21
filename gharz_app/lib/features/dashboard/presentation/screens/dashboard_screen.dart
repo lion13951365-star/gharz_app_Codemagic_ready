@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/models/app_notification.dart';
 import '../../../../core/models/transaction.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -62,10 +63,64 @@ class _HomeTab extends StatelessWidget {
 class _Header extends StatelessWidget { const _Header(); @override Widget build(BuildContext context) => Row(children: [
   Container(width: 48, height: 48, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(17)), child: const Icon(Icons.eco_rounded, color: AppColors.primary, size: 26)),
   const SizedBox(width: 12), const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('سلام، علی 👋', style: TextStyle(fontSize: 15, color: AppColors.muted)), SizedBox(height: 3), Text('صندوق همدلی', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, color: AppColors.ink))])),
-  Stack(children: [IconButton(onPressed: () => _showNotifications(context), icon: const Icon(Icons.notifications_none_rounded, size: 28)), Positioned(right: 11, top: 10, child: Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.danger, shape: BoxShape.circle)))])
+  Stack(children: [IconButton(onPressed: () => _showNotifications(context), icon: const Icon(Icons.notifications_none_rounded, size: 28)), if (appState.unreadNotificationCount > 0) Positioned(right: 11, top: 10, child: Container(width: 7, height: 7, decoration: const BoxDecoration(color: AppColors.danger, shape: BoxShape.circle)))])
 ]); }
 
-void _showNotifications(BuildContext context) => showModalBottomSheet(context: context, showDragHandle: true, backgroundColor: AppColors.surface, builder: (_) => const SafeArea(child: Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 28), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text('اعلان‌ها', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)), SizedBox(height: 18), ListTile(leading: CircleAvatar(backgroundColor: AppColors.primarySoft, child: Icon(Icons.event_available_rounded, color: AppColors.primary)), title: Text('قسط مهر نزدیک است'), subtitle: Text('۱۰ روز تا سررسید باقی مانده است.')), ListTile(leading: CircleAvatar(backgroundColor: AppColors.peachSoft, child: Icon(Icons.stars_rounded, color: AppColors.warning)), title: Text('امتیاز وام شما به‌روزرسانی شد'), subtitle: Text('امتیاز فعلی: ۷,۸۵۰'))]))));
+void _showNotifications(BuildContext context) {
+  final items = List.of(appState.notifications);
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: AppColors.surface,
+    builder: (_) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              const Expanded(child: Text('اعلان‌ها', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
+              if (items.isNotEmpty)
+                TextButton(onPressed: () async { await appState.markAllNotificationsRead(); if (context.mounted) Navigator.pop(context); }, child: const Text('خوانده شد')),
+            ]),
+            const SizedBox(height: 8),
+            if (items.isEmpty)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text('اعلان جدیدی ندارید.')))
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, index) {
+                    final item = items[index];
+                    final icon = item.type == NotificationType.payment
+                        ? Icons.payments_outlined
+                        : item.type == NotificationType.loan
+                            ? Icons.request_quote_outlined
+                            : item.type == NotificationType.reminder
+                                ? Icons.event_available_outlined
+                                : Icons.info_outline_rounded;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundColor: item.read ? AppColors.surface : AppColors.primarySoft,
+                        child: Icon(icon, color: AppColors.primary),
+                      ),
+                      title: Text(item.title, style: TextStyle(fontSize: 12, fontWeight: item.read ? FontWeight.w600 : FontWeight.w900)),
+                      subtitle: Text(item.message, style: const TextStyle(fontSize: 10, height: 1.6, color: AppColors.muted)),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 
 class _BalanceCard extends StatelessWidget {
   const _BalanceCard();

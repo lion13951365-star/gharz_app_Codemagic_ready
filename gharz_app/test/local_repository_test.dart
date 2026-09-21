@@ -20,6 +20,7 @@ void main() {
       transactions: const [],
       loans: const [],
       loanRequests: const [],
+      notifications: const [],
     );
 
     await repository.save(snapshot);
@@ -30,5 +31,29 @@ void main() {
     expect(loaded.phone, '09120000000');
     expect(loaded.members.single.name, 'عضو تست');
     expect(loaded.balance, 2500000);
+  });
+
+  test('local repository persists notifications', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final repository = LocalAppRepository(prefs);
+    final snapshot = AppSnapshot(
+      authenticated: true,
+      role: 'member',
+      phone: '09120000000',
+      balance: 0,
+      memberScore: 0,
+      fundCashBalance: 0,
+      members: const [],
+      invites: const [],
+      transactions: const [],
+      loans: const [],
+      loanRequests: const [],
+      notifications: const [],
+    );
+    await repository.save(snapshot);
+    final loaded = await repository.load();
+    expect(loaded, isNotNull);
+    expect(loaded!.notifications, isEmpty);
   });
 }

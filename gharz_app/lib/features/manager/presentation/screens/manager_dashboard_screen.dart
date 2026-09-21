@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/data/mock_data.dart';
 import '../../../../core/models/member.dart';
 import '../../../../core/models/invite.dart';
@@ -33,7 +34,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     const SizedBox(height: 18),
                     const _FundSummary(),
                     const SizedBox(height: 10),
-                    const _SubscriptionCard(),
+                    _SubscriptionCard(onTap: () => _showPlan(context)),
                     const SizedBox(height: 22),
                     const SectionTitle(title: 'دسترسی مدیریت'),
                     const SizedBox(height: 12),
@@ -114,12 +115,18 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
               Text('برای ${invite.memberName} یک دعوت‌نامه اختصاصی ساخته شد.', style: const TextStyle(color: AppColors.muted)),
               const SizedBox(height: 16),
               SoftCard(color: AppColors.primarySoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('کد دعوت', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                const Text('شناسه دعوت', style: TextStyle(fontSize: 11, color: AppColors.muted)),
                 const SizedBox(height: 5),
                 SelectableText(invite.id, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
               ])),
               const SizedBox(height: 12),
-              const Text('در نسخه عملیاتی همین دعوت‌نامه با لینک اختصاصی و پیامک برای عضو ارسال می‌شود؛ دسترسی رایگان عضو از سمت Backend کنترل خواهد شد.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.muted)),
+              Row(children: [
+                Expanded(child: OutlinedButton.icon(onPressed: () async { await Clipboard.setData(ClipboardData(text: 'gharz://invite/${invite.id}')); if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لینک دعوت کپی شد.'))); }, icon: const Icon(Icons.copy_rounded), label: const Text('کپی لینک'))),
+                const SizedBox(width: 8),
+                Expanded(child: FilledButton.icon(onPressed: () async { final ok = await appState.sendSmsPreview(phoneNumber: invite.phone, message: 'شما به ${invite.fundName} دعوت شده‌اید. کد دعوت: ${invite.id}'); if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'پیامک در حالت آزمایشی ثبت شد.' : 'شماره موبایل معتبر نیست.'))); }, icon: const Icon(Icons.sms_outlined), label: const Text('ارسال پیامک'))),
+              ]),
+              const SizedBox(height: 12),
+              const Text('در این مرحله لینک و پیامک شبیه‌سازی شده‌اند؛ در Backend لینک واقعی، OTP و سرویس پیامک متصل می‌شوند و رایگان بودن عضو بر اساس عضویت او در صندوق کنترل خواهد شد.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.muted)),
             ]),
           ),
         ),
@@ -146,6 +153,28 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
               ]),
               const SizedBox(height: 18),
               SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.receipt_long_outlined), label: const Text('مشاهده گردش حساب'))),
+            ]),
+          ),
+        ),
+      );
+
+  void _showPlan(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        backgroundColor: AppColors.surface,
+        builder: (_) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('اشتراک صندوق', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text('پلن فعلی: ${appState.fund.planTitle}', style: const TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 18),
+              _ReportLine(title: 'اعضای استفاده‌شده', value: '${appState.members.length} نفر'),
+              _ReportLine(title: 'ظرفیت پلن', value: '${appState.fund.memberLimit} نفر'),
+              _ReportLine(title: 'ظرفیت باقی‌مانده', value: '${appState.fund.memberLimit - appState.members.length} نفر'),
+              const SizedBox(height: 10),
+              const SoftCard(color: AppColors.primarySoft, child: Text('در این نسخه انتخاب پلن و پرداخت اشتراک شبیه‌سازی نشده است. محدودیت تعداد اعضا از داخل برنامه اعمال می‌شود و پرداخت واقعی در اتصال Backend اضافه خواهد شد.', style: TextStyle(fontSize: 11, height: 1.7))),
             ]),
           ),
         ),
@@ -195,9 +224,13 @@ class _FundSummary extends StatelessWidget {
 }
 
 class _SubscriptionCard extends StatelessWidget {
-  const _SubscriptionCard();
+  const _SubscriptionCard({required this.onTap});
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => SoftCard(
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: SoftCard(
         color: AppColors.primarySoft,
         child: Row(children: [
           const Icon(Icons.workspace_premium_rounded, color: AppColors.primary, size: 28),
@@ -209,6 +242,7 @@ class _SubscriptionCard extends StatelessWidget {
           ])),
           Text('${appState.fund.memberLimit - appState.members.length}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
         ]),
+      ),
       );
 }
 
