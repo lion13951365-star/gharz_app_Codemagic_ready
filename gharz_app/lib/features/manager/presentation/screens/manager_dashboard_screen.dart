@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/data/mock_data.dart';
 import '../../../../core/models/member.dart';
+import '../../../../core/models/transaction.dart';
 import '../../../../core/models/invite.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
