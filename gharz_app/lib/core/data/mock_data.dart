@@ -7,7 +7,7 @@ class MockData {
   static const fund = Fund(
     id: 'fund-001',
     name: 'صندوق همدلی',
-    plan: SubscriptionPlan.semiProfessional,
+    plan: SubscriptionPlan.growth,
     memberCount: 86,
     monthlyShare: 1000000,
   );
@@ -16,6 +16,7 @@ class MockData {
     id: 'member-001',
     name: 'علی رضایی',
     phone: '۰۹۱۲۱۲۳۴۵۶۷',
+    nationalId: '۰۰۱۲۳۴۵۶۷۸',
     joinDate: '۱۴۰۲/۰۴/۱۵',
     score: 7850,
     balance: 25800000,
@@ -52,9 +53,9 @@ class MockData {
   ];
 
   static const members = <Member>[
-    Member(id: 'm1', name: 'علی رضایی', phone: '۰۹۱۲۱۲۳۴۵۶۷', joinDate: '۱۴۰۲/۰۴/۱۵', score: 7850, balance: 25800000, activeLoans: 2),
-    Member(id: 'm2', name: 'مریم احمدی', phone: '۰۹۱۳۲۲۲۲۲۲۲', joinDate: '۱۴۰۲/۰۷/۱۰', score: 8120, balance: 32400000, activeLoans: 1),
-    Member(id: 'm3', name: 'حسین کریمی', phone: '۰۹۱۴۳۳۳۳۳۳۳', joinDate: '۱۴۰۳/۰۱/۲۰', score: 6410, balance: 14600000, activeLoans: 1),
-    Member(id: 'm4', name: 'سارا محمدی', phone: '۰۹۱۵۴۴۴۴۴۴۴', joinDate: '۱۴۰۳/۰۵/۰۸', score: 9030, balance: 41800000, activeLoans: 0),
+    Member(id: 'm1', name: 'علی رضایی', phone: '۰۹۱۲۱۲۳۴۵۶۷', nationalId: '۰۰۱۲۳۴۵۶۷۸', joinDate: '۱۴۰۲/۰۴/۱۵', score: 7850, balance: 25800000, activeLoans: 2),
+    Member(id: 'm2', name: 'مریم احمدی', phone: '۰۹۱۳۲۲۲۲۲۲۲', nationalId: '۰۰۲۳۴۵۶۷۸۹', joinDate: '۱۴۰۲/۰۷/۱۰', score: 8120, balance: 32400000, activeLoans: 1),
+    Member(id: 'm3', name: 'حسین کریمی', phone: '۰۹۱۴۳۳۳۳۳۳۳', nationalId: '۰۰۳۴۵۶۷۸۹۰', joinDate: '۱۴۰۳/۰۱/۲۰', score: 6410, balance: 14600000, activeLoans: 1),
+    Member(id: 'm4', name: 'سارا محمدی', phone: '۰۹۱۵۴۴۴۴۴۴۴', nationalId: '۰۰۴۵۶۷۸۹۰۱', joinDate: '۱۴۰۳/۰۵/۰۸', score: 9030, balance: 41800000, activeLoans: 0),
   ];
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/data/mock_data.dart';
 import '../../../../core/models/member.dart';
+import '../../../../core/models/invite.dart';
 import '../../../../core/state/app_state.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/section_title.dart';
@@ -31,6 +32,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     _Header(onRefresh: () => setState(() {})),
                     const SizedBox(height: 18),
                     const _FundSummary(),
+                    const SizedBox(height: 10),
+                    const _SubscriptionCard(),
                     const SizedBox(height: 22),
                     const SectionTitle(title: 'دسترسی مدیریت'),
                     const SizedBox(height: 12),
@@ -63,6 +66,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   Future<void> _showAddMember(BuildContext context) async {
     final name = TextEditingController();
     final phone = TextEditingController();
+    final nationalId = TextEditingController();
     await showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
@@ -71,15 +75,21 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           TextField(controller: name, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
           const SizedBox(height: 10),
           TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل')),
+          const SizedBox(height: 10),
+          TextField(controller: nationalId, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'کد ملی')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
           FilledButton(
             onPressed: () {
               if (name.text.trim().isEmpty || phone.text.trim().isEmpty) return;
-              appState.addMember(name: name.text.trim(), phone: phone.text.trim());
+              final created = appState.createInvite(name: name.text.trim(), phoneNumber: phone.text.trim(), nationalId: nationalId.text.trim());
+              if (created == null) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ظرفیت پلن ${appState.fund.planTitle} تکمیل شده است.')));
+                return;
+              }
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('عضو به‌صورت آزمایشی اضافه شد.')));
+              _showInvite(context, created);
             },
             child: const Text('ثبت عضو'),
           ),
@@ -88,7 +98,32 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     );
     name.dispose();
     phone.dispose();
+    nationalId.dispose();
   }
+
+  void _showInvite(BuildContext context, MemberInvite invite) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        backgroundColor: AppColors.surface,
+        builder: (_) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('دعوت عضو آماده شد', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text('برای ${invite.memberName} یک دعوت‌نامه اختصاصی ساخته شد.', style: const TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 16),
+              SoftCard(color: AppColors.primarySoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('کد دعوت', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                const SizedBox(height: 5),
+                SelectableText(invite.id, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              ])),
+              const SizedBox(height: 12),
+              const Text('در نسخه عملیاتی همین دعوت‌نامه با لینک اختصاصی و پیامک برای عضو ارسال می‌شود؛ دسترسی رایگان عضو از سمت Backend کنترل خواهد شد.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.muted)),
+            ]),
+          ),
+        ),
+      );
 
   void _showMember(BuildContext context, Member member) => showModalBottomSheet<void>(
         context: context,
@@ -101,7 +136,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
               Row(children: [
                 CircleAvatar(radius: 25, backgroundColor: AppColors.primarySoft, child: Text(member.name.substring(0, 1), style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900))),
                 const SizedBox(width: 12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(member.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), Text(member.phone, style: const TextStyle(color: AppColors.muted))])),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(member.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), Text('${member.phone} • کد ملی ${member.nationalId}', style: const TextStyle(color: AppColors.muted))])),
               ]),
               const SizedBox(height: 20),
               Row(children: [
@@ -155,6 +190,24 @@ class _FundSummary extends StatelessWidget {
         const SizedBox(height: 18),
         const Row(children: [_Kpi(title: 'اعضا', value: '۸۶'), _Kpi(title: 'سهم ماهانه', value: '۱,۰۰۰,۰۰۰'), _Kpi(title: 'وام فعال', value: '۲۳')]),
       ]));
+}
+
+class _SubscriptionCard extends StatelessWidget {
+  const _SubscriptionCard();
+  @override
+  Widget build(BuildContext context) => SoftCard(
+        color: AppColors.primarySoft,
+        child: Row(children: [
+          const Icon(Icons.workspace_premium_rounded, color: AppColors.primary, size: 28),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('پلن ${appState.fund.planTitle}', style: const TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 4),
+            Text('${appState.members.length} عضو از ${appState.fund.memberLimit} عضو مجاز', style: const TextStyle(fontSize: 10, color: AppColors.muted)),
+          ])),
+          Text('${appState.fund.memberLimit - appState.members.length}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+        ]),
+      );
 }
 
 class _Kpi extends StatelessWidget { const _Kpi({required this.title, required this.value}); final String title, value; @override Widget build(BuildContext context) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 9, color: AppColors.muted)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900))])); }

@@ -1,4 +1,4 @@
-enum SubscriptionPlan { free, semiProfessional, professional }
+enum SubscriptionPlan { starter, growth, advanced, organization }
 
 class Fund {
   const Fund({
@@ -15,15 +15,24 @@ class Fund {
   final int memberCount;
   final int monthlyShare;
 
+  int get memberLimit => switch (plan) {
+        SubscriptionPlan.starter => 5,
+        SubscriptionPlan.growth => 50,
+        SubscriptionPlan.advanced => 100,
+        SubscriptionPlan.organization => 1000,
+      };
+
   int get fundLimit => switch (plan) {
-        SubscriptionPlan.free => 1,
-        SubscriptionPlan.semiProfessional => 1,
-        SubscriptionPlan.professional => 3,
+        SubscriptionPlan.starter || SubscriptionPlan.growth || SubscriptionPlan.advanced => 1,
+        SubscriptionPlan.organization => 3,
       };
 
   String get planTitle => switch (plan) {
-        SubscriptionPlan.free => 'رایگان',
-        SubscriptionPlan.semiProfessional => 'نیمه‌حرفه‌ای',
-        SubscriptionPlan.professional => 'حرفه‌ای',
+        SubscriptionPlan.starter => 'شروع',
+        SubscriptionPlan.growth => 'رشد',
+        SubscriptionPlan.advanced => 'پیشرفته',
+        SubscriptionPlan.organization => 'سازمانی',
       };
+
+  bool get canAddMember => memberCount < memberLimit;
 }
