@@ -32,13 +32,13 @@ class _AuthScreenState extends State<AuthScreen> {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد آزمایشی ارسال شد. برای تست کد ۱۲۳۴ را وارد کنید.')));
   }
 
-  void _verify() {
-    if (appState.verifyOtp(otp.text)) {
-      Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const DashboardScreen()), (_) => false);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد واردشده صحیح نیست.')));
-    }
+  Future<void> _verify() async {
+  if (await appState.verifyOtp(otp.text)) {
+    Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const DashboardScreen()), (_) => false);
+  } else {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد واردشده صحیح نیست.')));
   }
+}
 
   @override
   Widget build(BuildContext context) => Directionality(

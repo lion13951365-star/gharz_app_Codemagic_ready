@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/models/app_notification.dart';
 import '../../../../core/models/transaction.dart';
 import '../../../../core/state/app_state.dart';
+import '../../../../core/models/installment.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/section_title.dart';
 import '../../../../core/widgets/soft_card.dart';
