@@ -1,7 +1,7 @@
 name: gharz_app
 description: "سامانه مدیریت صندوق‌های قرض‌الحسنه و پس‌انداز"
 publish_to: 'none'
-version: 0.1.0+3
+version: 0.1.0+2
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

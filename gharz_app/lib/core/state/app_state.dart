@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../data/local_repository.dart';
 import '../models/app_notification.dart';
 import '../services/notification_service.dart';
@@ -12,7 +11,6 @@ import '../models/loan.dart';
 import '../models/member.dart';
 import '../models/payment_receipt.dart';
 import '../models/transaction.dart';
-import '../backend/cloud_sync_service.dart';
 
 final appState = AppState();
 
@@ -73,44 +71,13 @@ class AppState extends ChangeNotifier {
   int fundCashBalance = 180000000;
   final financialEngine = const FinancialEngine();
   final notificationService = const NotificationService();
-  final cloud = CloudSyncService();
-  bool get cloudEnabled => cloud.isReady;
-  RealtimeChannel? _realtimeChannel;
   final notifications = <AppNotification>[];
-
-  bool get cloudUserSignedIn => cloud.isReady && _cloudSessionExists;
-
-  bool get _cloudSessionExists {
-    try {
-      return cloud.currentSessionExists;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> restoreCloudSessionIfAvailable() async {
-    if (!cloudUserSignedIn) return;
-    final sessionPhone = cloud.currentUserPhone;
-    if (sessionPhone == null || sessionPhone.isEmpty) return;
-    phone = _normalizePhone(sessionPhone);
-    final cloudRole = await cloud.roleForPhone(phone);
-    if (cloudRole == null) return;
-    role = cloudRole == 'manager' ? UserRole.manager : UserRole.member;
-    managerMode = role == UserRole.manager;
-    authenticated = true;
-    await refreshCloudData();
-    _subscribeRealtime();
-    notifyListeners();
-  }
 
   Future<void> hydrate(AppRepository repository) async {
     _repository = repository;
     final snapshot = await repository.load();
     if (snapshot != null) {
-      // Local storage keeps app data, but authentication is restored only when
-      // the cloud session is still valid. This prevents reopening an old local
-      // demo session after a restart.
-      authenticated = cloudEnabled ? (cloudUserSignedIn) : false;
+      authenticated = snapshot.authenticated;
       phone = snapshot.phone;
       balance = snapshot.balance;
       memberScore = snapshot.memberScore;
@@ -201,24 +168,6 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  Future<bool> startLoginAsync({required String phoneNumber}) async {
-    phone = _normalizePhone(phoneNumber);
-    if (cloudEnabled) {
-      final roleFromCloud = await cloud.roleForPhone(phone);
-      if (roleFromCloud == null) return false;
-      role = roleFromCloud == 'manager' ? UserRole.manager : UserRole.member;
-      managerMode = role == UserRole.manager;
-      final sent = await cloud.sendOtp(phone);
-      if (sent) {
-        pendingOtp = null;
-        notifyListeners();
-      }
-      return sent;
-    }
-    startLogin(phoneNumber: phoneNumber);
-    return true;
-  }
-
   void startLogin({required String phoneNumber}) {
     phone = _normalizePhone(phoneNumber);
     pendingOtp = '1234';
@@ -234,16 +183,6 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> verifyOtp(String code) async {
-    if (cloudEnabled) {
-      final ok = await cloud.verifyOtp(phone: phone, token: code.trim());
-      if (!ok) return false;
-      authenticated = true;
-      pendingOtp = null;
-      await refreshCloudData();
-      _subscribeRealtime();
-      notifyListeners();
-      return true;
-    }
     if (pendingOtp == null || code.trim() != pendingOtp) return false;
     authenticated = true;
     pendingOtp = null;
@@ -259,11 +198,6 @@ class AppState extends ChangeNotifier {
     phone = '';
     pendingOtp = null;
     activeInvite = null;
-    if (cloudEnabled) {
-      await cloud.signOut();
-      _realtimeChannel?.unsubscribe();
-      _realtimeChannel = null;
-    }
     await _persist();
     notifyListeners();
   }
@@ -400,10 +334,6 @@ class AppState extends ChangeNotifier {
       date: '۱۴۰۵/۰۶/۲۱',
     ));
     _addNotification(title: 'درخواست وام ثبت شد', message: 'درخواست ${amount} تومان برای ${term} قسط ثبت شد.', type: NotificationType.loan, audience: NotificationAudience.manager);
-    if (cloudEnabled) {
-      await cloud.createLoanRequest(amount: amount, term: term);
-      await refreshCloudData();
-    }
     await _persist();
     notifyListeners();
   }
@@ -563,38 +493,6 @@ class AppState extends ChangeNotifier {
     await _persist();
     notifyListeners();
     return true;
-  }
-
-  Future<void> refreshCloudData() async {
-    if (!cloudEnabled || !authenticated) return;
-    final cloudRequests = await cloud.fetchLoanRequests(manager: managerMode);
-    final cloudNotifications = await cloud.fetchNotifications();
-    if (cloudRequests.isNotEmpty || managerMode) {
-      loanRequests
-        ..clear()
-        ..addAll(cloudRequests.map(LoanRequest.fromMap));
-    }
-    if (cloudNotifications.isNotEmpty) {
-      notifications
-        ..clear()
-        ..addAll(cloudNotifications);
-    }
-    if (managerMode) {
-      final cloudMembers = await cloud.fetchMembersForManager();
-      if (cloudMembers.isNotEmpty) {
-        members
-          ..clear()
-          ..addAll(cloudMembers);
-      }
-    }
-    notifyListeners();
-  }
-
-  void _subscribeRealtime() {
-    _realtimeChannel?.unsubscribe();
-    _realtimeChannel = cloud.subscribeToUserChanges(onChanged: () async {
-      await refreshCloudData();
-    });
   }
 
   int get totalInflows => transactions.where((item) => item.inflow).fold(0, (sum, item) => sum + item.amount);

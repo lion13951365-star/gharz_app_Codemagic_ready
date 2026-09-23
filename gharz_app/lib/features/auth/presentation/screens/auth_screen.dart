@@ -22,22 +22,20 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  Future<void> _sendCode() async {
+  void _sendCode() {
     final value = phone.text.trim();
     if (value.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره موبایل را وارد کنید.')));
       return;
     }
-    setState(() => busy = true);
-    final ok = await appState.startLoginAsync(phoneNumber: value);
-    if (!mounted) return;
-    setState(() => busy = false);
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('این شماره در صندوق ثبت نشده است یا ارسال کد ورود انجام نشد.')));
+    final detectedRole = appState.roleForPhone(value);
+    if (detectedRole == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('این شماره در صندوق ثبت نشده است. ابتدا توسط مدیر صندوق دعوت شوید.')));
       return;
     }
+    appState.startLogin(phoneNumber: value);
     setState(() => otpSent = true);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appState.cloudEnabled ? 'کد ورود پیامکی ارسال شد.' : 'کد آزمایشی ارسال شد. برای تست کد ۱۲۳۴ را وارد کنید.')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد آزمایشی ارسال شد. برای تست کد ۱۲۳۴ را وارد کنید.')));
   }
 
   Future<void> _verify() async {
@@ -74,7 +72,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     TextField(controller: phone, keyboardType: TextInputType.phone, enabled: !otpSent, decoration: const InputDecoration(labelText: 'شماره موبایل', hintText: 'مثلاً ۰۹۱۲۱۲۳۴۵۶۷', prefixIcon: Icon(Icons.phone_rounded))),
                     const SizedBox(height: 16),
                     if (!otpSent)
-                      SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _sendCode, icon: const Icon(Icons.sms_outlined), label: const Text('دریافت کد ورود')))
+                      SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _sendCode, icon: const Icon(Icons.sms_outlined), label: const Text('دریافت کد ورود')))
                     else ...[
                       TextField(controller: otp, keyboardType: TextInputType.number, maxLength: 4, decoration: const InputDecoration(labelText: 'کد پیامک‌شده', prefixIcon: Icon(Icons.verified_user_outlined))),
                       const SizedBox(height: 4),
@@ -84,7 +82,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ]),
                 ),
                 const SizedBox(height: 18),
-                SoftCard(color: AppColors.primarySoft, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.lock_outline_rounded, color: AppColors.primary), const SizedBox(width: 10), Expanded(child: Text(appState.cloudEnabled ? 'کد ورود از طریق Supabase Auth و سرویس پیامکی تنظیم‌شده ارسال می‌شود.' : 'در نسخه آزمایشی OTP شبیه‌سازی شده است. با فعال‌سازی Backend، کد یکبارمصرف واقعی ارسال می‌شود.', style: const TextStyle(fontSize: 11, height: 1.7, color: AppColors.ink)))])),
+                const SoftCard(color: AppColors.primarySoft, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.lock_outline_rounded, color: AppColors.primary), SizedBox(width: 10), Expanded(child: Text('در نسخه فعلی OTP شبیه‌سازی شده است. در اتصال Backend، کد یکبارمصرف از طریق پیامک واقعی ارسال خواهد شد.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.ink)))])),
               ],
             ),
           ),

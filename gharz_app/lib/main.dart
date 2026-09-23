@@ -14,9 +14,6 @@ Future<void> main() async {
   await initializeSupabase();
   final prefs = await SharedPreferences.getInstance();
   await appState.hydrate(LocalAppRepository(prefs));
-  if (appState.cloudEnabled && appState.cloudUserSignedIn) {
-    await appState.restoreCloudSessionIfAvailable();
-  }
   runApp(const GharzApp());
 }
 

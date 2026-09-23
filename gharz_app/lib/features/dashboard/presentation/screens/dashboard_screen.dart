@@ -52,14 +52,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
 class _HomeTab extends StatelessWidget {
   const _HomeTab();
-  @override Widget build(BuildContext context) => CustomScrollView(key: const ValueKey('home'), physics: const BouncingScrollPhysics(), slivers: [
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: appState,
+        builder: (context, _) => CustomScrollView(
+          key: const ValueKey('home'),
+          physics: const BouncingScrollPhysics(),
+          slivers: [
     SliverPadding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 28), sliver: SliverList(delegate: SliverChildListDelegate([
       const _Header(), const SizedBox(height: 18), const _BalanceCard(), const SizedBox(height: 22),
       SectionTitle(title: 'قسط بعدی', action: 'مشاهده وام‌ها', onAction: () {}), const SizedBox(height: 10), const _NextInstallmentCard(),
       const SizedBox(height: 22), const SectionTitle(title: 'دسترسی سریع'), const SizedBox(height: 12), const _QuickActions(),
       const SizedBox(height: 24), SectionTitle(title: 'آخرین فعالیت‌ها', action: 'همه', onAction: () {}), const SizedBox(height: 10), const _ActivityList(),
     ]))),
-  ]);
+          ],
+        ),
+      );
 }
 
 class _Header extends StatelessWidget { const _Header(); @override Widget build(BuildContext context) => Row(children: [
