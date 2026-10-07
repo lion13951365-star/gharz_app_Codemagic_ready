@@ -1,0 +1,4 @@
+project_id = "xvyhtfoqfknwqbmbxygl"
+
+[functions.provision-member]
+verify_jwt = true
