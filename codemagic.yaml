@@ -9,7 +9,7 @@ workflows:
       groups:
         - supabase
       android_signing:
-        - gharz-release
+        - gharz_release
     scripts:
       - name: Check Flutter project and secure build inputs
         script: |
