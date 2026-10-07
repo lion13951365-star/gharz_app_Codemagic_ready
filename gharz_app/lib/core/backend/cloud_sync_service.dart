@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/app_notification.dart';
 import '../models/member.dart';
+import '../models/loan.dart';
+import '../models/transaction.dart';
 
 /// Cloud layer for Stages 22-26.
 ///
@@ -49,6 +51,95 @@ class CloudSyncService {
     } catch (error) {
       debugPrint('Supabase OTP verification error: $error');
       return false;
+    }
+  }
+
+  Future<bool> signInWithPassword({required String phone, required String password}) async {
+    final client = _client;
+    if (client == null) return false;
+    try {
+      await client.auth.signInWithPassword(phone: _toE164(phone), password: password);
+      return client.auth.currentSession != null;
+    } catch (error) {
+      debugPrint('Supabase password login error: $error');
+      return false;
+    }
+  }
+
+  Future<bool> updatePassword(String newPassword) async {
+    final client = _client;
+    if (client == null || client.auth.currentUser == null) return false;
+    try {
+      await client.auth.updateUser(UserAttributes(password: newPassword));
+      return true;
+    } catch (error) {
+      debugPrint('Supabase password update error: $error');
+      return false;
+    }
+  }
+
+  Future<bool> mustChangePassword() async {
+    final client = _client;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) return false;
+    try {
+      final row = await client.from('fund_members').select('must_change_password').eq('user_id', userId).eq('status', 'active').limit(1).maybeSingle();
+      return row?['must_change_password'] == true;
+    } catch (error) {
+      debugPrint('Supabase password flag error: $error');
+      return false;
+    }
+  }
+
+  Future<bool> clearMustChangePassword() async {
+    final client = _client;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) return false;
+    try {
+      await client.from('fund_members').update({'must_change_password': false}).eq('user_id', userId);
+      await client.auth.updateUser(UserAttributes(data: {'must_change_password': false}));
+      return true;
+    } catch (error) {
+      debugPrint('Supabase password flag update error: $error');
+      return false;
+    }
+  }
+
+  Future<String?> bootstrapManager({required String fundName, int monthlyShare = 0}) async {
+    final client = _client;
+    if (client == null || client.auth.currentUser == null) return null;
+    try {
+      final result = await client.rpc('bootstrap_manager', params: {
+        'target_fund_name': fundName,
+        'target_monthly_share': monthlyShare,
+      });
+      return result?.toString();
+    } catch (error) {
+      debugPrint('Supabase manager bootstrap error: $error');
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> provisionMember({
+    required String name,
+    required String phone,
+    required String temporaryPassword,
+    String nationalId = '',
+  }) async {
+    final client = _client;
+    if (client == null || client.auth.currentSession == null) return null;
+    try {
+      final response = await client.functions.invoke('provision-member', body: {
+        'full_name': name,
+        'phone': _toE164(phone),
+        'national_id': nationalId,
+        'temporary_password': temporaryPassword,
+      });
+      if (response.data is Map) return Map<String, dynamic>.from(response.data as Map);
+      return null;
+    } catch (error) {
+      debugPrint('Supabase member provisioning error: $error');
+      return null;
     }
   }
 
@@ -99,6 +190,29 @@ class CloudSyncService {
       return null;
     } catch (error) {
       debugPrint('Supabase role lookup error: $error');
+      return null;
+    }
+  }
+
+  Future<Member?> fetchCurrentMember() async {
+    final client = _client;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) return null;
+    try {
+      final row = await client.from('fund_members').select('id,phone,full_name,national_id,joined_at,role,status').eq('user_id', userId).eq('status', 'active').eq('role', 'member').limit(1).maybeSingle();
+      if (row == null) return null;
+      return Member(
+        id: row['id'] as String,
+        name: row['full_name'] as String? ?? '',
+        phone: row['phone'] as String? ?? '',
+        nationalId: row['national_id'] as String? ?? '',
+        joinDate: (row['joined_at'] as String? ?? '').split('T').first,
+        score: 0,
+        balance: 0,
+        activeLoans: 0,
+      );
+    } catch (error) {
+      debugPrint('Supabase current member fetch error: $error');
       return null;
     }
   }
@@ -195,13 +309,128 @@ class CloudSyncService {
     final client = _client;
     if (client == null || client.auth.currentUser == null) return false;
     try {
-      await client
-          .from('loan_requests')
-          .update({'status': status, 'decided_by': client.auth.currentUser!.id, 'decided_at': DateTime.now().toUtc().toIso8601String()})
-          .eq('id', requestId);
+      if (status == 'approved') {
+        await client.rpc('approve_loan_request', params: {'target_request_id': requestId});
+      } else {
+        await client.from('loan_requests').update({
+          'status': status,
+          'decided_by': client.auth.currentUser!.id,
+          'decided_at': DateTime.now().toUtc().toIso8601String(),
+        }).eq('id', requestId);
+      }
       return true;
     } catch (error) {
       debugPrint('Supabase loan request update error: $error');
+      return false;
+    }
+  }
+
+  Future<List<Loan>> fetchLoans({required bool manager}) async {
+    final client = _client;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) return const [];
+    try {
+      final base = client.from('loans').select('id,principal_amount,installment_amount,total_installments,paid_installments,status,member_id,fund_members!inner(full_name,user_id),installments(number,due_date,status,late_fee)');
+      final rows = manager
+          ? await base.order('created_at', ascending: false)
+          : await base.eq('fund_members.user_id', userId).order('created_at', ascending: false);
+      return (rows as List).map((row) {
+        final member = row['fund_members'] as Map<String, dynamic>? ?? const {};
+        final list = ((row['installments'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        list.sort((a, b) => ((a['number'] as num?)?.toInt() ?? 0).compareTo((b['number'] as num?)?.toInt() ?? 0));
+        final next = list.where((e) => e['status'] != 'paid').firstOrNull;
+        final dueDate = next?['due_date'] as String? ?? '';
+        final due = DateTime.tryParse(dueDate);
+        final overdueDays = due != null && due.isBefore(DateTime.now()) ? DateTime.now().difference(due).inDays : 0;
+        return Loan(
+          id: row['id'] as String? ?? '',
+          title: 'وام ' + (member['full_name'] as String? ?? 'عضو صندوق'),
+          amount: (row['principal_amount'] as num?)?.toInt() ?? 0,
+          installmentAmount: (row['installment_amount'] as num?)?.toInt() ?? 0,
+          totalInstallments: (row['total_installments'] as num?)?.toInt() ?? 0,
+          paidInstallments: (row['paid_installments'] as num?)?.toInt() ?? 0,
+          dueDate: dueDate,
+          memberId: row['member_id'] as String?,
+          overdueDays: next == null ? 0 : overdueDays,
+        );
+      }).toList();
+    } catch (error) {
+      debugPrint('Supabase loans fetch error: $error');
+      return const [];
+    }
+  }
+
+  Future<String?> _currentMemberId() async {
+    final client = _client;
+    final userId = client?.auth.currentUser?.id;
+    if (client == null || userId == null) return null;
+    final row = await client.from('fund_members').select('id').eq('user_id', userId).eq('status', 'active').eq('role', 'member').limit(1).maybeSingle();
+    return row?['id'] as String?;
+  }
+
+  Future<List<AccountTransaction>> fetchTransactions({required bool manager}) async {
+    final client = _client;
+    if (client == null || client.auth.currentUser == null) return const [];
+    try {
+      final base = client.from('transactions').select('id,member_id,type,direction,amount,description,created_at');
+      final rows = manager
+          ? await base.order('created_at', ascending: false)
+          : await base.eq('member_id', await _currentMemberId()).order('created_at', ascending: false);
+      return (rows as List).map((row) {
+        final type = _transactionType(row['type'] as String?);
+        return AccountTransaction(
+          id: row['id'] as String? ?? '',
+          title: (row['description'] as String?)?.isNotEmpty == true ? row['description'] as String : _transactionTitle(type),
+          date: (row['created_at'] as String? ?? '').split('T').first,
+          amount: (row['amount'] as num?)?.toInt() ?? 0,
+          type: type,
+          inflow: row['direction'] == 'credit',
+          memberId: row['member_id'] as String?,
+        );
+      }).toList();
+    } catch (error) {
+      debugPrint('Supabase transactions fetch error: $error');
+      return const [];
+    }
+  }
+
+  Future<bool> recordMemberTransaction({required String memberId, required TransactionType type, required int amount, String description = ''}) async {
+    final client = _client;
+    if (client == null) return false;
+    try {
+      await client.rpc('record_member_transaction', params: {
+        'target_member_id': memberId,
+        'transaction_type': _dbTransactionType(type),
+        'transaction_amount': amount,
+        'transaction_description': description,
+      });
+      return true;
+    } catch (error) {
+      debugPrint('Supabase transaction record error: $error');
+      return false;
+    }
+  }
+
+  Future<String?> nextInstallmentId(String loanId) async {
+    final client = _client;
+    if (client == null) return null;
+    try {
+      final row = await client.from('installments').select('id,number,status').eq('loan_id', loanId).neq('status', 'paid').order('number').limit(1).maybeSingle();
+      return row?['id'] as String?;
+    } catch (error) {
+      debugPrint('Supabase next installment lookup error: $error');
+      return null;
+    }
+  }
+
+  Future<bool> payInstallment(String installmentId) async {
+    final client = _client;
+    if (client == null) return false;
+    try {
+      await client.rpc('record_installment_payment', params: {'target_installment_id': installmentId});
+      return true;
+    } catch (error) {
+      debugPrint('Supabase installment payment error: $error');
       return false;
     }
   }
@@ -264,6 +493,9 @@ class CloudSyncService {
       table: 'loan_requests',
       callback: (_) => onChanged(),
     );
+    channel.onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'loans', callback: (_) => onChanged());
+    channel.onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'installments', callback: (_) => onChanged());
+    channel.onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'transactions', callback: (_) => onChanged());
     channel.subscribe();
     return channel;
   }
@@ -293,6 +525,37 @@ class CloudSyncService {
     }
   }
 
+  static String _dbTransactionType(TransactionType type) {
+    switch (type) {
+      case TransactionType.share: return 'share';
+      case TransactionType.savings: return 'savings';
+      case TransactionType.donation: return 'donation';
+      case TransactionType.installment: return 'installment_payment';
+      case TransactionType.loanDisbursement: return 'loan_payout';
+    }
+  }
+
+  static TransactionType _transactionType(String? value) {
+    switch (value) {
+      case 'share': return TransactionType.share;
+      case 'savings': return TransactionType.savings;
+      case 'donation': return TransactionType.donation;
+      case 'installment_payment': return TransactionType.installment;
+      case 'loan_payout': return TransactionType.loanDisbursement;
+      default: return TransactionType.savings;
+    }
+  }
+
+  static String _transactionTitle(TransactionType type) {
+    switch (type) {
+      case TransactionType.share: return 'سهم ماهانه';
+      case TransactionType.savings: return 'پس‌انداز';
+      case TransactionType.donation: return 'وجه بلاعوض';
+      case TransactionType.installment: return 'پرداخت قسط';
+      case TransactionType.loanDisbursement: return 'پرداخت وام';
+    }
+  }
+
   static NotificationType _notificationType(String? value) {
     switch (value) {
       case 'payment':
@@ -305,4 +568,8 @@ class CloudSyncService {
         return NotificationType.info;
     }
   }
+}
+
+extension _FirstOrNull<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
 }
