@@ -214,10 +214,16 @@ class AppState extends ChangeNotifier {
     final ok = await cloud.signInWithPassword(phone: phone, password: password);
     if (!ok) return false;
     await cloud.claimMembershipForCurrentUser();
-    final cloudRole = await cloud.roleForCurrentUser();
+    var cloudRole = await cloud.roleForCurrentUser();
+    authenticated = true;
     if (cloudRole == null) {
-      await cloud.signOut();
-      return false;
+      final bootstrapped = await bootstrapManagerAccount();
+      if (!bootstrapped) {
+        await cloud.signOut();
+        authenticated = false;
+        return false;
+      }
+      cloudRole = 'manager';
     }
     role = cloudRole == 'manager' ? UserRole.manager : UserRole.member;
     managerMode = role == UserRole.manager;
