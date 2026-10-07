@@ -7,6 +7,7 @@ import 'core/backend/supabase_bootstrap.dart';
 import 'core/data/local_repository.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/screens/auth_screen.dart';
+import 'features/auth/presentation/screens/change_password_screen.dart';
 import 'features/dashboard/presentation/screens/dashboard_screen.dart';
 
 Future<void> main() async {
@@ -46,6 +47,10 @@ class _AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: appState,
-        builder: (_, __) => appState.authenticated ? const DashboardScreen() : const AuthScreen(),
+        builder: (_, __) {
+          if (!appState.authenticated) return const AuthScreen();
+          if (appState.mustChangePassword) return const ChangePasswordScreen();
+          return const DashboardScreen();
+        },
       );
 }
