@@ -71,41 +71,81 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     final name = TextEditingController();
     final phone = TextEditingController();
     final nationalId = TextEditingController();
+    final password = TextEditingController(text: 'Gharz@1234');
+    var obscure = true;
     await showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('افزودن عضو'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
-          const SizedBox(height: 10),
-          TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل')),
-          const SizedBox(height: 10),
-          TextField(controller: nationalId, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'کد ملی')),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
-          FilledButton(
-            onPressed: () {
-              if (name.text.trim().isEmpty || phone.text.trim().isEmpty) return;
-              final created = appState.createInvite(name: name.text.trim(), phoneNumber: phone.text.trim(), nationalId: nationalId.text.trim());
-              if (created == null) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ظرفیت پلن ${appState.fund.planTitle} تکمیل شده است.')));
-                return;
-              }
-              Navigator.pop(context);
-              _showInvite(context, created);
-            },
-            child: const Text('ثبت عضو'),
+      builder: (_) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('افزودن عضو جدید'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
+              const SizedBox(height: 10),
+              TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل')),
+              const SizedBox(height: 10),
+              TextField(controller: nationalId, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'کد ملی')),
+              if (appState.cloudEnabled) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: password,
+                  obscureText: obscure,
+                  decoration: InputDecoration(
+                    labelText: 'رمز موقت عضو',
+                    helperText: 'عضو در اولین ورود مجبور به تغییر این رمز است.',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    suffixIcon: IconButton(onPressed: () => setDialogState(() => obscure = !obscure), icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined)),
+                  ),
+                ),
+              ],
+            ]),
           ),
-        ],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+            FilledButton(
+              onPressed: () async {
+                if (name.text.trim().isEmpty || phone.text.trim().isEmpty) return;
+                if (appState.cloudEnabled && password.text.length < 8) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('رمز موقت باید حداقل ۸ کاراکتر باشد.')));
+                  return;
+                }
+                if (appState.cloudEnabled) {
+                  final created = await appState.createMemberAccount(
+                    name: name.text.trim(),
+                    phoneNumber: phone.text.trim(),
+                    temporaryPassword: password.text,
+                    nationalId: nationalId.text.trim(),
+                  );
+                  if (!context.mounted) return;
+                  if (created == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ساخت حساب عضو انجام نشد.')));
+                    return;
+                  }
+                  Navigator.pop(dialogContext);
+                  _showInvite(context, created, temporaryPassword: password.text);
+                  return;
+                }
+                final created = appState.createInvite(name: name.text.trim(), phoneNumber: phone.text.trim(), nationalId: nationalId.text.trim());
+                if (created == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ظرفیت پلن ' + appState.fund.planTitle + ' تکمیل شده است.')));
+                  return;
+                }
+                Navigator.pop(dialogContext);
+                _showInvite(context, created);
+              },
+              child: const Text('ساخت حساب عضو'),
+            ),
+          ],
+        ),
       ),
     );
     name.dispose();
     phone.dispose();
     nationalId.dispose();
+    password.dispose();
   }
 
-  void _showInvite(BuildContext context, MemberInvite invite) => showModalBottomSheet<void>(
+  void _showInvite(BuildContext context, MemberInvite invite, {String? temporaryPassword}) => showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
         backgroundColor: AppColors.surface,
@@ -113,23 +153,31 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('دعوت عضو آماده شد', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+              const Text('حساب عضو آماده شد', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
               const SizedBox(height: 8),
-              Text('برای ${invite.memberName} یک دعوت‌نامه اختصاصی ساخته شد.', style: const TextStyle(color: AppColors.muted)),
-              const SizedBox(height: 16),
-              SoftCard(color: AppColors.primarySoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('شناسه دعوت', style: TextStyle(fontSize: 11, color: AppColors.muted)),
-                const SizedBox(height: 5),
-                SelectableText(invite.id, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-              ])),
+              Text('برای ' + invite.memberName + ' حساب ' + invite.phone + ' ساخته شد.', style: const TextStyle(color: AppColors.muted)),
+              if (temporaryPassword != null) ...[
+                const SizedBox(height: 14),
+                SoftCard(color: AppColors.peachSoft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('رمز موقت', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                  const SizedBox(height: 5),
+                  SelectableText(temporaryPassword, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                  const SizedBox(height: 5),
+                  const Text('این رمز را فقط در اختیار خود عضو بگذارید؛ عضو در اولین ورود باید آن را تغییر دهد.', style: TextStyle(fontSize: 11, height: 1.6, color: AppColors.ink)),
+                ])),
+              ],
               const SizedBox(height: 12),
-              Row(children: [
-                Expanded(child: OutlinedButton.icon(onPressed: () async { await Clipboard.setData(ClipboardData(text: 'gharz://invite/${invite.id}')); if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لینک دعوت کپی شد.'))); }, icon: const Icon(Icons.copy_rounded), label: const Text('کپی لینک'))),
-                const SizedBox(width: 8),
-                Expanded(child: FilledButton.icon(onPressed: () async { final ok = await appState.sendSmsPreview(phoneNumber: invite.phone, message: 'شما به ${invite.fundName} دعوت شده‌اید. کد دعوت: ${invite.id}'); if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'پیامک در حالت آزمایشی ثبت شد.' : 'شماره موبایل معتبر نیست.'))); }, icon: const Icon(Icons.sms_outlined), label: const Text('ارسال پیامک'))),
-              ]),
-              const SizedBox(height: 12),
-              const Text('در این مرحله لینک و پیامک شبیه‌سازی شده‌اند؛ در Backend لینک واقعی، OTP و سرویس پیامک متصل می‌شوند و رایگان بودن عضو بر اساس عضویت او در صندوق کنترل خواهد شد.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.muted)),
+              if (temporaryPassword != null)
+                SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: 'شماره: ' + invite.phone + '\nرمز موقت: ' + temporaryPassword));
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اطلاعات ورود کپی شد.')));
+                  },
+                  icon: const Icon(Icons.copy_rounded),
+                  label: const Text('کپی اطلاعات ورود'),
+                )),
+              const SizedBox(height: 8),
+              const Text('ورود عضو با شماره موبایل و رمز انجام می‌شود و نقش عضو از سرور تشخیص داده می‌شود.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.muted)),
             ]),
           ),
         ),
