@@ -1,36 +1,40 @@
 workflows:
   android-apk:
-    name: Android APK - همراه صندوق
-    max_build_duration: 30
+    name: Android APK - همراه صندوق (Cloud + Signed)
+    max_build_duration: 45
     instance_type: mac_mini_m2
     working_directory: gharz_app
-
     environment:
       flutter: stable
-
+      groups:
+        - supabase
+      android_signing:
+        - gharz-release
     scripts:
-      - name: Check Flutter project
+      - name: Check Flutter project and secure build inputs
         script: |
           test -f pubspec.yaml
           echo "Flutter project found in: $(pwd)"
           test -n "$SUPABASE_URL"
           test -n "$SUPABASE_ANON_KEY"
-          echo "Supabase build variables are available."
-
+          test -n "$CM_KEYSTORE_PATH"
+          test -n "$CM_KEYSTORE_PASSWORD"
+          test -n "$CM_KEY_ALIAS"
+          test -n "$CM_KEY_PASSWORD"
+          echo "Supabase and Android signing inputs are available."
       - name: Create Android platform files
         script: |
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --org com.gharz.app --project-name gharz_app
           fi
-
+      - name: Configure Android release signing
+        script: python3 "$CM_BUILD_DIR/gharz_app/tooling/configure_android_release.py"
       - name: Get Flutter packages
         script: flutter pub get
-
-      - name: Build Android APK
+      - name: Clean build outputs
+        script: flutter clean
+      - name: Build signed Android APK with Supabase
         script: |
-          flutter build apk --release \
-            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
-            --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
-
+          flutter build apk --release             --dart-define="SUPABASE_URL=$SUPABASE_URL"             --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
     artifacts:
       - $CM_BUILD_DIR/gharz_app/build/app/outputs/flutter-apk/app-release.apk
