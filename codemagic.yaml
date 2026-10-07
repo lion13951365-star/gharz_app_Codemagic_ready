@@ -13,6 +13,9 @@ workflows:
         script: |
           test -f pubspec.yaml
           echo "Flutter project found in: $(pwd)"
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_ANON_KEY"
+          echo "Supabase build variables are available."
 
       - name: Create Android platform files
         script: |
@@ -24,7 +27,10 @@ workflows:
         script: flutter pub get
 
       - name: Build Android APK
-        script: flutter build apk --release
+        script: |
+          flutter build apk --release \
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
 
     artifacts:
       - $CM_BUILD_DIR/gharz_app/build/app/outputs/flutter-apk/app-release.apk
