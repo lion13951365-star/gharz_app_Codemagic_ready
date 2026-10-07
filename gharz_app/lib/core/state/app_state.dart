@@ -43,6 +43,7 @@ class AppState extends ChangeNotifier {
   bool managerMode = false;
   bool balanceVisible = true;
   bool authenticated = false;
+  bool mustChangePassword = false;
   UserRole role = UserRole.member;
   String phone = '';
   String? pendingOtp;
@@ -102,6 +103,7 @@ class AppState extends ChangeNotifier {
     role = cloudRole == 'manager' ? UserRole.manager : UserRole.member;
     managerMode = role == UserRole.manager;
     authenticated = true;
+    mustChangePassword = await cloud.mustChangePassword();
     await refreshCloudData();
     _subscribeRealtime();
     notifyListeners();
@@ -115,6 +117,7 @@ class AppState extends ChangeNotifier {
       // the cloud session is still valid. This prevents reopening an old local
       // demo session after a restart.
       authenticated = cloudEnabled ? (cloudUserSignedIn) : false;
+      mustChangePassword = false;
       phone = snapshot.phone;
       balance = snapshot.balance;
       memberScore = snapshot.memberScore;
@@ -205,11 +208,53 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  Future<bool> startPasswordLoginAsync({required String phoneNumber, required String password}) async {
+    phone = _normalizePhone(phoneNumber);
+    if (!cloudEnabled) return false;
+    final ok = await cloud.signInWithPassword(phone: phone, password: password);
+    if (!ok) return false;
+    await cloud.claimMembershipForCurrentUser();
+    final cloudRole = await cloud.roleForCurrentUser();
+    if (cloudRole == null) {
+      await cloud.signOut();
+      return false;
+    }
+    role = cloudRole == 'manager' ? UserRole.manager : UserRole.member;
+    managerMode = role == UserRole.manager;
+    authenticated = true;
+    mustChangePassword = await cloud.mustChangePassword();
+    await refreshCloudData();
+    _subscribeRealtime();
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> changePassword(String newPassword) async {
+    if (!cloudEnabled || !authenticated || newPassword.length < 8) return false;
+    final updated = await cloud.updatePassword(newPassword);
+    if (!updated) return false;
+    await cloud.clearMustChangePassword();
+    mustChangePassword = false;
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> bootstrapManagerAccount({String fundName = 'صندوق همدلی'}) async {
+    if (!cloudEnabled || !authenticated) return false;
+    final fundId = await cloud.bootstrapManager(fundName: fundName);
+    if (fundId == null) return false;
+    role = UserRole.manager;
+    managerMode = true;
+    mustChangePassword = false;
+    await refreshCloudData();
+    _subscribeRealtime();
+    notifyListeners();
+    return true;
+  }
+
   Future<bool> startLoginAsync({required String phoneNumber}) async {
     phone = _normalizePhone(phoneNumber);
     if (cloudEnabled) {
-      // Do not query fund_members before authentication: RLS intentionally
-      // blocks unauthenticated reads. Membership is claimed after OTP login.
       final sent = await cloud.sendOtp(phone);
       if (sent) {
         pendingOtp = null;
@@ -239,17 +284,21 @@ class AppState extends ChangeNotifier {
     if (cloudEnabled) {
       final ok = await cloud.verifyOtp(phone: phone, token: code.trim());
       if (!ok) return false;
-
       await cloud.claimMembershipForCurrentUser();
-      final cloudRole = await cloud.roleForCurrentUser();
+      var cloudRole = await cloud.roleForCurrentUser();
+      authenticated = true;
       if (cloudRole == null) {
-        await cloud.signOut();
-        return false;
+        final bootstrapped = await bootstrapManagerAccount();
+        if (!bootstrapped) {
+          await cloud.signOut();
+          authenticated = false;
+          return false;
+        }
+        cloudRole = 'manager';
       }
-
       role = cloudRole == 'manager' ? UserRole.manager : UserRole.member;
       managerMode = role == UserRole.manager;
-      authenticated = true;
+      mustChangePassword = await cloud.mustChangePassword();
       pendingOtp = null;
       await refreshCloudData();
       _subscribeRealtime();
@@ -266,6 +315,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     authenticated = false;
+    mustChangePassword = false;
     managerMode = false;
     role = UserRole.member;
     phone = '';
@@ -286,6 +336,31 @@ class AppState extends ChangeNotifier {
   void toggleBalanceVisibility() {
     balanceVisible = !balanceVisible;
     notifyListeners();
+  }
+
+  Future<MemberInvite?> createMemberAccount({
+    required String name,
+    required String phoneNumber,
+    required String temporaryPassword,
+    String nationalId = '',
+  }) async {
+    if (!cloudEnabled || !managerMode || temporaryPassword.length < 8) return null;
+    final result = await cloud.provisionMember(
+      name: name,
+      phone: phoneNumber,
+      temporaryPassword: temporaryPassword,
+      nationalId: nationalId,
+    );
+    if (result == null) return null;
+    await refreshCloudData();
+    final memberId = (result['member'] as Map?)?['id']?.toString() ?? 'member-' + DateTime.now().millisecondsSinceEpoch.toString();
+    return MemberInvite(
+      id: memberId,
+      memberName: name,
+      phone: phoneNumber,
+      fundName: fund.name,
+      createdAt: DateTime.now(),
+    );
   }
 
   MemberInvite? createInvite({required String name, required String phoneNumber, String nationalId = ''}) {
@@ -489,6 +564,23 @@ class AppState extends ChangeNotifier {
   Future<PaymentReceipt?> payInstallment(Loan loan) async {
     final installment = nextInstallmentFor(loan);
     if (installment == null || !canPayInstallment(loan)) return null;
+    if (cloudEnabled) {
+      final cloudInstallmentId = await cloud.nextInstallmentId(loan.id);
+      if (cloudInstallmentId == null) return null;
+      final paid = await cloud.payInstallment(cloudInstallmentId);
+      if (!paid) return null;
+      await refreshCloudData();
+      return PaymentReceipt(
+        id: 'cloud-payment-' + DateTime.now().millisecondsSinceEpoch.toString(),
+        loanTitle: loan.title,
+        installmentNumber: installment.number,
+        principalAmount: installment.amount,
+        lateFee: installment.lateFee,
+        totalAmount: installment.totalPayable,
+        paidAt: DateTime.now().toIso8601String().split('T').first,
+        remainingBalance: balance,
+      );
+    }
     final payable = financialEngine.payable(installment);
     final transactionId = 'payment-${DateTime.now().millisecondsSinceEpoch}';
 
@@ -531,6 +623,18 @@ class AppState extends ChangeNotifier {
 
   Future<bool> recordMemberDeposit({required Member member, required TransactionType type, required int amount}) async {
     if (amount <= 0 || !{TransactionType.share, TransactionType.savings, TransactionType.donation}.contains(type)) return false;
+    if (cloudEnabled) {
+      final ok = await cloud.recordMemberTransaction(
+        memberId: member.id,
+        type: type,
+        amount: amount,
+        description: _transactionTitle(type, member.name),
+      );
+      if (!ok) return false;
+      await refreshCloudData();
+      notifyListeners();
+      return true;
+    }
     final titles = {
       TransactionType.share: 'دریافت سهم ${member.name}',
       TransactionType.savings: 'دریافت پس‌انداز ${member.name}',
@@ -570,6 +674,20 @@ class AppState extends ChangeNotifier {
 
   Future<bool> recordDeposit({required TransactionType type, required int amount}) async {
     if (amount <= 0 || !{TransactionType.share, TransactionType.savings, TransactionType.donation}.contains(type)) return false;
+    if (cloudEnabled && role == UserRole.member) {
+      final member = await cloud.fetchCurrentMember();
+      if (member == null) return false;
+      final ok = await cloud.recordMemberTransaction(
+        memberId: member.id,
+        type: type,
+        amount: amount,
+        description: _transactionTitle(type, member.name),
+      );
+      if (!ok) return false;
+      await refreshCloudData();
+      notifyListeners();
+      return true;
+    }
     final titles = {
       TransactionType.share: 'واریز سهم ماهانه',
       TransactionType.savings: 'افزایش پس‌انداز',
@@ -604,22 +722,44 @@ class AppState extends ChangeNotifier {
     if (!cloudEnabled || !authenticated) return;
     final cloudRequests = await cloud.fetchLoanRequests(manager: managerMode);
     final cloudNotifications = await cloud.fetchNotifications();
-    if (cloudRequests.isNotEmpty || managerMode) {
-      loanRequests
-        ..clear()
-        ..addAll(cloudRequests.map(LoanRequest.fromMap));
-    }
-    if (cloudNotifications.isNotEmpty) {
-      notifications
-        ..clear()
-        ..addAll(cloudNotifications);
-    }
+    final cloudLoans = await cloud.fetchLoans(manager: managerMode);
+    final cloudTransactions = await cloud.fetchTransactions(manager: managerMode);
+
+    loanRequests
+      ..clear()
+      ..addAll(cloudRequests.map(LoanRequest.fromMap));
+    loans
+      ..clear()
+      ..addAll(cloudLoans);
+    transactions
+      ..clear()
+      ..addAll(cloudTransactions);
+    notifications
+      ..clear()
+      ..addAll(cloudNotifications);
+
     if (managerMode) {
       final cloudMembers = await cloud.fetchMembersForManager();
       if (cloudMembers.isNotEmpty) {
         members
           ..clear()
           ..addAll(cloudMembers);
+      }
+      fundCashBalance = transactions.fold<int>(0, (sum, item) => sum + (item.inflow ? item.amount : -item.amount));
+    } else {
+      final member = await cloud.fetchCurrentMember();
+      if (member != null) {
+        final index = members.indexWhere((item) => item.id == member.id);
+        if (index >= 0) {
+          members[index] = member;
+        } else {
+          members.insert(0, member);
+        }
+        balance = transactions.where((item) => item.memberId == member.id).fold<int>(0, (sum, item) {
+          if (item.type == TransactionType.loanDisbursement) return sum + item.amount;
+          return sum + (item.inflow ? item.amount : -item.amount);
+        });
+        memberScore = financialEngine.calculateScore(baseScore: MockData.member.score, loans: loans);
       }
     }
     notifyListeners();
@@ -643,6 +783,21 @@ class AppState extends ChangeNotifier {
   int get totalSavings => totalByType(TransactionType.savings);
   int get totalDonations => totalByType(TransactionType.donation);
   int get totalShares => totalByType(TransactionType.share);
+
+  String _transactionTitle(TransactionType type, String memberName) {
+    switch (type) {
+      case TransactionType.share:
+        return 'دریافت سهم ' + memberName;
+      case TransactionType.savings:
+        return 'دریافت پس‌انداز ' + memberName;
+      case TransactionType.donation:
+        return 'دریافت بلاعوض ' + memberName;
+      case TransactionType.installment:
+        return 'پرداخت قسط ' + memberName;
+      case TransactionType.loanDisbursement:
+        return 'پرداخت وام ' + memberName;
+    }
+  }
 
   String _installmentDate(Loan loan, int number) {
     if (number == loan.paidInstallments + 1) return loan.dueDate;
