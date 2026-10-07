@@ -11,33 +11,47 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   final phone = TextEditingController(text: '09120000000');
+  final password = TextEditingController();
   final otp = TextEditingController();
+  bool usePassword = true;
   bool otpSent = false;
   bool busy = false;
+  bool obscurePassword = true;
 
   @override
   void dispose() {
     phone.dispose();
+    password.dispose();
     otp.dispose();
     super.dispose();
   }
 
+  Future<void> _loginWithPassword() async {
+    if (phone.text.trim().isEmpty || password.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره موبایل و رمز عبور را وارد کنید.')));
+      return;
+    }
+    setState(() => busy = true);
+    final ok = await appState.startPasswordLoginAsync(phoneNumber: phone.text.trim(), password: password.text);
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (!ok) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره موبایل یا رمز عبور صحیح نیست.')));
+  }
+
   Future<void> _sendCode() async {
-    final value = phone.text.trim();
-    if (value.isEmpty) {
+    if (phone.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره موبایل را وارد کنید.')));
       return;
     }
     setState(() => busy = true);
-    final ok = await appState.startLoginAsync(phoneNumber: value);
+    final ok = await appState.startLoginAsync(phoneNumber: phone.text.trim());
     if (!mounted) return;
     setState(() => busy = false);
     if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('این شماره در صندوق ثبت نشده است یا ارسال کد ورود انجام نشد.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ارسال کد ورود انجام نشد. تنظیمات SMS صندوق را بررسی کنید.')));
       return;
     }
     setState(() => otpSent = true);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(appState.cloudEnabled ? 'کد ورود پیامکی ارسال شد.' : 'کد آزمایشی ارسال شد. برای تست کد ۱۲۳۴ را وارد کنید.')));
   }
 
   Future<void> _verify() async {
@@ -45,49 +59,75 @@ class _AuthScreenState extends State<AuthScreen> {
     final ok = await appState.verifyOtp(otp.text);
     if (!mounted) return;
     setState(() => busy = false);
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد واردشده صحیح نیست.')));
-      return;
-    }
+    if (!ok) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('کد واردشده صحیح نیست.')));
   }
 
   @override
   Widget build(BuildContext context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 50, 24, 30),
-              children: [
-                Container(width: 68, height: 68, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(23)), child: const Icon(Icons.account_balance_rounded, color: AppColors.primary, size: 36)),
-                const SizedBox(height: 20),
-                const Text('همراه صندوق', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: AppColors.ink)),
-                const SizedBox(height: 8),
-                const Text('با شماره موبایل وارد شوید. نرم‌افزار به‌صورت خودکار نقش شما را از حساب صندوق تشخیص می‌دهد.', style: TextStyle(height: 1.7, color: AppColors.muted)),
-                const SizedBox(height: 28),
-                SoftCard(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('ورود به صندوق', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                    const SizedBox(height: 8),
-                    const Text('عضو یا مدیر بودن را خودتان انتخاب نمی‌کنید؛ پس از تأیید شماره، دسترسی مناسب حساب شما فعال می‌شود.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.muted)),
-                    const SizedBox(height: 18),
-                    TextField(controller: phone, keyboardType: TextInputType.phone, enabled: !otpSent, decoration: const InputDecoration(labelText: 'شماره موبایل', hintText: 'مثلاً ۰۹۱۲۱۲۳۴۵۶۷', prefixIcon: Icon(Icons.phone_rounded))),
-                    const SizedBox(height: 16),
-                    if (!otpSent)
-                      SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _sendCode, icon: const Icon(Icons.sms_outlined), label: const Text('دریافت کد ورود')))
-                    else ...[
-                      TextField(controller: otp, keyboardType: TextInputType.number, maxLength: 4, decoration: const InputDecoration(labelText: 'کد پیامک‌شده', prefixIcon: Icon(Icons.verified_user_outlined))),
-                      const SizedBox(height: 4),
-                      SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _verify, icon: const Icon(Icons.login_rounded), label: Text(busy ? 'در حال بررسی...' : 'ورود به صندوق'))),
-                      TextButton(onPressed: busy ? null : () => setState(() => otpSent = false), child: const Text('تغییر شماره موبایل')),
-                    ],
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 50, 24, 30),
+          children: [
+            Container(width: 68, height: 68, decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(23)), child: const Icon(Icons.account_balance_rounded, color: AppColors.primary, size: 36)),
+            const SizedBox(height: 20),
+            const Text('همراه صندوق', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: AppColors.ink)),
+            const SizedBox(height: 8),
+            const Text('با شماره موبایل وارد شوید؛ نقش مدیر و عضو از حساب سرور تشخیص داده می‌شود.', style: TextStyle(height: 1.7, color: AppColors.muted)),
+            const SizedBox(height: 28),
+            SoftCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('ورود به صندوق', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(color: const Color(0xFFEDEDE8), borderRadius: BorderRadius.circular(15)),
+                  child: Row(children: [
+                    Expanded(child: _ModeButton(title: 'رمز عبور', active: usePassword, onTap: () => setState(() { usePassword = true; otpSent = false; }))),
+                    Expanded(child: _ModeButton(title: 'کد پیامکی', active: !usePassword, onTap: () => setState(() => usePassword = false))),
                   ]),
                 ),
                 const SizedBox(height: 18),
-                SoftCard(color: AppColors.primarySoft, child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const Icon(Icons.lock_outline_rounded, color: AppColors.primary), const SizedBox(width: 10), Expanded(child: Text(appState.cloudEnabled ? 'کد ورود از طریق Supabase Auth و سرویس پیامکی تنظیم‌شده ارسال می‌شود.' : 'در نسخه آزمایشی OTP شبیه‌سازی شده است. با فعال‌سازی Backend، کد یکبارمصرف واقعی ارسال می‌شود.', style: const TextStyle(fontSize: 11, height: 1.7, color: AppColors.ink)))])),
-              ],
+                TextField(controller: phone, keyboardType: TextInputType.phone, enabled: !otpSent || usePassword, decoration: const InputDecoration(labelText: 'شماره موبایل', hintText: 'مثلاً ۰۹۱۲۱۲۳۴۵۶۷', prefixIcon: Icon(Icons.phone_rounded))),
+                const SizedBox(height: 14),
+                if (usePassword) ...[
+                  TextField(controller: password, obscureText: obscurePassword, decoration: InputDecoration(labelText: 'رمز عبور', prefixIcon: const Icon(Icons.lock_outline_rounded), suffixIcon: IconButton(onPressed: () => setState(() => obscurePassword = !obscurePassword), icon: Icon(obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
+                  const SizedBox(height: 14),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _loginWithPassword, icon: const Icon(Icons.login_rounded), label: Text(busy ? 'در حال ورود...' : 'ورود'))),
+                ] else if (!otpSent) ...[
+                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _sendCode, icon: const Icon(Icons.sms_outlined), label: const Text('دریافت کد ورود'))),
+                ] else ...[
+                  TextField(controller: otp, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'کد پیامک‌شده', prefixIcon: Icon(Icons.verified_user_outlined))),
+                  const SizedBox(height: 4),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _verify, icon: const Icon(Icons.login_rounded), label: const Text('ورود به صندوق'))),
+                  TextButton(onPressed: busy ? null : () => setState(() => otpSent = false), child: const Text('تغییر شماره موبایل')),
+                ],
+              ]),
             ),
-          ),
+            const SizedBox(height: 18),
+            const SoftCard(color: AppColors.primarySoft, child: Text('ورود اصلی با رمز عبور است. کد پیامکی به‌عنوان مسیر جایگزین استفاده می‌شود.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.ink))),
+          ],
         ),
-      );
+      ),
+    ),
+  );
+}
+
+class _ModeButton extends StatelessWidget {
+  const _ModeButton({required this.title, required this.active, required this.onTap});
+  final String title;
+  final bool active;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(12),
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      decoration: BoxDecoration(color: active ? AppColors.primary : Colors.transparent, borderRadius: BorderRadius.circular(12)),
+      alignment: Alignment.center,
+      child: Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: active ? Colors.white : AppColors.muted)),
+    ),
+  );
 }
