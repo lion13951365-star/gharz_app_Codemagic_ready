@@ -29,6 +29,10 @@ workflows:
           fi
       - name: Configure Android release signing
         script: python3 "$CM_BUILD_DIR/gharz_app/tooling/configure_android_release.py"
+      - name: Apply Supabase migrations
+        script: |
+          npx --yes supabase@latest link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+          npx --yes supabase@latest db push --yes
       - name: Get Flutter packages
         script: flutter pub get
       - name: Clean build outputs
