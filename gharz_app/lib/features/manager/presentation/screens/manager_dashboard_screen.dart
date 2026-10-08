@@ -320,11 +320,14 @@ class _SubscriptionCard extends StatelessWidget {
 class _Kpi extends StatelessWidget { const _Kpi({required this.title, required this.value}); final String title, value; @override Widget build(BuildContext context) => Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 9, color: AppColors.muted)), const SizedBox(height: 4), Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900))])); }
 
 class _ManagerActions extends StatelessWidget {
-  const _ManagerActions({required this.onAddMember});
+  const _ManagerActions({required this.onAddMember, required this.onAddManager});
   final VoidCallback onAddMember;
+  final VoidCallback onAddManager;
   @override
   Widget build(BuildContext context) => Row(children: [
         Expanded(child: _Action(icon: Icons.group_add_rounded, title: 'افزودن عضو', onTap: onAddMember)),
+        const SizedBox(width: 8),
+        Expanded(child: _Action(icon: Icons.admin_panel_settings_outlined, title: 'افزودن مدیر', onTap: onAddManager)),
         const SizedBox(width: 8),
         Expanded(child: _Action(icon: Icons.payments_outlined, title: 'ثبت دریافت', onTap: () => _showMemberPayment(context))),
         const SizedBox(width: 8),
