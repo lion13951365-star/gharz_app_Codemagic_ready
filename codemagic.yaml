@@ -31,8 +31,11 @@ workflows:
         script: python3 "$CM_BUILD_DIR/gharz_app/tooling/configure_android_release.py"
       - name: Apply Supabase migrations
         script: |
-          npx --yes supabase@latest link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
-          npx --yes supabase@latest db push --yes
+          test -n "$SUPABASE_PROJECT_ID"
+          test -n "$SUPABASE_DB_PASSWORD"
+          DB_PASSWORD_ENCODED="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')"
+          DB_URL="postgresql://postgres:${DB_PASSWORD_ENCODED}@db.${SUPABASE_PROJECT_ID}.supabase.co:5432/postgres"
+          npx --yes supabase@latest db push --db-url "$DB_URL" --yes
       - name: Get Flutter packages
         script: flutter pub get
       - name: Clean build outputs
