@@ -71,7 +71,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     final name = TextEditingController();
     final phone = TextEditingController();
     final nationalId = TextEditingController();
-    final password = TextEditingController(text: 'Gharz@1234');
+    final password = TextEditingController();
     var obscure = true;
     await showDialog<void>(
       context: context,
