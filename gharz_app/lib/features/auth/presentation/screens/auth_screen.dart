@@ -10,7 +10,7 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  final phone = TextEditingController(text: '09120000000');
+  final phone = TextEditingController();
   final password = TextEditingController();
   final otp = TextEditingController();
   bool usePassword = true;
