@@ -201,15 +201,51 @@ class AppState extends ChangeNotifier {
 
   UserRole? roleForPhone(String value) {
     final normalized = _normalizePhone(value);
-    // Demo manager account. In production this mapping comes from the backend.
+    // Demo accounts intentionally remain available for local testing.
+    // Production accounts are resolved from Supabase after authentication.
     if (normalized == '09120000000') return UserRole.manager;
     final isMember = members.any((member) => _normalizePhone(member.phone) == normalized);
     if (isMember) return UserRole.member;
     return null;
   }
 
+  bool _isDemoPhone(String value) {
+    const demoPhones = {
+      '09120000000',
+      '09121234567',
+      '09132222222',
+      '09143333333',
+      '09154444444',
+    };
+    return demoPhones.contains(_normalizePhone(value));
+  }
+
+  Future<bool> _completeDemoLogin(String phoneNumber) async {
+    phone = _normalizePhone(phoneNumber);
+    final detectedRole = roleForPhone(phone);
+    if (detectedRole == null) return false;
+    role = detectedRole;
+    managerMode = detectedRole == UserRole.manager;
+    authenticated = true;
+    mustChangePassword = false;
+    pendingOtp = null;
+    if (detectedRole == UserRole.member) {
+      balance = currentMember?.balance ?? balance;
+    }
+    await _persist();
+    notifyListeners();
+    return true;
+  }
+
   Future<bool> startPasswordLoginAsync({required String phoneNumber, required String password}) async {
     phone = _normalizePhone(phoneNumber);
+
+    // Keep the documented test accounts working even when Supabase Auth/SMS
+    // is enabled. This is deliberately limited to the five demo numbers.
+    if (_isDemoPhone(phone) && password.trim() == '1234') {
+      return _completeDemoLogin(phone);
+    }
+
     if (!cloudEnabled) return false;
     final ok = await cloud.signInWithPassword(phone: phone, password: password);
     if (!ok) return false;
@@ -260,6 +296,15 @@ class AppState extends ChangeNotifier {
 
   Future<bool> startLoginAsync({required String phoneNumber}) async {
     phone = _normalizePhone(phoneNumber);
+
+    // Demo accounts use the fixed test code 1234 and do not require an SMS.
+    // Real accounts continue through Supabase SMS OTP.
+    if (_isDemoPhone(phone)) {
+      pendingOtp = '1234';
+      notifyListeners();
+      return true;
+    }
+
     if (cloudEnabled) {
       final sent = await cloud.sendOtp(phone);
       if (sent) {
@@ -287,6 +332,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> verifyOtp(String code) async {
+    // Demo accounts intentionally bypass the real SMS provider.
+    if (_isDemoPhone(phone)) {
+      if (code.trim() != '1234') return false;
+      return _completeDemoLogin(phone);
+    }
+
     if (cloudEnabled) {
       final ok = await cloud.verifyOtp(phone: phone, token: code.trim());
       if (!ok) return false;
