@@ -54,6 +54,21 @@ class CloudSyncService {
     }
   }
 
+  Future<bool> signUpWithPassword({required String phone, required String password}) async {
+    final client = _client;
+    if (client == null) return false;
+    try {
+      final result = await client.auth.signUp(
+        phone: _toE164(phone),
+        password: password,
+      );
+      return result.user != null;
+    } catch (error) {
+      debugPrint('Supabase signup error: $error');
+      return false;
+    }
+  }
+
   Future<bool> signInWithPassword({required String phone, required String password}) async {
     final client = _client;
     if (client == null) return false;
