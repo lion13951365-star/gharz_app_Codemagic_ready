@@ -375,7 +375,7 @@ class CloudSyncService {
       final base = client.from('transactions').select('id,member_id,type,direction,amount,description,created_at');
       final rows = manager
           ? await base.order('created_at', ascending: false)
-          : await base.eq('member_id', await _currentMemberId()).order('created_at', ascending: false);
+          : await base.eq('member_id', (await _currentMemberId())!).order('created_at', ascending: false);
       return (rows as List).map((row) {
         final type = _transactionType(row['type'] as String?);
         return AccountTransaction(
