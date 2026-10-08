@@ -150,15 +150,15 @@ class CloudSyncService {
   }) async {
     final client = _client;
     if (client == null || client.auth.currentSession == null) return false;
+    if (temporaryPassword.length < 8) return false;
     try {
-      final response = await client.functions.invoke('provision-manager', body: {
-        'full_name': name,
-        'phone': _toE164(phone),
-        'temporary_password': temporaryPassword,
+      await client.rpc('invite_manager', params: {
+        'target_phone': _toE164(phone),
+        'target_full_name': name,
       });
-      return response.data is Map && response.data['manager'] != null;
+      return true;
     } catch (error) {
-      debugPrint('Supabase manager provisioning error: $error');
+      debugPrint('Supabase manager invitation error: $error');
       return false;
     }
   }
