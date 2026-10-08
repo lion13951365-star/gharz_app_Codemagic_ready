@@ -143,6 +143,26 @@ class CloudSyncService {
     }
   }
 
+  Future<bool> provisionManager({
+    required String name,
+    required String phone,
+    required String temporaryPassword,
+  }) async {
+    final client = _client;
+    if (client == null || client.auth.currentSession == null) return false;
+    try {
+      final response = await client.functions.invoke('provision-manager', body: {
+        'full_name': name,
+        'phone': _toE164(phone),
+        'temporary_password': temporaryPassword,
+      });
+      return response.data is Map && response.data['manager'] != null;
+    } catch (error) {
+      debugPrint('Supabase manager provisioning error: $error');
+      return false;
+    }
+  }
+
   Future<int> claimMembershipForCurrentUser() async {
     final client = _client;
     if (client == null || client.auth.currentUser == null) return 0;
