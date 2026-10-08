@@ -14,6 +14,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final password = TextEditingController();
   final otp = TextEditingController();
   bool usePassword = true;
+  bool registerMode = false;
   bool otpSent = false;
   bool busy = false;
   bool obscurePassword = true;
@@ -36,6 +37,25 @@ class _AuthScreenState extends State<AuthScreen> {
     if (!mounted) return;
     setState(() => busy = false);
     if (!ok) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره موبایل یا رمز عبور صحیح نیست.')));
+  }
+
+  Future<void> _registerManager() async {
+    if (phone.text.trim().isEmpty || password.text.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره موبایل و رمز حداقل ۸ کاراکتری را وارد کنید.')));
+      return;
+    }
+    setState(() => busy = true);
+    final created = await appState.registerAccountAsync(phoneNumber: phone.text.trim(), password: password.text);
+    if (!mounted) return;
+    if (!created) {
+      setState(() => busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ساخت حساب انجام نشد. ممکن است شماره قبلاً ثبت شده باشد.')));
+      return;
+    }
+    final sent = await appState.startLoginAsync(phoneNumber: phone.text.trim());
+    if (!mounted) return;
+    setState(() { busy = false; otpSent = sent; });
+    if (!sent) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حساب ساخته شد؛ ارسال کد تأیید انجام نشد. تنظیمات SMS را بررسی کنید.')));
   }
 
   Future<void> _sendCode() async {
@@ -91,10 +111,14 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: 18),
                 TextField(controller: phone, keyboardType: TextInputType.phone, enabled: !otpSent || usePassword, decoration: const InputDecoration(labelText: 'شماره موبایل', hintText: 'مثلاً ۰۹۱۲۱۲۳۴۵۶۷', prefixIcon: Icon(Icons.phone_rounded))),
                 const SizedBox(height: 14),
-                if (usePassword) ...[
+                if (registerMode && !otpSent) ...[
+                  TextField(controller: password, obscureText: obscurePassword, decoration: const InputDecoration(labelText: 'رمز عبور جدید', prefixIcon: Icon(Icons.lock_outline_rounded))),
+                  const SizedBox(height: 14),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _registerManager, icon: const Icon(Icons.person_add_alt_1_rounded), label: Text(busy ? 'در حال ساخت...' : 'ساخت حساب مدیر'))),
+                ] else if (usePassword) ...[
                   TextField(controller: password, obscureText: obscurePassword, decoration: InputDecoration(labelText: 'رمز عبور', prefixIcon: const Icon(Icons.lock_outline_rounded), suffixIcon: IconButton(onPressed: () => setState(() => obscurePassword = !obscurePassword), icon: Icon(obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
                   const SizedBox(height: 14),
-                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _loginWithPassword, icon: const Icon(Icons.login_rounded), label: Text(busy ? 'در حال ورود...' : 'ورود'))),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _loginWithPassword, icon: const Icon(Icons.login_rounded), label: Text(busy ? (registerMode ? 'در حال ساخت...' : 'در حال ورود...') : (registerMode ? 'ساخت حساب مدیر' : 'ورود')))),
                 ] else if (!otpSent) ...[
                   SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _sendCode, icon: const Icon(Icons.sms_outlined), label: const Text('دریافت کد ورود'))),
                 ] else ...[
@@ -105,6 +129,8 @@ class _AuthScreenState extends State<AuthScreen> {
                 ],
               ]),
             ),
+            const SizedBox(height: 12),
+            TextButton(onPressed: busy ? null : () => setState(() { registerMode = !registerMode; otpSent = false; usePassword = true; }), child: Text(registerMode ? 'حساب دارم؛ ورود' : 'ثبت‌نام مدیر جدید')),
             const SizedBox(height: 18),
             const SoftCard(color: AppColors.primarySoft, child: Text('ورود اصلی با رمز عبور است. کد پیامکی به‌عنوان مسیر جایگزین استفاده می‌شود.', style: TextStyle(fontSize: 11, height: 1.7, color: AppColors.ink))),
           ],
