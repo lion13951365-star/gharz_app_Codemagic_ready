@@ -206,6 +206,12 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  Future<bool> registerAccountAsync({required String phoneNumber, required String password}) async {
+    if (!cloudEnabled || password.length < 8) return false;
+    phone = _normalizePhone(phoneNumber);
+    return cloud.signUpWithPassword(phone: phone, password: password);
+  }
+
   Future<bool> startPasswordLoginAsync({required String phoneNumber, required String password}) async {
     phone = _normalizePhone(phoneNumber);
 
