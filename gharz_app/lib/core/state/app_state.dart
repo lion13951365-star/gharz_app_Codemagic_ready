@@ -369,6 +369,24 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<bool> createManagerAccount({
+    required String name,
+    required String phoneNumber,
+    required String temporaryPassword,
+  }) async {
+    if (!cloudEnabled || !managerMode || temporaryPassword.length < 8) return false;
+    final created = await cloud.provisionManager(
+      name: name,
+      phone: phoneNumber,
+      temporaryPassword: temporaryPassword,
+    );
+    if (created) {
+      await refreshCloudData();
+      notifyListeners();
+    }
+    return created;
+  }
+
   MemberInvite? createInvite({required String name, required String phoneNumber, String nationalId = ''}) {
     if (!fund.canAddMember) return null;
     final now = DateTime.now();
