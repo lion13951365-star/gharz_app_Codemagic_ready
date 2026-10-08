@@ -10,10 +10,10 @@ def patch_kts(path: Path) -> None:
         signing = """    signingConfigs {
         create("release") {
             if (System.getenv()["CI"].toBoolean()) {
-                storeFile = file(System.getenv()["CM_KEYSTORE_PATH"])
-                storePassword = System.getenv()["CM_KEYSTORE_PASSWORD"]
-                keyAlias = System.getenv()["CM_KEY_ALIAS"]
-                keyPassword = System.getenv()["CM_KEY_PASSWORD"]
+                storeFile = file(requireNotNull(System.getenv("CM_KEYSTORE_PATH")))
+                storePassword = requireNotNull(System.getenv("CM_KEYSTORE_PASSWORD"))
+                keyAlias = requireNotNull(System.getenv("CM_KEY_ALIAS"))
+                keyPassword = requireNotNull(System.getenv("CM_KEY_PASSWORD"))
             }
         }
     }
