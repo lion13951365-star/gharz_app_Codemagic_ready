@@ -41,7 +41,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     const SizedBox(height: 22),
                     const SectionTitle(title: 'دسترسی مدیریت'),
                     const SizedBox(height: 12),
-                    _ManagerActions(onAddMember: () => _showAddMember(context)),
+                    _ManagerActions(onAddMember: () => _showAddMember(context), onAddManager: () => _showAddManager(context)),
                     const SizedBox(height: 24),
                     SectionTitle(title: 'اعضا', action: '${filtered.length} نفر'),
                     const SizedBox(height: 10),
