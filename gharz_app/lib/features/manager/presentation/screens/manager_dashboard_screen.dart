@@ -145,6 +145,47 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     password.dispose();
   }
 
+  Future<void> _showAddManager(BuildContext context) async {
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('افزودن مدیر'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
+          const SizedBox(height: 10),
+          TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل مدیر جدید')),
+          const SizedBox(height: 10),
+          const Text('مدیر جدید باید با همین شماره ثبت‌نام کند و رمز خودش را انتخاب کند.', style: TextStyle(fontSize: 11, height: 1.6, color: AppColors.muted)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+          FilledButton(
+            onPressed: () async {
+              if (name.text.trim().isEmpty || phone.text.trim().isEmpty) return;
+              final ok = await appState.createManagerAccount(
+                name: name.text.trim(),
+                phoneNumber: phone.text.trim(),
+                temporaryPassword: 'invite-only-password',
+              );
+              if (!context.mounted) return;
+              if (!ok) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('دعوت مدیر انجام نشد. اتصال و دسترسی مدیر را بررسی کنید.')));
+                return;
+              }
+              Navigator.pop(dialogContext);
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('دعوت مدیر ثبت شد. مدیر جدید باید با همین شماره ثبت‌نام کند.')));
+            },
+            child: const Text('ارسال دعوت مدیر'),
+          ),
+        ],
+      ),
+    );
+    name.dispose();
+    phone.dispose();
+  }
+
   void _showInvite(BuildContext context, MemberInvite invite, {String? temporaryPassword}) => showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
