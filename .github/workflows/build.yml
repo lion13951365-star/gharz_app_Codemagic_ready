@@ -51,8 +51,23 @@ jobs:
           test -f pubspec.yaml
           test -f android/gradlew
 
+      - name: Check whether saved signing secrets are available
+        id: signing_check
+        shell: bash
+        env:
+          CHECK_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CHECK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CHECK_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CHECK_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$CHECK_KEYSTORE_BASE64" ] && [ -n "$CHECK_KEYSTORE_PASSWORD" ] && [ -n "$CHECK_KEY_ALIAS" ] && [ -n "$CHECK_KEY_PASSWORD" ]; then
+            echo "use_artifact=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_artifact=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Download existing signing key for continuity
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 == '' || secrets.ANDROID_KEYSTORE_PASSWORD == '' || secrets.ANDROID_KEY_ALIAS == '' || secrets.ANDROID_KEY_PASSWORD == '' }}
+        if: steps.signing_check.outputs.use_artifact == 'true'
         uses: actions/download-artifact@v4
         with:
           name: gharz-android-signing-setup
