@@ -18,8 +18,12 @@ jobs:
         working-directory: gharz_app
 
     env:
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      SUPABASE_URL: https://xvyhtfoqfknwqbmbxygl.supabase.co
+      SUPABASE_ANON_KEY: sb_publishable__SukPFtPyjPuY46iLpj30w_rcluat2d
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
       - name: Checkout repository
@@ -46,28 +50,127 @@ jobs:
           test -f pubspec.yaml
           test -f android/gradlew
 
+      - name: Prepare persistent Android signing key
+        id: signing
+        shell: bash
+        run: |
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/gharz_app/android/app/upload-keystore.jks"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+            echo "Using the saved Android signing key."
+          else
+            STORE_PASS="$(openssl rand -hex 20)"
+            ALIAS="gharzrelease"
+            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -storetype JKS -storepass "$STORE_PASS" -keypass "$STORE_PASS" -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Gharz App, OU=Mobile, O=Gharz, L=Unknown, ST=Unknown, C=IR"
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+            mkdir -p "$GITHUB_WORKSPACE/signing-setup"
+            cp "$KEYSTORE_PATH" "$GITHUB_WORKSPACE/signing-setup/upload-keystore.jks"
+            {
+              echo "GitHub Actions repository secrets to add before future builds:"
+              echo "ANDROID_KEYSTORE_BASE64 = Base64 text of upload-keystore.jks"
+              echo "ANDROID_KEYSTORE_PASSWORD = $STORE_PASS"
+              echo "ANDROID_KEY_ALIAS = $ALIAS"
+              echo "ANDROID_KEY_PASSWORD = $STORE_PASS"
+              echo
+              echo "PowerShell command to create the Base64 value after downloading the keystore:"
+              echo '[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload-keystore.jks"))'
+            } > "$GITHUB_WORKSPACE/signing-setup/signing-credentials.txt"
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::A one-time signing key was generated. Download the signing-setup artifact and save its values as GitHub Actions secrets before triggering another build."
+          fi
+
+      - name: Configure Gradle to sign release APK
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          app = Path("android/app")
+          kts = app / "build.gradle.kts"
+          groovy = app / "build.gradle"
+          if kts.exists():
+              p = kts
+              s = p.read_text()
+              if 'create("release")' not in s:
+                  block = '''
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("upload-keystore.jks")
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+          '''
+                  s = s.replace("    buildTypes {", block + "    buildTypes {", 1)
+              s = s.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
+              s = s.replace('signingConfig = signingConfigs.debug', 'signingConfig = signingConfigs.getByName("release")')
+              if 'signingConfig = signingConfigs.getByName("release")' not in s:
+                  s = s.replace("    buildTypes {", '    buildTypes {\n        release {\n            signingConfig = signingConfigs.getByName("release")\n        }', 1)
+              p.write_text(s)
+          elif groovy.exists():
+              p = groovy
+              s = p.read_text()
+              if "signingConfigs {" not in s:
+                  block = '''
+              signingConfigs {
+                  release {
+                      storeFile file("upload-keystore.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+
+          '''
+                  s = s.replace("    buildTypes {", block + "    buildTypes {", 1)
+              s = s.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+              if "signingConfig signingConfigs.release" not in s:
+                  s = s.replace("    buildTypes {", "    buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }", 1)
+              p.write_text(s)
+          else:
+              raise SystemExit("No Android app Gradle file found")
+          PY
+
       - name: Get Flutter packages
         run: flutter pub get
 
       - name: Check Supabase configuration
         shell: bash
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::warning::GitHub Actions secrets SUPABASE_URL and/or SUPABASE_ANON_KEY are missing. The APK may build, but cloud login/data will not work until these secrets are configured."
-          else
-            echo "Supabase build configuration is present."
-          fi
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_ANON_KEY"
+          echo "Supabase URL and publishable key are configured."
 
       - name: Build release APK
         run: |
           flutter build apk --release \
-            --dart-define="SUPABASE_URL=${SUPABASE_URL}" \
-            --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+            --dart-define="SUPABASE_URL=$SUPABASE_URL" \
+            --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: gharz-app-release-apk
           path: gharz_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload first-time signing setup
+        if: steps.signing.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gharz-android-signing-setup
+          path: |
+            signing-setup/upload-keystore.jks
+            signing-setup/signing-credentials.txt
           if-no-files-found: error
           retention-days: 14
