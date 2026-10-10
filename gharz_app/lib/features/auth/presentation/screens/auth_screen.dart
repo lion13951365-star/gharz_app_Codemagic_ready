@@ -48,8 +48,23 @@ class _AuthScreenState extends State<AuthScreen> {
     final created = await appState.registerAccountAsync(phoneNumber: phone.text.trim(), password: password.text);
     if (!mounted) return;
     if (!created) {
+      // A previous attempt may already have created the Supabase Auth user.
+      // Try signing in with the same credentials before telling the user to start over.
+      final signedIn = await appState.startPasswordLoginAsync(
+        phoneNumber: phone.text.trim(),
+        password: password.text,
+      );
+      if (!mounted) return;
       setState(() => busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ساخت حساب انجام نشد. ممکن است شماره قبلاً ثبت شده باشد.')));
+      if (signedIn) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 7),
+          content: Text(
+            'ثبت‌نام جدید انجام نشد و ورود خودکار هم موفق نبود. اگر قبلاً با این شماره ثبت‌نام کرده‌اید، از «حساب دارم؛ ورود» استفاده کنید. اگر باز هم وارد نشد، تنظیمات حساب مدیر در سوپابیس باید اصلاح شود.',
+          ),
+        ),
+      );
       return;
     }
     final sent = await appState.startLoginAsync(phoneNumber: phone.text.trim());
