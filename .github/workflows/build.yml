@@ -1,31 +1,73 @@
-   name: Build Android APK
+name: Build Android APK
 
-   on:
-     push:
-       branches: [ main ]
-     workflow_dispatch:
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
-   jobs:
-     build:
-       runs-on: ubuntu-latest
-       steps:
-         - uses: actions/checkout@v4
+permissions:
+  contents: read
 
-         - uses: actions/setup-java@v3
-           with:
-             distribution: 'zulu'
-             java-version: '17'
+jobs:
+  build:
+    name: Build Flutter Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: gharz_app
 
-         - uses: subosito/flutter-action@v2
-           with:
-             channel: 'stable'
-             cache: true
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
 
-         - run: flutter pub get
-         - run: flutter build apk --release --split-per-abi
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-         - uses: actions/upload-artifact@v4
-           with:
-             name: app-release-apks
-             path: build/app/outputs/flutter-apk/*.apk
-             
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform files when missing
+        shell: bash
+        run: |
+          if [ ! -d android ]; then
+            flutter create . --platforms=android --org com.gharz.app --project-name gharz_app
+          fi
+          test -f pubspec.yaml
+          test -f android/gradlew
+
+      - name: Get Flutter packages
+        run: flutter pub get
+
+      - name: Check Supabase configuration
+        shell: bash
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::warning::GitHub Actions secrets SUPABASE_URL and/or SUPABASE_ANON_KEY are missing. The APK may build, but cloud login/data will not work until these secrets are configured."
+          else
+            echo "Supabase build configuration is present."
+          fi
+
+      - name: Build release APK
+        run: |
+          flutter build apk --release \
+            --dart-define="SUPABASE_URL=${SUPABASE_URL}" \
+            --dart-define="SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: gharz-app-release-apk
+          path: gharz_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
