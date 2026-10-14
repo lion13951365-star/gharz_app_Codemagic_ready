@@ -74,11 +74,12 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: "این شماره قبلاً در صندوق ثبت شده است" }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
+  const loginEmail = phone.replace(/[^0-9]/g, "") + "@phone.gharz.invalid";
   const { data: created, error: createError } = await admin.auth.admin.createUser({
-    phone,
+    email: loginEmail,
     password: temporaryPassword,
-    phone_confirm: true,
-    user_metadata: { full_name: fullName, must_change_password: true },
+    email_confirm: true,
+    user_metadata: { phone, full_name: fullName, must_change_password: true },
   });
 
   if (createError || !created.user) {
