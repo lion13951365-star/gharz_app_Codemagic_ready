@@ -19,6 +19,7 @@ workflows:
           test -n "$SUPABASE_ANON_KEY"
           test -n "$SUPABASE_PROJECT_ID"
           test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
           test -n "$CM_KEYSTORE_PATH"
           test -n "$CM_KEYSTORE_PASSWORD"
           test -n "$CM_KEY_ALIAS"
