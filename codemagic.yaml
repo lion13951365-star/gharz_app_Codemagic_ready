@@ -17,6 +17,8 @@ workflows:
           echo "Flutter project found in: $(pwd)"
           test -n "$SUPABASE_URL"
           test -n "$SUPABASE_ANON_KEY"
+          test -n "$SUPABASE_PROJECT_ID"
+          test -n "$SUPABASE_ACCESS_TOKEN"
           test -n "$CM_KEYSTORE_PATH"
           test -n "$CM_KEYSTORE_PASSWORD"
           test -n "$CM_KEY_ALIAS"
@@ -31,19 +33,13 @@ workflows:
         script: python3 "$CM_BUILD_DIR/gharz_app/tooling/configure_android_release.py"
       - name: Apply Supabase migrations
         script: |
-          if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
-            echo "Applying Supabase migrations with access token..."
-            npx --yes supabase@latest link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD" || true
-            npx --yes supabase@latest db push --yes
-          elif [ -n "$SUPABASE_DB_PASSWORD" ]; then
-            echo "Applying Supabase migrations with database password..."
-            DB_PASSWORD_ENCODED="$(python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')"
-            DB_URL="postgresql://postgres:${DB_PASSWORD_ENCODED}@db.${SUPABASE_PROJECT_ID}.supabase.co:5432/postgres"
-            npx --yes supabase@latest db push --db-url "$DB_URL" --yes
-          else
-            echo "WARNING: Supabase migration secrets are not available in Codemagic."
-            echo "Skipping migrations; continuing with Android build."
-          fi
+          echo "Linking Supabase project..."
+          npx --yes supabase@latest link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+          npx --yes supabase@latest db push --yes
+      - name: Deploy Supabase account functions
+        script: |
+          npx --yes supabase@latest functions deploy provision-member --project-ref "$SUPABASE_PROJECT_ID"
+          npx --yes supabase@latest functions deploy provision-manager --project-ref "$SUPABASE_PROJECT_ID"
       - name: Get Flutter packages
         script: flutter pub get
       - name: Clean build outputs
