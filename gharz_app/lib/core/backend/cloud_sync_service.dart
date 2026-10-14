@@ -23,7 +23,7 @@ class CloudSyncService {
 
   bool get isReady => _client != null;
   bool get currentSessionExists => _client?.auth.currentSession != null;
-  String? get currentUserPhone => _client?.auth.currentUser?.phone;
+  String? get currentUserPhone => _client?.auth.currentUser?.phone ?? _client?.auth.currentUser?.userMetadata?['phone'] as String?;
   String? get currentUserId => _client?.auth.currentUser?.id;
 
   Future<bool> sendOtp(String phone) async {
@@ -58,9 +58,11 @@ class CloudSyncService {
     final client = _client;
     if (client == null) return false;
     try {
+      final normalizedPhone = _toE164(phone);
       final result = await client.auth.signUp(
-        phone: _toE164(phone),
+        email: _emailForPhone(normalizedPhone),
         password: password,
+        data: {'phone': normalizedPhone},
       );
       return result.user != null;
     } catch (error) {
@@ -73,7 +75,7 @@ class CloudSyncService {
     final client = _client;
     if (client == null) return false;
     try {
-      await client.auth.signInWithPassword(phone: _toE164(phone), password: password);
+      await client.auth.signInWithPassword(email: _emailForPhone(_toE164(phone)), password: password);
       return client.auth.currentSession != null;
     } catch (error) {
       debugPrint('Supabase password login error: $error');
@@ -539,6 +541,11 @@ class CloudSyncService {
     channel.onPostgresChanges(event: PostgresChangeEvent.all, schema: 'public', table: 'transactions', callback: (_) => onChanged());
     channel.subscribe();
     return channel;
+  }
+
+  static String _emailForPhone(String phone) {
+    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    return '$digits@phone.gharz.invalid';
   }
 
   static String _toE164(String phone) {
