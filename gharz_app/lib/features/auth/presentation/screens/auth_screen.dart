@@ -67,9 +67,7 @@ class _AuthScreenState extends State<AuthScreen> {
       );
       return;
     }
-    // Phone-confirmation must be disabled in Supabase Auth for first-manager
-    // self-registration during the SMS-free test phase. Never silently fall back
-    // to SMS here: that made account creation appear dependent on an SMS provider.
+    // Authentication uses a phone-mapped internal email so SMS is not required.
     final signedIn = await appState.startPasswordLoginAsync(
       phoneNumber: phone.text.trim(),
       password: password.text,
@@ -133,20 +131,13 @@ class _AuthScreenState extends State<AuthScreen> {
                 TextField(controller: phone, keyboardType: TextInputType.phone, enabled: true, decoration: const InputDecoration(labelText: 'شماره موبایل', hintText: 'مثلاً ۰۹۱۲۱۲۳۴۵۶۷', prefixIcon: Icon(Icons.phone_rounded))),
                 const SizedBox(height: 14),
                 if (registerMode) ...[
-                  TextField(controller: password, obscureText: obscurePassword, decoration: const InputDecoration(labelText: 'رمز عبور جدید', prefixIcon: Icon(Icons.lock_outline_rounded))),
+                  TextField(controller: password, obscureText: obscurePassword, decoration: const InputDecoration(labelText: 'رمز عبور جدید (حداقل ۸ کاراکتر)', prefixIcon: Icon(Icons.lock_outline_rounded))),
                   const SizedBox(height: 14),
                   SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _registerManager, icon: const Icon(Icons.person_add_alt_1_rounded), label: Text(busy ? 'در حال ساخت...' : 'ساخت حساب مدیر'))),
-                ] else if (usePassword) ...[
+                ] else ...[
                   TextField(controller: password, obscureText: obscurePassword, decoration: InputDecoration(labelText: 'رمز عبور', prefixIcon: const Icon(Icons.lock_outline_rounded), suffixIcon: IconButton(onPressed: () => setState(() => obscurePassword = !obscurePassword), icon: Icon(obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
                   const SizedBox(height: 14),
-                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _loginWithPassword, icon: const Icon(Icons.login_rounded), label: Text(busy ? (registerMode ? 'در حال ساخت...' : 'در حال ورود...') : (registerMode ? 'ساخت حساب مدیر' : 'ورود')))),
-                ] else if (!otpSent) ...[
-                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _sendCode, icon: const Icon(Icons.sms_outlined), label: const Text('دریافت کد ورود'))),
-                ] else ...[
-                  TextField(controller: otp, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'کد پیامک‌شده', prefixIcon: Icon(Icons.verified_user_outlined))),
-                  const SizedBox(height: 4),
-                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _verify, icon: const Icon(Icons.login_rounded), label: const Text('ورود به صندوق'))),
-                  TextButton(onPressed: busy ? null : () => setState(() => otpSent = false), child: const Text('تغییر شماره موبایل')),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _loginWithPassword, icon: const Icon(Icons.login_rounded), label: Text(busy ? 'در حال ورود...' : 'ورود'))),
                 ],
               ]),
             ),
