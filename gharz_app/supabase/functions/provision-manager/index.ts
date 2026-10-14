@@ -7,7 +7,7 @@ const corsHeaders = {
 };
 
 const normalizePhone = (value: string) => {
-  let phone = value.trim().replace(/[\\s-]/g, "");
+  let phone = value.trim().replace(/[\s-]/g, "");
   const persian = "۰۱۲۳۴۵۶۷۸۹";
   const arabic = "٠١٢٣٤٥٦٧٨٩";
   for (let i = 0; i < 10; i++) {
@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
   }
 
   const admin = createClient(supabaseUrl, serviceRoleKey);
-  const accessToken = authHeader.replace(/^Bearer\\s+/i, "");
+  const accessToken = authHeader.replace(/^Bearer\s+/i, "");
   const { data: userData, error: userError } = await admin.auth.getUser(accessToken);
   if (userError || !userData.user) return json({ error: "جلسه ورود معتبر نیست" }, 401);
 
