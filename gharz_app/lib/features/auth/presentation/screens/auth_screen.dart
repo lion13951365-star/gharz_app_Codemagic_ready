@@ -80,7 +80,7 @@ class _AuthScreenState extends State<AuthScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         duration: Duration(seconds: 9),
         content: Text(
-          'حساب ثبت شد اما ورود بدون پیامک انجام نشد. در Supabase از بخش Authentication > Providers > Phone، گزینه تأیید شماره (Confirm phone) را برای مرحله آزمایشی خاموش کنید؛ سپس با همین شماره و رمز وارد شوید.',
+          'حساب ساخته شد اما ورود انجام نشد. تنظیمات ورود سرور یا وضعیت حساب را بررسی کنید.',
         ),
       ));
     }
@@ -128,18 +128,11 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('ورود به صندوق', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                 const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(color: const Color(0xFFEDEDE8), borderRadius: BorderRadius.circular(15)),
-                  child: Row(children: [
-                    Expanded(child: _ModeButton(title: 'رمز عبور', active: usePassword, onTap: () => setState(() { usePassword = true; otpSent = false; }))),
-                    Expanded(child: _ModeButton(title: 'کد پیامکی', active: !usePassword, onTap: () => setState(() => usePassword = false))),
-                  ]),
-                ),
+                const Text('ورود با شماره موبایل و رمز عبور', style: TextStyle(color: AppColors.muted)),
                 const SizedBox(height: 18),
-                TextField(controller: phone, keyboardType: TextInputType.phone, enabled: !otpSent || usePassword, decoration: const InputDecoration(labelText: 'شماره موبایل', hintText: 'مثلاً ۰۹۱۲۱۲۳۴۵۶۷', prefixIcon: Icon(Icons.phone_rounded))),
+                TextField(controller: phone, keyboardType: TextInputType.phone, enabled: true, decoration: const InputDecoration(labelText: 'شماره موبایل', hintText: 'مثلاً ۰۹۱۲۱۲۳۴۵۶۷', prefixIcon: Icon(Icons.phone_rounded))),
                 const SizedBox(height: 14),
-                if (registerMode && !otpSent) ...[
+                if (registerMode) ...[
                   TextField(controller: password, obscureText: obscurePassword, decoration: const InputDecoration(labelText: 'رمز عبور جدید', prefixIcon: Icon(Icons.lock_outline_rounded))),
                   const SizedBox(height: 14),
                   SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _registerManager, icon: const Icon(Icons.person_add_alt_1_rounded), label: Text(busy ? 'در حال ساخت...' : 'ساخت حساب مدیر'))),
