@@ -81,11 +81,12 @@ Deno.serve(async (req) => {
     return json({ error: "این شماره قبلاً در صندوق ثبت شده است" }, 409);
   }
 
+  const loginEmail = phone.replace(/[^0-9]/g, "") + "@phone.gharz.invalid";
   const { data: created, error: createError } = await admin.auth.admin.createUser({
-    phone,
+    email: loginEmail,
     password: temporaryPassword,
-    phone_confirm: true,
-    user_metadata: { full_name: fullName, must_change_password: true },
+    email_confirm: true,
+    user_metadata: { phone, full_name: fullName, must_change_password: true },
   });
   if (createError || !created.user) {
     return json({ error: createError?.message ?? "ساخت حساب مدیر انجام نشد" }, 400);
