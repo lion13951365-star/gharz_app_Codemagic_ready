@@ -2,3 +2,6 @@ project_id = "xvyhtfoqfknwqbmbxygl"
 
 [functions.provision-member]
 verify_jwt = true
+
+[functions.provision-manager]
+verify_jwt = true
