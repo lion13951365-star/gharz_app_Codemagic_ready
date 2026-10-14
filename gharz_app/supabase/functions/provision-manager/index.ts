@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
     full_name: fullName,
   });
 
-  let membershipError;
+  let membershipError: { message: string } | null = null;
   if (existingMembership) {
     const { error } = await admin.from("fund_members")
       .update({ user_id: newUserId, full_name: fullName, must_change_password: true })
