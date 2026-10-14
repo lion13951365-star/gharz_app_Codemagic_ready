@@ -525,15 +525,16 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> createLoanRequest({required int amount, required int term}) async {
+  Future<bool> createLoanRequest({required int amount, required int term}) async {
     final name = currentMemberName;
+    if (amount <= 0 || term <= 0) return false;
     if (cloudEnabled) {
       final created = await cloud.createLoanRequest(amount: amount, term: term);
-      if (!created) return;
+      if (!created) return false;
       await refreshCloudData();
       await _persist();
       notifyListeners();
-      return;
+      return true;
     }
 
     loanRequests.insert(0, LoanRequest(
@@ -546,6 +547,7 @@ class AppState extends ChangeNotifier {
     _addNotification(title: 'درخواست وام ثبت شد', message: 'درخواست ${amount} تومان برای ${term} قسط ثبت شد.', type: NotificationType.loan, audience: NotificationAudience.manager);
     await _persist();
     notifyListeners();
+    return true;
   }
 
   Member? get currentMember {
@@ -770,11 +772,10 @@ class AppState extends ChangeNotifier {
 
     if (managerMode) {
       final cloudMembers = await cloud.fetchMembersForManager();
-      if (cloudMembers.isNotEmpty) {
-        members
-          ..clear()
-          ..addAll(cloudMembers);
-      }
+      members
+        ..clear()
+        ..addAll(cloudMembers);
+      fund.memberCount = cloudMembers.length;
       fundCashBalance = transactions.fold<int>(0, (sum, item) => sum + (item.inflow ? item.amount : -item.amount));
     } else {
       final member = await cloud.fetchCurrentMember();

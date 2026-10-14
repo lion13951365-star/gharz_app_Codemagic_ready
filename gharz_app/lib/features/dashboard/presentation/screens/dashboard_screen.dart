@@ -382,10 +382,12 @@ Future<void> _showLoanRequest(BuildContext context) async {
           final value = int.tryParse(amount.text.replaceAll(',', '').trim());
           final months = int.tryParse(term.text.trim());
           if (value == null || value <= 0 || months == null || months <= 0) return;
-          await appState.createLoanRequest(amount: value, term: months);
+          final created = await appState.createLoanRequest(amount: value, term: months);
           if (!context.mounted) return;
           Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('درخواست وام ثبت شد.')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(created ? 'درخواست وام ثبت شد.' : 'ثبت درخواست وام انجام نشد؛ اتصال و عضویت شما در صندوق را بررسی کنید.'),
+          ));
         }, child: const Text('ثبت درخواست')),
       ],
     ),

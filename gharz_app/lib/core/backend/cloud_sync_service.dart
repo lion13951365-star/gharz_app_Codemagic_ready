@@ -261,7 +261,8 @@ class CloudSyncService {
       final rows = await client
           .from('fund_members')
           .select('id,phone,full_name,national_id,joined_at,role,status')
-          .eq('status', 'active');
+          .eq('status', 'active')
+          .eq('role', 'member');
       return (rows as List)
           .map((row) => Member(
                 id: row['id'] as String,

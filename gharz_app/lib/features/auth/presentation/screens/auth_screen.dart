@@ -67,10 +67,27 @@ class _AuthScreenState extends State<AuthScreen> {
       );
       return;
     }
+    // If Supabase permits password sign-in immediately after registration,
+    // finish setup without requiring an SMS provider. Otherwise use OTP as fallback.
+    final signedIn = await appState.startPasswordLoginAsync(
+      phoneNumber: phone.text.trim(),
+      password: password.text,
+    );
+    if (!mounted) return;
+    if (signedIn) {
+      setState(() => busy = false);
+      return;
+    }
+
     final sent = await appState.startLoginAsync(phoneNumber: phone.text.trim());
     if (!mounted) return;
     setState(() { busy = false; otpSent = sent; });
-    if (!sent) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حساب ساخته شد؛ ارسال کد تأیید انجام نشد. تنظیمات SMS را بررسی کنید.')));
+    if (!sent) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        duration: Duration(seconds: 8),
+        content: Text('حساب ساخته شده است، اما ورود فوری ممکن نشد و ارسال پیامک هم انجام نشد. اگر این اولین مدیر صندوق نیستید، باید مدیر فعلی شماره شما را از بخش دعوت مدیر اضافه کند؛ در غیر این صورت تنظیمات تأیید شماره در Supabase باید بررسی شود.'),
+      ));
+    }
   }
 
   Future<void> _sendCode() async {
