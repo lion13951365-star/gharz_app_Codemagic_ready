@@ -36,7 +36,19 @@ class _AuthScreenState extends State<AuthScreen> {
     final ok = await appState.startPasswordLoginAsync(phoneNumber: phone.text.trim(), password: password.text);
     if (!mounted) return;
     setState(() => busy = false);
-    if (!ok) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره موبایل یا رمز عبور صحیح نیست.')));
+    if (!ok) {
+      final detail = appState.lastLoginFailureReason;
+      final message = detail == null || detail.isEmpty
+          ? 'ورود انجام نشد؛ علت خطا از سرور دریافت نشد.'
+          : detail.contains('Invalid login credentials')
+              ? 'سوپابیس ورود را رد کرد: شماره یا رمز عبور با حساب ثبت‌شده مطابقت ندارد.'
+              : detail.contains('تنظیمات اتصال')
+                  ? detail
+                  : 'خطای واقعی ورود: $detail';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(duration: const Duration(seconds: 10), content: Text(message)),
+      );
+    }
   }
 
   Future<void> _registerManager() async {
