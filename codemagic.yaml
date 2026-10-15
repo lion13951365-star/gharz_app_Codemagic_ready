@@ -20,6 +20,13 @@ workflows:
           test -n "$SUPABASE_PROJECT_ID"
           test -n "$SUPABASE_ACCESS_TOKEN"
           test -n "$SUPABASE_DB_PASSWORD"
+          SUPABASE_URL_HOST="$(printf '%s' "$SUPABASE_URL" | sed -E 's#^https?://([^/]+).*#\1#')"
+          EXPECTED_SUPABASE_HOST="${SUPABASE_PROJECT_ID}.supabase.co"
+          if [ "$SUPABASE_URL_HOST" != "$EXPECTED_SUPABASE_HOST" ]; then
+            echo "ERROR: SUPABASE_URL points to '$SUPABASE_URL_HOST' but SUPABASE_PROJECT_ID expects '$EXPECTED_SUPABASE_HOST'. Fix the Codemagic supabase variable group."
+            exit 1
+          fi
+          echo "Supabase URL host matches SUPABASE_PROJECT_ID."
           test -n "$CM_KEYSTORE_PATH"
           test -n "$CM_KEYSTORE_PASSWORD"
           test -n "$CM_KEY_ALIAS"
