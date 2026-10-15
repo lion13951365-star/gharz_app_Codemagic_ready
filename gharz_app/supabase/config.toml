@@ -8,3 +8,6 @@ verify_jwt = true
 
 [functions.bootstrap-first-manager]
 verify_jwt = false
+
+[functions.reset-primary-manager]
+verify_jwt = false
