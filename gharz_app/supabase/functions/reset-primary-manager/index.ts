@@ -110,9 +110,11 @@ Deno.serve(async (req) => {
   // This is an explicitly authorized pre-launch reset: remove every other
   // test auth account after the clean fund and primary-manager membership exist.
   let deletedTestAccounts = 0;
-  for (let page = 1; page <= 100; page++) {
+  // Always read page 1 again after deletions so pagination shifts cannot skip
+  // accounts. Stop only once the target manager is the sole remaining user.
+  for (let pass = 0; pass < 1000; pass++) {
     const { data: users, error: usersError } = await admin.auth.admin.listUsers({
-      page,
+      page: 1,
       perPage: 1000,
     });
     if (usersError) {
@@ -122,8 +124,10 @@ Deno.serve(async (req) => {
       }, 500);
     }
 
-    for (const user of users.users) {
-      if (user.id === userId) continue;
+    const otherUsers = users.users.filter((user) => user.id !== userId);
+    if (otherUsers.length === 0) break;
+
+    for (const user of otherUsers) {
       const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
       if (deleteError) {
         return json({
@@ -134,8 +138,6 @@ Deno.serve(async (req) => {
       }
       deletedTestAccounts++;
     }
-
-    if (users.users.length < 1000) break;
   }
 
   return json({
