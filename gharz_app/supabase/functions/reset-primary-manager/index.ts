@@ -107,5 +107,42 @@ Deno.serve(async (req) => {
     return json({ error: takeoverError.message || "انتقال مدیریت انجام نشد" }, 409);
   }
 
-  return json({ success: true, phone, role: "super_admin", funds_updated: result });
+  // This is an explicitly authorized pre-launch reset: remove every other
+  // test auth account after the clean fund and primary-manager membership exist.
+  let deletedTestAccounts = 0;
+  for (let page = 1; page <= 100; page++) {
+    const { data: users, error: usersError } = await admin.auth.admin.listUsers({
+      page,
+      perPage: 1000,
+    });
+    if (usersError) {
+      return json({
+        error: "مدیر اصلی ساخته شد، اما پاک‌سازی حساب‌های آزمایشی کامل نشد",
+        success: true,
+      }, 500);
+    }
+
+    for (const user of users.users) {
+      if (user.id === userId) continue;
+      const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
+      if (deleteError) {
+        return json({
+          error: "مدیر اصلی ساخته شد، اما حذف همه حساب‌های آزمایشی کامل نشد",
+          success: true,
+          deleted_test_accounts: deletedTestAccounts,
+        }, 500);
+      }
+      deletedTestAccounts++;
+    }
+
+    if (users.users.length < 1000) break;
+  }
+
+  return json({
+    success: true,
+    phone,
+    role: "super_admin",
+    funds_updated: result,
+    deleted_test_accounts: deletedTestAccounts,
+  });
 });
