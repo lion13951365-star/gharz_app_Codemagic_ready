@@ -548,10 +548,6 @@ class CloudSyncService {
     return '$digits@phone.gharz.invalid';
   }
 
-  static String _emailForPhone(String phone) {
-    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    return '$digits@phone.gharz.invalid';
-  }
 
   static String _toE164(String phone) {
     var value = phone.trim().replaceAll(' ', '').replaceAll('-', '');
