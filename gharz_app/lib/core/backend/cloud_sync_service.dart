@@ -230,26 +230,13 @@ class CloudSyncService {
 
   Future<String?> roleForCurrentUser() async {
     final client = _client;
-    final userId = client?.auth.currentUser?.id;
-    if (client == null || userId == null) return null;
+    if (client == null || client.auth.currentUser == null) return null;
     try {
-      final rows = await client
-          .from('fund_members')
-          .select('role')
-          .eq('user_id', userId)
-          .eq('status', 'active');
-      final roles = (rows as List)
-          .map((row) => row['role'] as String?)
-          .whereType<String>()
-          .toList();
-      if (roles.any((role) =>
-          role == 'manager' ||
-          role == 'accountant' ||
-          role == 'operator' ||
-          role == 'super_admin')) {
-        return 'manager';
-      }
-      if (roles.contains('member')) return 'member';
+      // Resolve role through a SECURITY DEFINER RPC so RLS on fund_members
+      // cannot turn a valid password login into a misleading login failure.
+      final result = await client.rpc('get_current_user_role');
+      if (result == 'manager' || result == 'member') return result as String;
+      debugPrint('Supabase role lookup returned no active role: $result');
       return null;
     } catch (error) {
       debugPrint('Supabase role lookup error: $error');
