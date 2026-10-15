@@ -13,6 +13,9 @@ import '../models/transaction.dart';
 class CloudSyncService {
   CloudSyncService();
 
+  /// Last Supabase password-auth error, kept for the login screen's diagnostics.
+  String? lastPasswordLoginError;
+
   SupabaseClient? get _client {
     try {
       return Supabase.instance.client;
@@ -93,13 +96,33 @@ class CloudSyncService {
   }
 
   Future<bool> signInWithPassword({required String phone, required String password}) async {
+    lastPasswordLoginError = null;
     final client = _client;
-    if (client == null) return false;
+    if (client == null) {
+      lastPasswordLoginError = 'Supabase client is not initialized';
+      return false;
+    }
+    final normalizedPhone = _toE164(phone);
+    final loginEmail = _emailForPhone(normalizedPhone);
     try {
-      await client.auth.signInWithPassword(email: _emailForPhone(_toE164(phone)), password: password);
-      return client.auth.currentSession != null;
+      final result = await client.auth.signInWithPassword(
+        email: loginEmail,
+        password: password,
+      );
+      if (result.session == null) {
+        lastPasswordLoginError = 'Supabase returned no session after password sign-in';
+        return false;
+      }
+      return true;
+    } on AuthException catch (error) {
+      // Never log the password or tokens. Preserve the provider's error so the
+      // app can distinguish invalid credentials from project/configuration errors.
+      lastPasswordLoginError = '${error.statusCode ?? 'no-status'}: ${error.message}';
+      debugPrint('Supabase password login rejected (${error.statusCode ?? 'no-status'}): ${error.message}');
+      return false;
     } catch (error) {
-      debugPrint('Supabase password login error: $error');
+      lastPasswordLoginError = error.runtimeType.toString();
+      debugPrint('Supabase password login unexpected error: $error');
       return false;
     }
   }
