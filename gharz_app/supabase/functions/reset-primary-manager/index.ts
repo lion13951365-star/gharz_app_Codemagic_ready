@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
   // login email or create a new auth account.
   const { data: profile, error: profileLookupError } = await admin
     .from("profiles").select("id").eq("phone", phone).maybeSingle();
-  if (profileLookupError) return json({ error: "بررسی حساب قبلی انجام نشد" }, 500);
+  if (profileLookupError) return json({ error: "بررسی حساب قبلی انجام نشد", diagnostic: profileLookupError.message, code: profileLookupError.code }, 500);
 
   let userId: string | null = profile?.id ?? null;
   if (!userId) {
