@@ -1,5 +1,6 @@
--- One-time, owner-authorized primary manager recovery.
--- Existing financial/member records are retained. Former management access is suspended.
+-- One-time clean reset for a not-yet-launched demo environment.
+-- This intentionally clears all rows in public application tables, then creates
+-- a fresh profile, fund, subscription, and primary-manager membership.
 create table if not exists public.primary_manager_recovery_state (
   id boolean primary key default true check (id),
   completed_at timestamptz,
@@ -24,6 +25,7 @@ as $$
 declare
   affected_funds integer := 0;
   target_name text := coalesce(nullif(trim(target_full_name), ''), 'مدیر اصلی صندوق');
+  table_list text;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'دسترسی مجاز نیست';
@@ -38,41 +40,39 @@ begin
     raise exception 'بازیابی مدیر اصلی قبلاً انجام شده است';
   end if;
 
-  -- Keep all members, loans, installments, transactions and notifications.
-  -- Remove management permissions from every former manager account.
-  update public.fund_members
-  set role = 'member', status = 'suspended', updated_at = now()
-  where role in ('manager', 'super_admin', 'accountant', 'operator');
+  -- Clear all application data in public tables in this pre-launch test reset.
+  -- Keep only the one-time recovery latch. CASCADE handles foreign-key ordering.
+  select string_agg(format('%I.%I', schemaname, tablename), ', ')
+    into table_list
+  from pg_tables
+  where schemaname = 'public'
+    and tablename <> 'primary_manager_recovery_state';
 
-  -- Preserve every existing fund and its financial data, but assign ownership
-  -- to the requested primary manager.
-  update public.funds set owner_id = target_user_id, updated_at = now();
-  get diagnostics affected_funds = row_count;
-
-  if affected_funds = 0 then
-    insert into public.funds (name, owner_id, plan, member_limit, monthly_share)
-    values ('صندوق همدلی', target_user_id, 'start', 5, 0);
-    get diagnostics affected_funds = row_count;
-    insert into public.subscriptions (fund_id, plan, status, member_limit, current_period_start)
-    select id, 'start', 'active', 5, current_date
-    from public.funds where owner_id = target_user_id
-    on conflict (fund_id) do nothing;
+  if table_list is not null then
+    execute 'truncate table ' || table_list || ' restart identity cascade';
   end if;
 
-  -- Add/reclaim the new primary manager in every existing fund. If this phone
-  -- already has a member row, reuse it instead of creating a duplicate.
+  -- Recreate the target profile after the wipe.
+  insert into public.profiles (id, phone, full_name)
+  values (target_user_id, target_phone, target_name)
+  on conflict (id) do update
+    set phone = excluded.phone, full_name = excluded.full_name;
+
+  -- Create a clean starter fund for the new primary manager.
+  insert into public.funds (name, owner_id, plan, member_limit, monthly_share)
+  values ('صندوق همدلی', target_user_id, 'start', 5, 0);
+  get diagnostics affected_funds = row_count;
+
+  insert into public.subscriptions (fund_id, plan, status, member_limit, current_period_start)
+  select id, 'start', 'active', 5, current_date
+  from public.funds where owner_id = target_user_id
+  on conflict (fund_id) do nothing;
+
   insert into public.fund_members
     (fund_id, user_id, phone, full_name, role, status, joined_at, must_change_password)
   select f.id, target_user_id, target_phone, target_name, 'super_admin', 'active', now(), false
   from public.funds f
-  on conflict (fund_id, phone) do update
-    set user_id = excluded.user_id,
-        full_name = excluded.full_name,
-        role = 'super_admin',
-        status = 'active',
-        joined_at = coalesce(fund_members.joined_at, now()),
-        must_change_password = false,
-        updated_at = now();
+  where f.owner_id = target_user_id;
 
   insert into public.primary_manager_recovery_state (id, completed_at, manager_user_id, manager_phone)
   values (true, now(), target_user_id, target_phone)
