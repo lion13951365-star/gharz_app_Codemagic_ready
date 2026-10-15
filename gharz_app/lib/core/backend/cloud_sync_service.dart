@@ -230,18 +230,38 @@ class CloudSyncService {
 
   Future<String?> roleForCurrentUser() async {
     final client = _client;
-    if (client == null || client.auth.currentUser == null) return null;
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) return null;
+
+    // Resolve role through the SECURITY DEFINER RPC first.
     try {
-      // Resolve role through a SECURITY DEFINER RPC so RLS on fund_members
-      // cannot turn a valid password login into a misleading login failure.
       final result = await client.rpc('get_current_user_role');
       if (result == 'manager' || result == 'member') return result as String;
-      debugPrint('Supabase role lookup returned no active role: $result');
-      return null;
+      debugPrint('Supabase role RPC returned: $result for user ${user.id}');
     } catch (error) {
-      debugPrint('Supabase role lookup error: $error');
-      return null;
+      debugPrint('Supabase role RPC failed for user ${user.id}: $error');
     }
+
+    // Fallback for deployments where the role RPC is unavailable or stale.
+    try {
+      final row = await client
+          .from('fund_members')
+          .select('role,status')
+          .eq('user_id', user.id)
+          .eq('status', 'active')
+          .limit(1)
+          .maybeSingle();
+      final rawRole = row?['role'] as String?;
+      if (rawRole == 'manager' || rawRole == 'accountant' ||
+          rawRole == 'operator' || rawRole == 'super_admin') {
+        return 'manager';
+      }
+      if (rawRole == 'member') return 'member';
+      debugPrint('Supabase membership role missing for user ${user.id}: $row');
+    } catch (error) {
+      debugPrint('Supabase membership role fallback failed for user ${user.id}: $error');
+    }
+    return null;
   }
 
   Future<Member?> fetchCurrentMember() async {
