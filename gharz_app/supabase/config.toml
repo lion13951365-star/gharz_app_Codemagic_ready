@@ -5,3 +5,6 @@ verify_jwt = true
 
 [functions.provision-manager]
 verify_jwt = true
+
+[functions.bootstrap-first-manager]
+verify_jwt = false
