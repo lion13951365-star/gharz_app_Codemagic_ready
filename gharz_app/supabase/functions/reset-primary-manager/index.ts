@@ -59,20 +59,20 @@ Deno.serve(async (req) => {
   });
   const loginEmail = phone.replace(/\D/g, "") + "@phone.gharz.invalid";
 
-  // Reuse the existing account linked to this phone when possible, so historical
-  // rows and the user's identity remain stable. Otherwise reuse its synthetic
-  // login email or create a new auth account.
-  const { data: profile, error: profileLookupError } = await admin
-    .from("profiles").select("id").eq("phone", phone).maybeSingle();
-  if (profileLookupError) return json({ error: "بررسی حساب قبلی انجام نشد", diagnostic: profileLookupError.message, code: profileLookupError.code }, 500);
-
-  let userId: string | null = profile?.id ?? null;
-  if (!userId) {
-    const { data: users, error: usersError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (usersError) return json({ error: "بررسی حساب ورود انجام نشد" }, 500);
-    const existing = users.users.find((u) => (u.email ?? "").toLowerCase() === loginEmail.toLowerCase());
-    userId = existing?.id ?? null;
+  // Find the account through the Auth Admin API rather than querying profiles
+  // directly. This avoids dependence on public-table grants/RLS for recovery.
+  const { data: users, error: usersError } = await admin.auth.admin.listUsers({
+    page: 1,
+    perPage: 1000,
+  });
+  if (usersError) {
+    return json({ error: "بررسی حساب ورود انجام نشد", diagnostic: usersError.message }, 500);
   }
+  const existing = users.users.find((u) =>
+    (u.email ?? "").toLowerCase() === loginEmail.toLowerCase() ||
+    normalizePhone(String(u.user_metadata?.phone ?? "")) === phone
+  );
+  let userId: string | null = existing?.id ?? null;
 
   if (userId) {
     const { error } = await admin.auth.admin.updateUserById(userId, {
@@ -92,11 +92,6 @@ Deno.serve(async (req) => {
     if (error || !data.user) return json({ error: "ساخت حساب مدیر اصلی انجام نشد" }, 409);
     userId = data.user.id;
   }
-
-  const { error: saveProfileError } = await admin.from("profiles").upsert({
-    id: userId, phone, full_name: fullName,
-  });
-  if (saveProfileError) return json({ error: "ثبت مشخصات مدیر اصلی انجام نشد" }, 409);
 
   const { data: result, error: takeoverError } = await admin.rpc("reset_primary_manager", {
     target_user_id: userId,
