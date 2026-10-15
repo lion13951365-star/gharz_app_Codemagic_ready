@@ -221,16 +221,13 @@ class AppState extends ChangeNotifier {
     final ok = await cloud.signInWithPassword(phone: phone, password: password);
     if (!ok) return false;
     await cloud.claimMembershipForCurrentUser();
-    var cloudRole = await cloud.roleForCurrentUser();
-    authenticated = true;
+    final cloudRole = await cloud.roleForCurrentUser();
     if (cloudRole == null) {
-      final bootstrapped = await bootstrapManagerAccount();
-      if (!bootstrapped) {
-        await cloud.signOut();
-        authenticated = false;
-        return false;
-      }
-      cloudRole = 'manager';
+      // A successful Auth session is not enough: require a server-resolved role.
+      // Never try to create/bootstrap a new fund as a side effect of login.
+      await cloud.signOut();
+      authenticated = false;
+      return false;
     }
     role = cloudRole == 'manager' ? UserRole.manager : UserRole.member;
     managerMode = role == UserRole.manager;
@@ -299,16 +296,11 @@ class AppState extends ChangeNotifier {
       final ok = await cloud.verifyOtp(phone: phone, token: code.trim());
       if (!ok) return false;
       await cloud.claimMembershipForCurrentUser();
-      var cloudRole = await cloud.roleForCurrentUser();
-      authenticated = true;
+      final cloudRole = await cloud.roleForCurrentUser();
       if (cloudRole == null) {
-        final bootstrapped = await bootstrapManagerAccount();
-        if (!bootstrapped) {
-          await cloud.signOut();
-          authenticated = false;
-          return false;
-        }
-        cloudRole = 'manager';
+        await cloud.signOut();
+        authenticated = false;
+        return false;
       }
       role = cloudRole == 'manager' ? UserRole.manager : UserRole.member;
       managerMode = role == UserRole.manager;
