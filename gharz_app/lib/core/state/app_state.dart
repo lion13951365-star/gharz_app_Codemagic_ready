@@ -76,6 +76,7 @@ class AppState extends ChangeNotifier {
   final notificationService = const NotificationService();
   final cloud = CloudSyncService();
   bool get cloudEnabled => cloud.isReady;
+  String? get lastCloudLoginError => cloud.lastPasswordLoginError;
   RealtimeChannel? _realtimeChannel;
   final notifications = <AppNotification>[];
 
