@@ -71,6 +71,27 @@ class CloudSyncService {
     }
   }
 
+  Future<bool> bootstrapFirstManager({required String phone, required String password}) async {
+    final client = _client;
+    if (client == null || password.length < 8) return false;
+    try {
+      final response = await client.functions.invoke('bootstrap-first-manager', body: {
+        'phone': _toE164(phone),
+        'password': password,
+        'full_name': 'مدیر صندوق',
+        'fund_name': 'صندوق همدلی',
+      });
+      if (response.status < 200 || response.status >= 300) {
+        debugPrint('Supabase first manager bootstrap failed: ${response.data}');
+        return false;
+      }
+      return response.data is Map && (response.data as Map)['created'] == true;
+    } catch (error) {
+      debugPrint('Supabase first manager bootstrap error: $error');
+      return false;
+    }
+  }
+
   Future<bool> signInWithPassword({required String phone, required String password}) async {
     final client = _client;
     if (client == null) return false;
