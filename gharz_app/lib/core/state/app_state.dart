@@ -209,7 +209,9 @@ class AppState extends ChangeNotifier {
   Future<bool> registerAccountAsync({required String phoneNumber, required String password}) async {
     if (!cloudEnabled || password.length < 8) return false;
     phone = _normalizePhone(phoneNumber);
-    return cloud.signUpWithPassword(phone: phone, password: password);
+    // The first manager is created by a server-side function so Supabase
+    // email-confirmation settings cannot leave a synthetic-email account unusable.
+    return cloud.bootstrapFirstManager(phone: phone, password: password);
   }
 
   Future<bool> startPasswordLoginAsync({required String phoneNumber, required String password}) async {
