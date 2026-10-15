@@ -39,6 +39,7 @@ workflows:
           npx --yes supabase@latest db push --yes
       - name: Deploy Supabase account functions
         script: |
+          npx --yes supabase@latest functions deploy bootstrap-first-manager --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt
           npx --yes supabase@latest functions deploy provision-member --project-ref "$SUPABASE_PROJECT_ID"
           npx --yes supabase@latest functions deploy provision-manager --project-ref "$SUPABASE_PROJECT_ID"
       - name: Get Flutter packages
