@@ -42,6 +42,7 @@ workflows:
           npx --yes supabase@latest functions deploy bootstrap-first-manager --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt
           npx --yes supabase@latest functions deploy provision-member --project-ref "$SUPABASE_PROJECT_ID"
           npx --yes supabase@latest functions deploy provision-manager --project-ref "$SUPABASE_PROJECT_ID"
+          npx --yes supabase@latest functions deploy reset-primary-manager --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt
       - name: Get Flutter packages
         script: flutter pub get
       - name: Clean build outputs
