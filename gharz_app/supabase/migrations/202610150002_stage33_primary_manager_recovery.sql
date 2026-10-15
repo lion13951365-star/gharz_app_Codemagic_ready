@@ -70,7 +70,7 @@ begin
         full_name = excluded.full_name,
         role = 'super_admin',
         status = 'active',
-        joined_at = coalesce(public.fund_members.joined_at, now()),
+        joined_at = coalesce(fund_members.joined_at, now()),
         must_change_password = false,
         updated_at = now();
 
