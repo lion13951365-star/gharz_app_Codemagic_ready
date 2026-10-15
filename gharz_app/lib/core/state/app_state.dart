@@ -77,6 +77,7 @@ class AppState extends ChangeNotifier {
   final cloud = CloudSyncService();
   bool get cloudEnabled => cloud.isReady;
   String? get lastCloudLoginError => cloud.lastPasswordLoginError;
+  String? lastLoginFailureReason;
   RealtimeChannel? _realtimeChannel;
   final notifications = <AppNotification>[];
 
@@ -217,13 +218,21 @@ class AppState extends ChangeNotifier {
 
   Future<bool> startPasswordLoginAsync({required String phoneNumber, required String password}) async {
     phone = _normalizePhone(phoneNumber);
+    lastLoginFailureReason = null;
 
-    if (!cloudEnabled) return false;
+    if (!cloudEnabled) {
+      lastLoginFailureReason = 'تنظیمات اتصال به سوپابیس در این بیلد بارگذاری نشده است.';
+      return false;
+    }
     final ok = await cloud.signInWithPassword(phone: phone, password: password);
-    if (!ok) return false;
+    if (!ok) {
+      lastLoginFailureReason = cloud.lastPasswordLoginError;
+      return false;
+    }
     await cloud.claimMembershipForCurrentUser();
     final cloudRole = await cloud.roleForCurrentUser();
     if (cloudRole == null) {
+      lastLoginFailureReason = 'ورود سوپابیس موفق بود، اما نقش این حساب در صندوق پیدا نشد.';
       // A successful Auth session is not enough: require a server-resolved role.
       // Never try to create/bootstrap a new fund as a side effect of login.
       await cloud.signOut();
