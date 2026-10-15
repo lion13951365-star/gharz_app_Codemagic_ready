@@ -261,6 +261,19 @@ class CloudSyncService {
     } catch (error) {
       debugPrint('Supabase membership role fallback failed for user ${user.id}: $error');
     }
+
+    // Last-resort manager check: the recovery-created primary manager owns a fund.
+    try {
+      final fund = await client
+          .from('funds')
+          .select('id')
+          .eq('owner_id', user.id)
+          .limit(1)
+          .maybeSingle();
+      if (fund != null) return 'manager';
+    } catch (error) {
+      debugPrint('Supabase fund-owner role fallback failed for user ${user.id}: $error');
+    }
     return null;
   }
 
