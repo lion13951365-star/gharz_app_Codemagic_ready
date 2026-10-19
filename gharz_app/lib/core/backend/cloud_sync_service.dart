@@ -102,26 +102,46 @@ class CloudSyncService {
       lastPasswordLoginError = 'Supabase client is not initialized';
       return false;
     }
+
     final normalizedPhone = _toE164(phone);
     final loginEmail = _emailForPhone(normalizedPhone);
+    String? emailFailure;
     try {
+      // Accounts created by the app use a synthetic email derived from the
+      // normalized phone number. Keep this as the primary login path.
       final result = await client.auth.signInWithPassword(
         email: loginEmail,
         password: password,
       );
-      if (result.session == null) {
-        lastPasswordLoginError = 'Supabase returned no session after password sign-in';
-        return false;
-      }
-      return true;
+      if (result.session != null) return true;
+      emailFailure = 'Supabase returned no session after email-based password sign-in';
     } on AuthException catch (error) {
-      // Never log the password or tokens. Preserve the provider's error so the
-      // app can distinguish invalid credentials from project/configuration errors.
-      lastPasswordLoginError = '${error.statusCode ?? 'no-status'}: ${error.message}';
-      debugPrint('Supabase password login rejected (${error.statusCode ?? 'no-status'}): ${error.message}');
+      emailFailure = '${error.statusCode ?? 'no-status'}: ${error.message}';
+    } catch (error) {
+      emailFailure = 'Email-based login failed: ${error.runtimeType}';
+    }
+
+    // Some accounts may have been created directly in Supabase Auth with a
+    // phone identity rather than the app's synthetic email. Try the native
+    // phone/password route too, so those accounts are not rejected solely
+    // because their Auth identity uses a different identifier.
+    try {
+      final result = await client.auth.signInWithPassword(
+        phone: normalizedPhone,
+        password: password,
+      );
+      if (result.session != null) return true;
+      lastPasswordLoginError =
+          'No session from either login method. Email login: $emailFailure';
+      return false;
+    } on AuthException catch (error) {
+      lastPasswordLoginError =
+          'Email login: $emailFailure; phone login: ${error.statusCode ?? 'no-status'}: ${error.message}';
+      debugPrint('Supabase password login rejected: ${error.message}');
       return false;
     } catch (error) {
-      lastPasswordLoginError = error.runtimeType.toString();
+      lastPasswordLoginError =
+          'Email login: $emailFailure; phone login unexpected error: ${error.runtimeType}';
       debugPrint('Supabase password login unexpected error: $error');
       return false;
     }
