@@ -1,5 +1,181 @@
-import 'package:flutter/material.dart';import '../data/app_database.dart';import '../utils/formatters.dart';
-class TransactionsScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;const TransactionsScreen({super.key,required this.fundId,required this.currency,required this.onChanged});@override State<TransactionsScreen> createState()=>_TransactionsScreenState();}
-class _TransactionsScreenState extends State<TransactionsScreen>{int revision=0;@override Widget build(BuildContext context)=>Scaffold(floatingActionButton:FloatingActionButton.extended(onPressed:add,label:const Text('ثبت تراکنش'),icon:const Icon(Icons.add)),body:FutureBuilder<List<Map<String,Object?>>>(key:ValueKey(revision),future:AppDatabase.instance.transactions(widget.fundId),builder:(context,s){final rows=s.data??[];if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(rows.isEmpty)return const Center(child:Text('گردش مالی خالی است.'));return ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final r=rows[i];return Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.payments)),title:Text(labels[r['type']]??r['type'] as String),subtitle:Text('${r['member_name']??'بدون عضو'} • ${jalali(DateTime.parse(r['date'] as String))}'),trailing:Text(money(r['amount'] as int,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),onLongPress:()=>deleteTransaction(r['id'] as int)));});}));}
-Future<void> deleteTransaction(int id)async{final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('حذف تراکنش'),content:const Text('این تراکنش حذف شود؟ عملیات در گزارش ممیزی ثبت می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));if(ok==true){await AppDatabase.instance.deleteTransaction(id);setState(()=>revision++);widget.onChanged();}}
-Future<void> add()async{final members=await AppDatabase.instance.members(widget.fundId);if(!mounted)return;final amount=TextEditingController(),period=TextEditingController(),note=TextEditingController();const types={'share':'سهم ماهانه','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','loan_payment':'پرداخت قسط وام','loan_given':'پرداخت وام','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};String type='share',method='نقدی';int? member;DateTime date=DateTime.now();final ok=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(c)=>StatefulBuilder(builder:(c,setS)=>Padding(padding:EdgeInsets.fromLTRB(18,10,18,MediaQuery.of(c).viewInsets.bottom+20),child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('ثبت تراکنش',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold)),DropdownButtonFormField<String>(value:type,items:types.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),onChanged:(v)=>setS(()=>type=v??type)),DropdownButtonFormField<int?>(value:member,items:[const DropdownMenuItem<int?>(value:null,child:Text('بدون عضو')),...members.map((m)=>DropdownMenuItem<int?>(value:m['id'] as int,child:Text(m['name'] as String)))],onChanged:(v)=>setS(()=>member=v)),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ (${widget.currency})')),TextField(controller:period,decoration:const InputDecoration(labelText:'دوره مرتبط')),DropdownButtonFormField<String>(value:method,items:const [DropdownMenuItem(value:'نقدی',child:Text('نقدی')),DropdownMenuItem(value:'کارت‌به‌کارت',child:Text('کارت‌به‌کارت')),DropdownMenuItem(value:'انتقال بانکی',child:Text('انتقال بانکی'))],onChanged:(v)=>setS(()=>method=v??method)),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / رسید')),OutlinedButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ: ${jalali(date)}')),FilledButton(onPressed:(){final n=int.tryParse(amount.text.replaceAll(',','').trim());if(n==null||n<=0||(type.startsWith('adjustment')&&note.text.trim().isEmpty)){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('مبلغ معتبر وارد کنید و برای اصلاحیه توضیح بنویسید.')));return;}Navigator.pop(c,true);},child:const Text('ثبت تراکنش')])))));if(ok==true){final n=int.tryParse(amount.text.replaceAll(',','').trim());if(n!=null&&n>0){await AppDatabase.instance.addTransaction(fundId:widget.fundId,memberId:member,type:type,amount:n,date:date,period:period.text,method:method,note:note.text);setState(()=>revision++);widget.onChanged();}}amount.dispose();period.dispose();note.dispose();}}
+import 'package:flutter/material.dart';
+import '../data/app_database.dart';
+import '../utils/formatters.dart';
+
+class TransactionsScreen extends StatefulWidget {
+  final int fundId;
+  final String currency;
+  final VoidCallback onChanged;
+  const TransactionsScreen({super.key, required this.fundId, required this.currency, required this.onChanged});
+  @override
+  State<TransactionsScreen> createState() => _TransactionsScreenState();
+}
+
+class _TransactionsScreenState extends State<TransactionsScreen> {
+  int revision = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: add,
+        icon: const Icon(Icons.add),
+        label: const Text('ثبت تراکنش'),
+      ),
+      body: FutureBuilder<List<Map<String, Object?>>>(
+        key: ValueKey('${widget.fundId}-$revision'),
+        future: AppDatabase.instance.transactions(widget.fundId),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+          final rows = snapshot.data ?? [];
+          if (rows.isEmpty) return const Center(child: Text('گردش مالی خالی است.'));
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
+            itemCount: rows.length,
+            itemBuilder: (context, index) {
+              final row = rows[index];
+              final type = row['type'] as String;
+              final outgoing = {'saving_out', 'loan_given', 'adjustment_out'}.contains(type);
+              return Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: outgoing ? Colors.red.shade50 : Colors.teal.shade50,
+                    child: Icon(outgoing ? Icons.south_west : Icons.north_east, color: outgoing ? Colors.red : Colors.teal),
+                  ),
+                  title: Text(labels[type] ?? type, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${jalali(DateTime.parse(row['date'] as String))}'),
+                  trailing: Text(money(row['amount'] as int, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  onLongPress: () => deleteTransaction(row['id'] as int),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> deleteTransaction(int id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حذف تراکنش'),
+        content: const Text('این تراکنش حذف شود؟ عملیات در گزارش ممیزی ثبت می‌شود.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await AppDatabase.instance.deleteTransaction(id);
+      if (mounted) setState(() => revision++);
+      widget.onChanged();
+    }
+  }
+
+  Future<void> add() async {
+    final members = await AppDatabase.instance.members(widget.fundId);
+    if (!mounted) return;
+    final amountController = TextEditingController();
+    final periodController = TextEditingController();
+    final noteController = TextEditingController();
+    const types = {
+      'share': 'سهم ماهانه',
+      'saving_in': 'واریز پس‌انداز',
+      'saving_out': 'برداشت پس‌انداز',
+      'grant': 'بلاعوض',
+      'loan_payment': 'پرداخت قسط وام',
+      'loan_given': 'پرداخت وام',
+      'adjustment_in': 'اصلاحیه افزایشی',
+      'adjustment_out': 'اصلاحیه کاهشی',
+    };
+    var type = 'share';
+    var method = 'نقدی';
+    int? memberId;
+    var date = DateTime.now();
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(18, 10, 18, MediaQuery.of(sheetContext).viewInsets.bottom + 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('ثبت تراکنش', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                DropdownButtonFormField<String>(
+                  initialValue: type,
+                  decoration: const InputDecoration(labelText: 'نوع تراکنش'),
+                  items: types.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
+                  onChanged: (value) => setSheetState(() => type = value ?? type),
+                ),
+                DropdownButtonFormField<int?>(
+                  initialValue: memberId,
+                  decoration: const InputDecoration(labelText: 'عضو'),
+                  items: [
+                    const DropdownMenuItem<int?>(value: null, child: Text('بدون عضو')),
+                    ...members.map((m) => DropdownMenuItem<int?>(value: m['id'] as int, child: Text(m['name'] as String))),
+                  ],
+                  onChanged: (value) => setSheetState(() => memberId = value),
+                ),
+                TextField(controller: amountController, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ به ${widget.currency}')),
+                TextField(controller: periodController, decoration: const InputDecoration(labelText: 'دوره مرتبط (مثلاً ۱۴۰۵/۰۹)')),
+                DropdownButtonFormField<String>(
+                  initialValue: method,
+                  decoration: const InputDecoration(labelText: 'روش پرداخت'),
+                  items: const [
+                    DropdownMenuItem(value: 'نقدی', child: Text('نقدی')),
+                    DropdownMenuItem(value: 'کارت‌به‌کارت', child: Text('کارت‌به‌کارت')),
+                    DropdownMenuItem(value: 'انتقال بانکی', child: Text('انتقال بانکی')),
+                  ],
+                  onChanged: (value) => setSheetState(() => method = value ?? method),
+                ),
+                TextField(controller: noteController, decoration: const InputDecoration(labelText: 'توضیحات / شماره رسید')),
+                OutlinedButton(
+                  onPressed: () async {
+                    final picked = await showDatePicker(context: sheetContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                    if (picked != null) setSheetState(() => date = picked);
+                  },
+                  child: Text('تاریخ: ${jalali(date)}'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
+                    if (amount == null || amount <= 0 || (type.startsWith('adjustment') && noteController.text.trim().isEmpty)) {
+                      ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(content: Text('مبلغ معتبر وارد کنید؛ برای اصلاحیه توضیح الزامی است.')));
+                      return;
+                    }
+                    Navigator.pop(sheetContext, true);
+                  },
+                  child: const Text('ثبت تراکنش'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
+    if (confirmed == true && amount != null && amount > 0) {
+      await AppDatabase.instance.addTransaction(
+        fundId: widget.fundId,
+        memberId: memberId,
+        type: type,
+        amount: amount,
+        date: date,
+        period: periodController.text,
+        method: method,
+        note: noteController.text,
+      );
+      if (mounted) setState(() => revision++);
+      widget.onChanged();
+    }
+    amountController.dispose();
+    periodController.dispose();
+    noteController.dispose();
+  }
+}
