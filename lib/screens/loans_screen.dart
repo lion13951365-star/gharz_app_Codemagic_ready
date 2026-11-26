@@ -1,7 +1,262 @@
-import 'package:flutter/material.dart';import '../data/app_database.dart';import '../utils/formatters.dart';import '../services/credit_service.dart';
-class LoansScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;const LoansScreen({super.key,required this.fundId,required this.currency,required this.onChanged});@override State<LoansScreen> createState()=>_LoansScreenState();}
-class _LoansScreenState extends State<LoansScreen>{int revision=0;@override Widget build(BuildContext context)=>Scaffold(floatingActionButton:FloatingActionButton.extended(onPressed:addLoan,label:const Text('وام جدید'),icon:const Icon(Icons.add)),body:FutureBuilder<List<Map<String,Object?>>>(key:ValueKey(revision),future:load(),builder:(context,s){final loans=s.data??[];if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());final overdue=loans.expand((l)=>(l['installments'] as List<Map<String,Object?>>).map((i)=>{...i,'member_name':l['member_name']})).where((i)=>(i['paid_amount'] as int)<(i['amount'] as int)&&DateTime.parse(i['due_date'] as String).isBefore(DateTime.now())).toList();final overdueAmount=overdue.fold<int>(0,(v,i)=>v+(i['amount'] as int)-(i['paid_amount'] as int));if(loans.isEmpty)return ListView(padding:const EdgeInsets.all(16),children:[Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('محاسبه از روی سوابق مالی عضو'),onTap:assessMember)),const Padding(padding:EdgeInsets.all(24),child:Center(child:Text('وامی ثبت نشده است.')))]);return ListView(children:[Card(child:ListTile(leading:const Icon(Icons.warning_amber),title:Text('اقساط معوق: ${faDigits(overdue.length.toString())}'),subtitle:Text('مانده معوق: ${money(overdueAmount,widget.currency)}'),onTap:()=>showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('گزارش اقساط معوق'),content:SizedBox(width:320,child:Column(mainAxisSize:MainAxisSize.min,children:overdue.take(30).map((i)=>ListTile(dense:true,title:Text(i['member_name'] as String),subtitle:Text('سررسید ${jalali(DateTime.parse(i['due_date'] as String))}'),trailing:Text(money((i['amount'] as int)-(i['paid_amount'] as int),widget.currency)))).toList())),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('بستن'))])))),Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('محاسبه از روی پس‌انداز، سهم‌ها و سابقه اقساط'),trailing:const Icon(Icons.chevron_left),onTap:assessMember)),...loans.map((l)=>Card(child:ExpansionTile(title:Text(l['member_name'] as String),subtitle:Text('اصل وام: ${money(l['principal'] as int,widget.currency)} • مانده: ${money(l['remaining'] as int,widget.currency)}'),children:(l['installments'] as List<Map<String,Object?>>).map((i)=>ListTile(title:Text('سررسید ${jalali(DateTime.parse(i['due_date'] as String))}'),subtitle:Text('${money(i['paid_amount'] as int,widget.currency)} از ${money(i['amount'] as int,widget.currency)} • ${((i['paid_amount'] as int)>=(i['amount'] as int))?'پرداخت‌شده':(DateTime.parse(i['due_date'] as String).isBefore(DateTime.now())?'معوق':'سررسیدنشده')}'),trailing:IconButton(icon:const Icon(Icons.payment),onPressed:()=>pay(i)))).toList() )).toList()]);}));}
-Future<void> assessMember()async{final members=await AppDatabase.instance.members(widget.fundId);if(members.isEmpty){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ابتدا عضو اضافه کنید.')));return;}if(!mounted)return;int selected=members.first['id'] as int;final id=await showDialog<int>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setS)=>AlertDialog(title:const Text('انتخاب عضو'),content:DropdownButtonFormField<int>(value:selected,items:members.map((m)=>DropdownMenuItem(value:m['id'] as int,child:Text(m['name'] as String))).toList(),onChanged:(v)=>setS(()=>selected=v??selected)),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(d,selected),child:const Text('محاسبه'))])));if(id==null)return;try{final result=await CreditService().assess(widget.fundId,id);if(!mounted)return;final member=members.firstWhere((m)=>m['id']==id);showDialog<void>(context:context,builder:(d)=>AlertDialog(title:Text('ارزیابی ${member['name']}'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('امتیاز نهایی: ${result.score.total.toStringAsFixed(1)} از ۱۰۰'),Text('امتیاز پس‌انداز: ${result.score.saving.toStringAsFixed(1)}'),Text('امتیاز نظم سهم: ${result.score.shares.toStringAsFixed(1)}'),Text(result.score.hasLoanHistory?'امتیاز بازپرداخت: ${result.score.repayment.toStringAsFixed(1)}':'سابقه وام: ندارد؛ وزن سایر معیارها متناسب‌سازی شد.'),Text('میانگین پس‌انداز: ${money(result.averageSaving,widget.currency)}'),Text('برآورد پیشنهادی وام: ${money(result.suggestedAmount,widget.currency)}'),const SizedBox(height:6),const Text('این عدد پیشنهاد محاسباتی است و تأیید نهایی با مدیر صندوق است.',style:TextStyle(fontSize:11,color:Colors.grey))]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('بستن'))]));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('محاسبه ناموفق: $e')));}}
-Future<List<Map<String,Object?>>> load()async{final db=await AppDatabase.instance.database;final rows=await db.rawQuery('SELECT l.*,m.name member_name FROM loans l JOIN members m ON m.id=l.member_id WHERE l.fund_id=? ORDER BY l.issued_at DESC',[widget.fundId]);final out=<Map<String,Object?>>[];for(final r in rows){final ins=await db.query('installments',where:'loan_id=?',whereArgs:[r['id']],orderBy:'due_date');final remain=ins.fold<int>(0,(s,i)=>s+(i['amount'] as int)-(i['paid_amount'] as int));out.add({...r,'installments':ins,'remaining':remain});}return out;}
-Future<void> pay(Map<String,Object?> i)async{final c=TextEditingController();final max=(i['amount'] as int)-(i['paid_amount'] as int);final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('پرداخت قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ تا سقف ${money(max,widget.currency)}')),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('ثبت'))]));if(ok==true){final n=int.tryParse(c.text);if(n!=null){try{await AppDatabase.instance.payInstallment(i['id'] as int,n,DateTime.now());setState(()=>revision++);widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}}c.dispose();}
-Future<void> addLoan()async{final members=await AppDatabase.instance.members(widget.fundId);if(members.isEmpty){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ابتدا عضو اضافه کنید.')));return;}if(!mounted)return;final a=TextEditingController(),n=TextEditingController(text:'10'),gap=TextEditingController(text:'1');int member=members.first['id'] as int;final ok=await showDialog<bool>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setS)=>AlertDialog(title:const Text('ثبت وام'),content:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<int>(value:member,items:members.map((m)=>DropdownMenuItem(value:m['id'] as int,child:Text(m['name'] as String))).toList(),onChanged:(v)=>setS(()=>member=v??member)),TextField(controller:a,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ وام')),TextField(controller:n,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد اقساط')),TextField(controller:gap,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'فاصله اقساط به ماه'))]),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('ثبت'))])));if(ok==true){final amount=int.tryParse(a.text),count=int.tryParse(n.text),interval=int.tryParse(gap.text);if(amount!=null&&count!=null&&interval!=null){await AppDatabase.instance.addLoan(widget.fundId,member,amount,DateTime.now(),count,interval,'');setState(()=>revision++);widget.onChanged();}}a.dispose();n.dispose();gap.dispose();final demo=LoanScore.calculate(averageSaving:0,target:1,timelyShares:0,dueShares:0,timelyInstallments:0,dueInstallments:0,savingWeight:50,shareWeight:20,repaymentWeight:30);assert(demo.total>=0);}}
+import 'package:flutter/material.dart';
+import '../data/app_database.dart';
+import '../services/credit_service.dart';
+import '../utils/formatters.dart';
+
+class LoansScreen extends StatefulWidget {
+  final int fundId;
+  final String currency;
+  final VoidCallback onChanged;
+  const LoansScreen({super.key, required this.fundId, required this.currency, required this.onChanged});
+  @override
+  State<LoansScreen> createState() => _LoansScreenState();
+}
+
+class _LoansScreenState extends State<LoansScreen> {
+  int revision = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: addLoan,
+        icon: const Icon(Icons.add),
+        label: const Text('وام جدید'),
+      ),
+      body: FutureBuilder<List<Map<String, Object?>>>(
+        key: ValueKey(revision),
+        future: load(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final loans = snapshot.data ?? [];
+          final overdue = <Map<String, Object?>>[];
+          for (final loan in loans) {
+            final installments = loan['installments'] as List<Map<String, Object?>>;
+            for (final item in installments) {
+              final unpaid = (item['amount'] as int) - (item['paid_amount'] as int);
+              if (unpaid > 0 && DateTime.parse(item['due_date'] as String).isBefore(DateTime.now())) {
+                overdue.add({...item, 'member_name': loan['member_name'], 'unpaid': unpaid});
+              }
+            }
+          }
+          final overdueAmount = overdue.fold<int>(0, (sum, item) => sum + (item['unpaid'] as int));
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+            children: [
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.warning_amber_rounded),
+                  title: Text('اقساط معوق: ${faDigits(overdue.length.toString())}'),
+                  subtitle: Text('مانده معوق: ${money(overdueAmount, widget.currency)}'),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const Text('گزارش اقساط معوق'),
+                      content: SizedBox(
+                        width: 320,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: overdue.take(30).map((item) => ListTile(
+                            dense: true,
+                            title: Text(item['member_name'] as String),
+                            subtitle: Text('سررسید ${jalali(DateTime.parse(item['due_date'] as String))}'),
+                            trailing: Text(money(item['unpaid'] as int, widget.currency)),
+                          )).toList(),
+                        ),
+                      ),
+                      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن'))],
+                    ),
+                  ),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.insights),
+                  title: const Text('ارزیابی امتیاز و برآورد وام عضو'),
+                  subtitle: const Text('محاسبه بر اساس پس‌انداز، نظم سهم و سابقه اقساط'),
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: assessMember,
+                ),
+              ),
+              if (loans.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('وامی ثبت نشده است.')),
+                ),
+              ...loans.map((loan) {
+                final installments = loan['installments'] as List<Map<String, Object?>>;
+                return Card(
+                  child: ExpansionTile(
+                    title: Text(loan['member_name'] as String),
+                    subtitle: Text('اصل وام: ${money(loan['principal'] as int, widget.currency)} • مانده: ${money(loan['remaining'] as int, widget.currency)}'),
+                    children: installments.map((item) {
+                      final amount = item['amount'] as int;
+                      final paid = item['paid_amount'] as int;
+                      final dueDate = DateTime.parse(item['due_date'] as String);
+                      final status = paid >= amount ? 'پرداخت‌شده' : dueDate.isBefore(DateTime.now()) ? 'معوق' : 'سررسیدنشده';
+                      return ListTile(
+                        title: Text('سررسید ${jalali(dueDate)}'),
+                        subtitle: Text('${money(paid, widget.currency)} از ${money(amount, widget.currency)} • $status'),
+                        trailing: paid < amount ? IconButton(icon: const Icon(Icons.payment), onPressed: () => pay(item)) : const Icon(Icons.check_circle, color: Colors.green),
+                      );
+                    }).toList(),
+                  ),
+                );
+              }),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<List<Map<String, Object?>>> load() async {
+    final db = await AppDatabase.instance.database;
+    final rows = await db.rawQuery(
+      'SELECT l.*, m.name member_name FROM loans l JOIN members m ON m.id=l.member_id WHERE l.fund_id=? ORDER BY l.issued_at DESC',
+      [widget.fundId],
+    );
+    final result = <Map<String, Object?>>[];
+    for (final loan in rows) {
+      final installments = await db.query('installments', where: 'loan_id=?', whereArgs: [loan['id']], orderBy: 'due_date');
+      final remaining = installments.fold<int>(0, (sum, item) => sum + (item['amount'] as int) - (item['paid_amount'] as int));
+      result.add({...loan, 'installments': installments, 'remaining': remaining});
+    }
+    return result;
+  }
+
+  Future<void> assessMember() async {
+    final members = await AppDatabase.instance.members(widget.fundId);
+    if (members.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ابتدا عضو اضافه کنید.')));
+      return;
+    }
+    var selected = members.first['id'] as int;
+    final memberId = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('انتخاب عضو'),
+          content: DropdownButtonFormField<int>(
+            initialValue: selected,
+            items: members.map((member) => DropdownMenuItem(value: member['id'] as int, child: Text(member['name'] as String))).toList(),
+            onChanged: (value) => setDialogState(() => selected = value ?? selected),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, selected), child: const Text('محاسبه')),
+          ],
+        ),
+      ),
+    );
+    if (memberId == null) return;
+    try {
+      final assessment = await CreditService().assess(widget.fundId, memberId);
+      if (!mounted) return;
+      final member = members.firstWhere((item) => item['id'] == memberId);
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('ارزیابی ${member['name']}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('امتیاز نهایی: ${assessment.score.total.toStringAsFixed(1)} از ۱۰۰'),
+              Text('پس‌انداز: ${assessment.score.saving.toStringAsFixed(1)}'),
+              Text('نظم سهم: ${assessment.score.shares.toStringAsFixed(1)}'),
+              Text(assessment.score.hasLoanHistory ? 'بازپرداخت: ${assessment.score.repayment.toStringAsFixed(1)}' : 'سابقه وام ندارد؛ وزن معیارها متناسب شد.'),
+              Text('میانگین پس‌انداز: ${money(assessment.averageSaving, widget.currency)}'),
+              Text('وام پیشنهادی: ${money(assessment.suggestedAmount, widget.currency)}'),
+              const SizedBox(height: 6),
+              const Text('این مبلغ پیشنهاد محاسباتی است؛ تأیید نهایی با مدیر صندوق است.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+            ],
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن'))],
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('محاسبه ناموفق: $error')));
+    }
+  }
+
+  Future<void> pay(Map<String, Object?> installment) async {
+    final controller = TextEditingController();
+    final remaining = (installment['amount'] as int) - (installment['paid_amount'] as int);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('پرداخت قسط'),
+        content: TextField(controller: controller, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ تا سقف ${money(remaining, widget.currency)}')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ثبت')),
+        ],
+      ),
+    );
+    final amount = int.tryParse(controller.text.trim());
+    controller.dispose();
+    if (confirmed == true && amount != null) {
+      try {
+        await AppDatabase.instance.payInstallment(installment['id'] as int, amount, DateTime.now());
+        if (mounted) setState(() => revision++);
+        widget.onChanged();
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
+  Future<void> addLoan() async {
+    final members = await AppDatabase.instance.members(widget.fundId);
+    if (!mounted) return;
+    if (members.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ابتدا عضو اضافه کنید.')));
+      return;
+    }
+    final amountController = TextEditingController();
+    final countController = TextEditingController(text: '10');
+    final intervalController = TextEditingController(text: '1');
+    var memberId = members.first['id'] as int;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('ثبت وام جدید'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  initialValue: memberId,
+                  items: members.map((member) => DropdownMenuItem(value: member['id'] as int, child: Text(member['name'] as String))).toList(),
+                  onChanged: (value) => setDialogState(() => memberId = value ?? memberId),
+                ),
+                TextField(controller: amountController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ وام')),
+                TextField(controller: countController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد اقساط')),
+                TextField(controller: intervalController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'فاصله اقساط به ماه')),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ثبت وام')),
+          ],
+        ),
+      ),
+    );
+    final amount = int.tryParse(amountController.text);
+    final count = int.tryParse(countController.text);
+    final interval = int.tryParse(intervalController.text);
+    amountController.dispose();
+    countController.dispose();
+    intervalController.dispose();
+    if (confirmed == true && amount != null && count != null && interval != null && amount > 0 && count > 0 && interval > 0) {
+      await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '');
+      if (mounted) setState(() => revision++);
+      widget.onChanged();
+    }
+  }
+}
