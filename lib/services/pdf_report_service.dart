@@ -1,2 +1,51 @@
-import 'package:flutter/services.dart' show rootBundle;import 'package:pdf/pdf.dart' as pdf;import 'package:pdf/widgets.dart' as pw;import 'package:printing/printing.dart';import '../data/app_database.dart';import '../utils/formatters.dart';
-class PdfReportService{Future<void> printTransactions(int fundId,{DateTime? from,DateTime? to,int? memberId,String? type})async{final db=await AppDatabase.instance.database;final fund=(await db.query('funds',where:'id=?',whereArgs:[fundId])).first;final currency=fund['currency'] as String;final allRows=await AppDatabase.instance.transactions(fundId);final rows=allRows.where((r){final d=DateTime.parse(r['date'] as String);return (from==null||!d.isBefore(from))&&(to==null||!d.isAfter(to.add(const Duration(days:1))))&&(memberId==null||r['member_id']==memberId)&&(type==null||r['type']==type);}).toList();final fontData=await rootBundle.load('assets/fonts/NotoNaskhArabicUI.ttf');final font=pw.Font.ttf(fontData);final doc=pw.Document(title:'گزارش گردش مالی صندوق');doc.addPage(pw.MultiPage(pageFormat:pdf.PdfPageFormat.a4,build:(context)=>[pw.Directionality(textDirection:pw.TextDirection.rtl,child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.stretch,children:[pw.Text('گزارش گردش مالی صندوق',style:pw.TextStyle(font:font,fontSize:20)),PersianParagraph(fund['name'] as String,font:font,fontSize:16)),PersianParagraph('تاریخ تهیه: ${jalali(DateTime.now())}',font:font,fontSize:10)),pw.SizedBox(height:12),...rows.map((r)=>pw.Container(margin:const pw.EdgeInsets.only(bottom:6),padding:const pw.EdgeInsets.all(8),decoration:pw.BoxDecoration(border:pw.Border.all(color:pdf.PdfColors.grey400),borderRadius:pw.BorderRadius.circular(5)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.stretch,children:[PersianParagraph('${r['member_name']??'بدون عضو'} — ${labels[r['type']]??r['type']}',font:font,fontSize:11)),PersianParagraph('${money(r['amount'] as int,currency)} • ${jalali(DateTime.parse(r['date'] as String))}',font:font,fontSize:10),if((r['note'] as String).isNotEmpty)PersianParagraph(r['note'] as String,font:font,fontSize:9))])))]))]));await Printing.layoutPdf(onLayout:(format)=>doc.save());}}
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:pdf/pdf.dart' as pdf;
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import '../data/app_database.dart';
+import '../utils/formatters.dart';
+
+class PdfReportService {
+  Future<void> printTransactions(int fundId,{DateTime? from,DateTime? to,int? memberId,String? type}) async {
+    final db=await AppDatabase.instance.database;
+    final fund=(await db.query('funds',where:'id=?',whereArgs:[fundId])).first;
+    final currency=fund['currency'] as String;
+    final allRows=await AppDatabase.instance.transactions(fundId);
+    final rows=allRows.where((r){
+      final d=DateTime.parse(r['date'] as String);
+      return (from==null||!d.isBefore(from)) && (to==null||!d.isAfter(to.add(const Duration(days:1)))) && (memberId==null||r['member_id']==memberId) && (type==null||r['type']==type);
+    }).toList();
+    final fontData=await rootBundle.load('assets/fonts/NotoNaskhArabicUI.ttf');
+    final font=pw.Font.ttf(fontData);
+    final style=(double size)=>pw.TextStyle(font:font,fontSize:size);
+    final doc=pw.Document(title:'گزارش گردش مالی صندوق');
+    doc.addPage(pw.MultiPage(
+      pageFormat:pdf.PdfPageFormat.a4,
+      build:(context)=>[
+        pw.Directionality(
+          textDirection:pw.TextDirection.rtl,
+          child:pw.Column(
+            crossAxisAlignment:pw.CrossAxisAlignment.stretch,
+            children:[
+              pw.Text('گزارش گردش مالی صندوق',style:style(20)),
+              pw.Text(fund['name'] as String,style:style(16)),
+              pw.Text('تاریخ تهیه: ${jalali(DateTime.now())}',style:style(10)),
+              pw.SizedBox(height:12),
+              ...rows.map((r)=>pw.Container(
+                margin:const pw.EdgeInsets.only(bottom:6),
+                padding:const pw.EdgeInsets.all(8),
+                decoration:pw.BoxDecoration(border:pw.Border.all(color:pdf.PdfColors.grey400),borderRadius:pw.BorderRadius.circular(5)),
+                child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.stretch,children:[
+                  pw.Text('${r['member_name']??'بدون عضو'} — ${labels[r['type']]??r['type']}',style:style(11)),
+                  pw.Text('${money(r['amount'] as int,currency)} • ${jalali(DateTime.parse(r['date'] as String))}',style:style(10)),
+                  if((r['note'] as String).isNotEmpty) pw.Text(r['note'] as String,style:style(9)),
+                ]),
+              )),
+            ],
+          ),
+        ),
+      ],
+    ));
+    await Printing.layoutPdf(onLayout:(format)=>doc.save());
+  }
+}
