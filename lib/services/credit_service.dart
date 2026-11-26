@@ -1,4 +1,4 @@
-import 'package:shamsi_date/shamsi_date.dart';
+
 import '../data/app_database.dart';
 import '../domain/loan_score.dart';
 class CreditAssessment{final LoanScore score;final int averageSaving;final int suggestedAmount;const CreditAssessment(this.score,this.averageSaving,this.suggestedAmount);}
