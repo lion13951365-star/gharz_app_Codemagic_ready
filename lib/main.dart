@@ -1,0 +1,6 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'data/app_database.dart';
+import 'screens/app_shell.dart';
+Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await AppDatabase.instance.database; runApp(const SandoghYarApp()); }
+class SandoghYarApp extends StatelessWidget { const SandoghYarApp({super.key}); @override Widget build(BuildContext context) { const seed=Color(0xFF147D72); return MaterialApp(title:'صندوق‌یار',debugShowCheckedModeBanner:false,locale:const Locale('fa','IR'),supportedLocales:const [Locale('fa','IR')],localizationsDelegates:const [GlobalMaterialLocalizations.delegate,GlobalWidgetsLocalizations.delegate,GlobalCupertinoLocalizations.delegate],theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:seed),scaffoldBackgroundColor:const Color(0xFFF6F8F7),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18)))),darkTheme:ThemeData(useMaterial3:true,brightness:Brightness.dark,colorScheme:ColorScheme.fromSeed(seedColor:seed,brightness:Brightness.dark)),themeMode:ThemeMode.system,home:const AppShell()); } }
