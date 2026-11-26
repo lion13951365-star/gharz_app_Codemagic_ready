@@ -10,7 +10,7 @@ await d.execute('CREATE TABLE audit_log(id INTEGER PRIMARY KEY AUTOINCREMENT,ent
 await d.execute('CREATE TABLE app_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)');
 await d.insert('funds',{'name':'صندوق اصلی','description':'صندوق پیش‌فرض','currency':'تومان','start_date':DateTime.now().toIso8601String()}); }); return _db!; }
 Future<List<Map<String,Object?>>> funds()=>database.then((d)=>d.query('funds',where:'archived=0',orderBy:'id DESC'));
-Future<List<Map<String,Object?>>> members(int id)=>database.then((d)=>d.query('members',where:'fund_id=? AND active=1',whereArgs:[id],orderBy:'name'));
+Future<List<Map<String,Object?>>> members(int id,{bool includeInactive=false})=>database.then((d)=>d.query('members',where:includeInactive?'fund_id=?':'fund_id=? AND active=1',whereArgs:[id],orderBy:'name'));
 Future<List<Map<String,Object?>>> transactions(int id)=>database.then((d)=>d.rawQuery('SELECT t.*,m.name member_name FROM transactions t LEFT JOIN members m ON m.id=t.member_id WHERE t.fund_id=? ORDER BY t.date DESC,t.id DESC',[id]));
 Future<Map<String,int>> totals(int id)async{final rows=await (await database).rawQuery('SELECT type,SUM(amount) total FROM transactions WHERE fund_id=? GROUP BY type',[id]);return {for(final r in rows)r['type'] as String:(r['total'] as num).toInt()};}
 Future<int> addFund(String name,String description,String currency)=>(database).then((d)=>d.insert('funds',{'name':name,'description':description,'currency':currency,'start_date':DateTime.now().toIso8601String()}));
