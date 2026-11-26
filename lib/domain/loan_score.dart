@@ -1,2 +1,43 @@
 import 'dart:math' as math;
-class LoanScore {final double total,saving,shares,repayment;final bool hasLoanHistory;const LoanScore(this.total,this.saving,this.shares,this.repayment,this.hasLoanHistory);static LoanScore calculate({required double averageSaving,required double target,required int timelyShares,required int dueShares,required int timelyInstallments,required int dueInstallments,required double savingWeight,required double shareWeight,required double repaymentWeight}){final sw=math.max(0.0,savingWeight),mw=math.max(0.0,shareWeight),rw=math.max(0.0,repaymentWeight);final has=dueInstallments>0;final weights=sw+mw+(has?rw:0);if(weights<=0)return const LoanScore(0,0,0,0,false);final s=100*sw/weights*(target<=0?0:math.max(0.0,math.min(averageSaving/target,1.0)));final m=100*mw/weights*(dueShares<=0?0:math.min(timelyShares/dueShares,1));final p=has?100*rw/weights*math.min(timelyInstallments/dueInstallments,1):0;return LoanScore((s+m+p).clamp(0,100).toDouble(),s,m,p,has);}int suggestedLoan(int averageSaving,double multiplier,int cap){final n=math.max(0,(averageSaving*multiplier*total/100).round()).toInt();return cap>0?math.min(n,cap):n;}}
+
+class LoanScore {
+  final double total;
+  final double saving;
+  final double shares;
+  final double repayment;
+  final bool hasLoanHistory;
+
+  const LoanScore(this.total, this.saving, this.shares, this.repayment, this.hasLoanHistory);
+
+  static LoanScore calculate({
+    required double averageSaving,
+    required double target,
+    required int timelyShares,
+    required int dueShares,
+    required int timelyInstallments,
+    required int dueInstallments,
+    required double savingWeight,
+    required double shareWeight,
+    required double repaymentWeight,
+  }) {
+    final sw = math.max(0.0, savingWeight);
+    final mw = math.max(0.0, shareWeight);
+    final rw = math.max(0.0, repaymentWeight);
+    final hasHistory = dueInstallments > 0;
+    final weights = sw + mw + (hasHistory ? rw : 0.0);
+    if (weights <= 0) return const LoanScore(0, 0, 0, 0, false);
+    final savingRatio = target <= 0 ? 0.0 : math.max(0.0, math.min(averageSaving / target, 1.0));
+    final shareRatio = dueShares <= 0 ? 0.0 : math.min(timelyShares / dueShares, 1.0);
+    final repaymentRatio = dueInstallments <= 0 ? 0.0 : math.min(timelyInstallments / dueInstallments, 1.0);
+    final savingScore = (100.0 * sw / weights * savingRatio).toDouble();
+    final shareScore = (100.0 * mw / weights * shareRatio).toDouble();
+    final repaymentScore = hasHistory ? (100.0 * rw / weights * repaymentRatio).toDouble() : 0.0;
+    final totalScore = (savingScore + shareScore + repaymentScore).clamp(0.0, 100.0).toDouble();
+    return LoanScore(totalScore, savingScore, shareScore, repaymentScore, hasHistory);
+  }
+
+  int suggestedLoan(int averageSaving, double multiplier, int cap) {
+    final estimate = math.max(0, (averageSaving * multiplier * total / 100).round()).toInt();
+    return cap > 0 ? math.min(estimate, cap) : estimate;
+  }
+}
