@@ -19,7 +19,7 @@ class CreditService {
     final savingTypes = grantsCount ? "'saving_in','saving_out','grant'" : "'saving_in','saving_out'";
     final savingsRows = await db.rawQuery(
       'SELECT type,amount,date FROM transactions WHERE fund_id=? AND member_id=? AND date<? AND type IN ($savingTypes) ORDER BY date,id',
-      [fundId, memberId, now.add(const Duration(days: 1)).toIso8601String()],
+      [fundId, memberId, now.toIso8601String()],
     );
     var balance = 0;
     var rowIndex = 0;
