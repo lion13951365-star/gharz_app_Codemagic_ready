@@ -255,12 +255,25 @@ class _LoansScreenState extends State<LoansScreen> {
     amountController.dispose();
     countController.dispose();
     intervalController.dispose();
-    final customAmounts = amountsController.text.trim().isEmpty ? null : amountsController.text.split(',').map((value) => int.parse(value.trim())).toList();
+    List<int>? customAmounts;
+    if (amountsController.text.trim().isNotEmpty) {
+      final parsed = amountsController.text.split(',').map((value) => int.tryParse(value.trim())).toList();
+      if (parsed.any((value) => value == null)) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مبالغ اقساط را با کاما و به‌صورت عددی وارد کنید.')));
+        amountsController.dispose();
+        return;
+      }
+      customAmounts = parsed.cast<int>();
+    }
     amountsController.dispose();
     if (confirmed == true && amount != null && count != null && interval != null && amount > 0 && count > 0 && interval > 0) {
-      await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '', installmentAmounts: customAmounts);
-      if (mounted) setState(() => revision++);
-      widget.onChanged();
+      try {
+        await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '', installmentAmounts: customAmounts);
+        if (mounted) setState(() => revision++);
+        widget.onChanged();
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
     }
   }
 }
