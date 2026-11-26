@@ -1,5 +1,94 @@
-
 import '../data/app_database.dart';
 import '../domain/loan_score.dart';
-class CreditAssessment{final LoanScore score;final int averageSaving;final int suggestedAmount;const CreditAssessment(this.score,this.averageSaving,this.suggestedAmount);}
-class CreditService{Future<CreditAssessment> assess(int fundId,int memberId)async{final db=await AppDatabase.instance.database;final f=(await db.query('funds',where:'id=?',whereArgs:[fundId])).first;final months=f['score_lookback'] as int;final now=DateTime.now();final start=DateTime(now.year,now.month-months+1,1);final savings=await db.rawQuery("SELECT COALESCE(SUM(CASE WHEN type='saving_in' THEN amount WHEN type='saving_out' THEN -amount WHEN type='grant' AND ?=1 THEN amount ELSE 0 END),0) total FROM transactions WHERE fund_id=? AND member_id=? AND date>=? AND date<=?",[f['grant_counts_saving'],fundId,memberId,start.toIso8601String(),now.toIso8601String()]);final average=((savings.first['total'] as num).toInt()/months).round();final shareAmount=f['share_amount'] as int;final joined=(await db.query('members',columns:['joined_at'],where:'id=?',whereArgs:[memberId])).first['joined_at'] as String;final joinedAt=DateTime.parse(joined);final duePeriods=<String>[];for(var i=0;i<months;i++){final d=DateTime(start.year,start.month+i,1);if(!d.isBefore(DateTime(joinedAt.year,joinedAt.month,1))&& !d.isAfter(DateTime(now.year,now.month,1)))duePeriods.add('${d.year}-${d.month.toString().padLeft(2,'0')}');}final paidRows=await db.query('transactions',columns:['date'],where:"fund_id=? AND member_id=? AND type='share'",whereArgs:[fundId,memberId]);final timelyPaid=<String>{};for(final row in paidRows){final d=DateTime.parse(row['date'] as String);final period='${d.year}-${d.month.toString().padLeft(2,'0')}';if(!d.isAfter(DateTime(d.year,d.month+1,1).subtract(const Duration(milliseconds:1))))timelyPaid.add(period);}final dueShare=shareAmount>0?duePeriods.length:0;final timelyShare=shareAmount>0?duePeriods.where(timelyPaid.contains).length:0;final inst=await db.rawQuery('SELECT i.due_date,i.amount,i.paid_amount,i.paid_at FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=? AND l.member_id=? AND i.due_date<=?', [fundId,memberId,now.toIso8601String()]);final onTime=inst.where((i){final paidAt=i['paid_at'];return paidAt!=null&&(i['paid_amount'] as int)>=(i['amount'] as int)&&!DateTime.parse(paidAt as String).isAfter(DateTime.parse(i['due_date'] as String));}).length;final weights=LoanScore.calculate(averageSaving:average.toDouble(),target:(f['score_target'] as int).toDouble(),timelyShares:timelyShare,dueShares:dueShare,timelyInstallments:onTime,dueInstallments:inst.length,savingWeight:(f['weight_saving'] as num).toDouble(),shareWeight:(f['weight_share'] as num).toDouble(),repaymentWeight:(f['weight_repayment'] as num).toDouble());final estimate=weights.suggestedLoan(average,(f['loan_multiplier'] as num).toDouble(),f['loan_cap'] as int);return CreditAssessment(weights,average,estimate);}}
+
+class CreditAssessment {
+  final LoanScore score;
+  final int averageSaving;
+  final int suggestedAmount;
+  const CreditAssessment(this.score, this.averageSaving, this.suggestedAmount);
+}
+
+class CreditService {
+  Future<CreditAssessment> assess(int fundId, int memberId) async {
+    final db = await AppDatabase.instance.database;
+    final fund = (await db.query('funds', where: 'id=?', whereArgs: [fundId])).first;
+    final months = fund['score_lookback'] as int;
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month - months + 1, 1);
+    final grantsCount = (fund['grant_counts_saving'] as int) == 1;
+    final savingTypes = grantsCount ? "'saving_in','saving_out','grant'" : "'saving_in','saving_out'";
+    final savingsRows = await db.rawQuery(
+      'SELECT type,amount,date FROM transactions WHERE fund_id=? AND member_id=? AND date<? AND type IN ($savingTypes) ORDER BY date,id',
+      [fundId, memberId, now.add(const Duration(days: 1)).toIso8601String()],
+    );
+    var balance = 0;
+    var rowIndex = 0;
+    final monthlyBalances = <int>[];
+    for (var offset = 0; offset < months; offset++) {
+      final month = DateTime(start.year, start.month + offset, 1);
+      final nextMonth = DateTime(month.year, month.month + 1, 1);
+      while (rowIndex < savingsRows.length && DateTime.parse(savingsRows[rowIndex]['date'] as String).isBefore(nextMonth)) {
+        final row = savingsRows[rowIndex++];
+        final amount = row['amount'] as int;
+        final type = row['type'] as String;
+        if (type == 'saving_in' || type == 'grant') {
+          balance += amount;
+        } else if (type == 'saving_out') {
+          balance -= amount;
+        }
+      }
+      monthlyBalances.add(balance < 0 ? 0 : balance);
+    }
+    final averageSaving = monthlyBalances.isEmpty ? 0 : (monthlyBalances.reduce((a, b) => a + b) / monthlyBalances.length).round();
+
+    final shareAmount = fund['share_amount'] as int;
+    final joinedValue = (await db.query('members', columns: ['joined_at'], where: 'id=?', whereArgs: [memberId])).first['joined_at'] as String;
+    final joinedAt = DateTime.parse(joinedValue);
+    final duePeriods = <String>[];
+    for (var offset = 0; offset < months; offset++) {
+      final month = DateTime(start.year, start.month + offset, 1);
+      final dueDate = DateTime(month.year, month.month + 1, 1).subtract(const Duration(milliseconds: 1));
+      if (!dueDate.isAfter(now) && !month.isBefore(DateTime(joinedAt.year, joinedAt.month, 1))) {
+        duePeriods.add('${month.year}-${month.month.toString().padLeft(2, '0')}');
+      }
+    }
+    final paidRows = await db.query(
+      'transactions',
+      columns: ['date'],
+      where: "fund_id=? AND member_id=? AND type='share'",
+      whereArgs: [fundId, memberId],
+    );
+    final timelyPeriods = <String>{};
+    for (final row in paidRows) {
+      final paidDate = DateTime.parse(row['date'] as String);
+      final key = '${paidDate.year}-${paidDate.month.toString().padLeft(2, '0')}';
+      final dueDate = DateTime(paidDate.year, paidDate.month + 1, 1).subtract(const Duration(milliseconds: 1));
+      if (!paidDate.isAfter(dueDate)) timelyPeriods.add(key);
+    }
+
+    final installmentRows = await db.rawQuery(
+      'SELECT i.due_date,i.amount,i.paid_amount,i.paid_at FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=? AND l.member_id=? AND i.due_date<=?',
+      [fundId, memberId, now.toIso8601String()],
+    );
+    final timelyInstallments = installmentRows.where((row) {
+      final paidAt = row['paid_at'];
+      return paidAt != null &&
+          (row['paid_amount'] as int) >= (row['amount'] as int) &&
+          !DateTime.parse(paidAt as String).isAfter(DateTime.parse(row['due_date'] as String));
+    }).length;
+
+    final score = LoanScore.calculate(
+      averageSaving: averageSaving.toDouble(),
+      target: (fund['score_target'] as int).toDouble(),
+      timelyShares: duePeriods.where(timelyPeriods.contains).length,
+      dueShares: shareAmount > 0 ? duePeriods.length : 0,
+      timelyInstallments: timelyInstallments,
+      dueInstallments: installmentRows.length,
+      savingWeight: (fund['weight_saving'] as num).toDouble(),
+      shareWeight: (fund['weight_share'] as num).toDouble(),
+      repaymentWeight: (fund['weight_repayment'] as num).toDouble(),
+    );
+    final suggested = score.suggestedLoan(averageSaving, (fund['loan_multiplier'] as num).toDouble(), fund['loan_cap'] as int);
+    return CreditAssessment(score, averageSaving, suggested);
+  }
+}
