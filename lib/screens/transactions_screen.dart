@@ -95,8 +95,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       'saving_in': 'واریز پس‌انداز',
       'saving_out': 'برداشت پس‌انداز',
       'grant': 'بلاعوض',
-      'loan_payment': 'پرداخت قسط وام',
-      'loan_given': 'پرداخت وام',
       'adjustment_in': 'اصلاحیه افزایشی',
       'adjustment_out': 'اصلاحیه کاهشی',
     };
