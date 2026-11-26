@@ -219,6 +219,7 @@ class _LoansScreenState extends State<LoansScreen> {
     final amountController = TextEditingController();
     final countController = TextEditingController(text: '10');
     final intervalController = TextEditingController(text: '1');
+    final amountsController = TextEditingController();
     var memberId = members.first['id'] as int;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -237,6 +238,7 @@ class _LoansScreenState extends State<LoansScreen> {
                 TextField(controller: amountController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ وام')),
                 TextField(controller: countController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد اقساط')),
                 TextField(controller: intervalController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'فاصله اقساط به ماه')),
+                TextField(controller: amountsController, decoration: const InputDecoration(labelText: 'مبالغ متغیر اقساط (اختیاری؛ با کاما جدا کنید)')),
               ],
             ),
           ),
@@ -253,8 +255,10 @@ class _LoansScreenState extends State<LoansScreen> {
     amountController.dispose();
     countController.dispose();
     intervalController.dispose();
+    final customAmounts = amountsController.text.trim().isEmpty ? null : amountsController.text.split(',').map((value) => int.parse(value.trim())).toList();
+    amountsController.dispose();
     if (confirmed == true && amount != null && count != null && interval != null && amount > 0 && count > 0 && interval > 0) {
-      await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '');
+      await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '', installmentAmounts: customAmounts);
       if (mounted) setState(() => revision++);
       widget.onChanged();
     }
