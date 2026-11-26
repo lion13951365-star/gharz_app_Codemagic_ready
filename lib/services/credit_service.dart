@@ -16,7 +16,7 @@ class CreditService {
     final now = DateTime.now();
     final start = DateTime(now.year, now.month - months + 1, 1);
     final grantsCount = (fund['grant_counts_saving'] as int) == 1;
-    final savingTypes = grantsCount ? "'saving_in','saving_out','grant'" : "'saving_in','saving_out'";
+    final savingTypes = grantsCount ? "'saving_in','saving_out','opening_saving','grant'" : "'saving_in','saving_out','opening_saving'";
     final savingsRows = await db.rawQuery(
       'SELECT type,amount,date FROM transactions WHERE fund_id=? AND member_id=? AND date<? AND type IN ($savingTypes) ORDER BY date,id',
       [fundId, memberId, now.toIso8601String()],
@@ -31,7 +31,7 @@ class CreditService {
         final row = savingsRows[rowIndex++];
         final amount = row['amount'] as int;
         final type = row['type'] as String;
-        if (type == 'saving_in' || type == 'grant') {
+        if (type == 'saving_in' || type == 'opening_saving' || type == 'grant') {
           balance += amount;
         } else if (type == 'saving_out') {
           balance -= amount;
