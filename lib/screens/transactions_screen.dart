@@ -45,7 +45,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   title: Text(labels[type] ?? type, style: const TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${jalali(DateTime.parse(row['date'] as String))}'),
                   trailing: Text(money(row['amount'] as int, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onLongPress: () => deleteTransaction(row['id'] as int),
+                  onTap: {'loan_given', 'loan_payment'}.contains(type) ? null : () => editTransaction(row),
+                  onLongPress: () => {'loan_given', 'loan_payment'}.contains(type) ? ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تراکنش‌های وام از بخش وام‌ها مدیریت می‌شوند.'))) : deleteTransaction(row['id'] as int),
                 ),
               );
             },
@@ -53,6 +54,15 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         },
       ),
     );
+  }
+
+  Future<void> editTransaction(Map<String,Object?> row) async {
+    final amountController=TextEditingController(text:(row['amount'] as int).toString());
+    final noteController=TextEditingController(text:row['note'] as String);
+    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('ویرایش تراکنش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amountController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ')),TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))]));
+    final amount=int.tryParse(amountController.text.replaceAll(',','').trim());
+    if(confirmed==true&&amount!=null&&amount>0){await AppDatabase.instance.updateTransaction(row['id'] as int,{'amount':amount,'note':noteController.text.trim()});if(mounted)setState(()=>revision++);widget.onChanged();}
+    amountController.dispose();noteController.dispose();
   }
 
   Future<void> deleteTransaction(int id) async {
