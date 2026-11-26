@@ -101,6 +101,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         items: const [
                           DropdownMenuItem(value: 'all', child: Text('همه انواع')),
                           DropdownMenuItem(value: 'share', child: Text('سهم ماهانه')),
+                          DropdownMenuItem(value: 'opening_saving', child: Text('موجودی ابتدای دوره')),
                           DropdownMenuItem(value: 'saving_in', child: Text('واریز پس‌انداز')),
                           DropdownMenuItem(value: 'saving_out', child: Text('برداشت پس‌انداز')),
                           DropdownMenuItem(value: 'grant', child: Text('بلاعوض')),
