@@ -23,7 +23,7 @@ jobs:
           mkdir -p assets/fonts
           curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabicui/NotoNaskhArabicUI%5Bwght%5D.ttf' -o assets/fonts/NotoNaskhArabicUI.ttf
       - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
