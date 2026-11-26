@@ -20,6 +20,8 @@ jobs:
           cache: true
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name sandogh_yar --org ir.sandogh .
+      - name: Remove generated template test
+        run: rm -f test/widget_test.dart
       - name: Bundle Persian PDF font
         run: |
           mkdir -p assets/fonts
