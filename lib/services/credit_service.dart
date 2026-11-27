@@ -90,14 +90,14 @@ class CreditService {
       if (movementDate.isAfter(now)) break;
       if (movementDate.isAfter(cursor)) {
         weightedCapitalMilliseconds +=
-            effectiveCapital() * movementDate.difference(cursor).inMilliseconds;
+            effectiveCapital().toDouble() * movementDate.difference(cursor).inMilliseconds;
         cursor = movementDate;
       }
       applyMovement(row);
     }
     if (now.isAfter(cursor)) {
       weightedCapitalMilliseconds +=
-          effectiveCapital() * now.difference(cursor).inMilliseconds;
+          effectiveCapital().toDouble() * now.difference(cursor).inMilliseconds;
     }
     final elapsedMilliseconds = now.difference(start).inMilliseconds;
     final averageEffectiveCapital = elapsedMilliseconds <= 0
