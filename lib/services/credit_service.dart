@@ -73,7 +73,7 @@ class CreditService {
     int effectiveCapital() {
       // Shares and savings are treated identically. Outstanding loans offset
       // that capital; only any remaining net capital earns capital points.
-      return (memberCapital - outstandingLoan).clamp(0, 1 << 62);
+      return (memberCapital - outstandingLoan).clamp(0, 1 << 62).toInt();
     }
 
     var cursor = start;
