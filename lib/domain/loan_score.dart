@@ -42,23 +42,23 @@ class LoanScore {
     }
 
     final capitalRatio = hasCapitalTarget
-        ? (averageEffectiveCapital / target).clamp(0.0, 1.0)
+        ? (averageEffectiveCapital / target).clamp(0.0, 1.0).toDouble()
         : 0.0;
     final shareRatio = hasShareHistory
-        ? (timelyShares / dueShares).clamp(0.0, 1.0)
+        ? (timelyShares / dueShares).clamp(0.0, 1.0).toDouble()
         : 0.0;
     final repaymentRatio = hasLoanHistory
-        ? (timelyInstallments / dueInstallments).clamp(0.0, 1.0)
+        ? (timelyInstallments / dueInstallments).clamp(0.0, 1.0).toDouble()
         : 0.0;
 
     final capitalScore = hasCapitalTarget
-        ? capitalWeight * capitalRatio * 100 / activeWeight
+        ? (capitalWeight * capitalRatio * 100 / activeWeight).toDouble()
         : 0.0;
     final shareScore = hasShareHistory
-        ? shareWeight * shareRatio * 100 / activeWeight
+        ? (shareWeight * shareRatio * 100 / activeWeight).toDouble()
         : 0.0;
     final repaymentScore = hasLoanHistory
-        ? repaymentWeight * repaymentRatio * 100 / activeWeight
+        ? (repaymentWeight * repaymentRatio * 100 / activeWeight).toDouble()
         : 0.0;
 
     final total = (capitalScore + shareScore + repaymentScore)
