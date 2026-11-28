@@ -54,7 +54,11 @@ class CreditService {
           break;
         case 'saving_out':
         case 'share_out':
+        case 'adjustment_out':
           memberCapital -= amount;
+          break;
+        case 'adjustment_in':
+          memberCapital += amount;
           break;
         case 'grant':
           if (grantsCount) memberCapital += amount;
