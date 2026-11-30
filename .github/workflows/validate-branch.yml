@@ -1,5 +1,7 @@
 name: SandoghYar Branch Validation
 on:
+  push:
+    branches: [fix-import-and-analyze]
   workflow_dispatch:
 permissions:
   contents: read
