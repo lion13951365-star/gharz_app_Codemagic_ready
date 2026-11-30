@@ -91,7 +91,7 @@ class _LoansScreenState extends State<LoansScreen> {
                 ),
               if (currentLoans.isNotEmpty)
                 const Padding(padding: EdgeInsets.fromLTRB(8, 12, 8, 4), child: Text('وام‌های ثبت‌شده در برنامه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
-              ...currentLoans.map((loan) => {
+              ...currentLoans.map((loan) {
                 final installments = loan['installments'] as List<Map<String, Object?>>;
                 return Card(
                   child: ExpansionTile(
