@@ -20,5 +20,9 @@ void main() {
     expect(package['members'], isA<List<dynamic>>());
     expect((package['members'] as List).length, 60);
     expect((package['groups'] as List).length, 4);
+    expect((package['guarantees'] as List).length, 15);
+    expect((package['donations'] as List).length, 3);
+    expect((package['grantHistory'] as List).length, 1);
+    expect(package['mult'], 1000);
   });
 }
