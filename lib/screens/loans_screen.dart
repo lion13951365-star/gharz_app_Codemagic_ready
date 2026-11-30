@@ -35,6 +35,13 @@ class _LoansScreenState extends State<LoansScreen> {
           final currentLoans = loans.where((loan) => loan['is_legacy'] != true).toList();
           final legacyLoans = loans.where((loan) => loan['is_legacy'] == true && loan['record_kind'] != 'husseinzadeh').toList();
           final personalLoans = loans.where((loan) => loan['record_kind'] == 'husseinzadeh').toList();
+          final memberLegacyLoans = legacyLoans.where((loan) => loan['member_id'] != null).toList();
+          final fundLedgerLoans = legacyLoans.where((loan) => loan['member_id'] == null).toList();
+          final activeCurrentLoans = currentLoans.where((loan) => (loan['remaining'] as int) > 0).toList();
+          final activeMemberLegacyLoans = memberLegacyLoans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) > 0).toList();
+          final activeMemberLoanCount = activeCurrentLoans.length + activeMemberLegacyLoans.length;
+          final activeMemberLoanBalance = activeCurrentLoans.fold<int>(0, (sum, loan) => sum + (loan['remaining'] as int)) +
+              activeMemberLegacyLoans.fold<int>(0, (sum, loan) => sum + ((loan['remaining'] as num?)?.toInt() ?? 0));
           final overdue = <Map<String, Object?>>[];
           for (final loan in loans) {
             final installments = loan['installments'] as List<Map<String, Object?>>;
@@ -77,6 +84,14 @@ class _LoansScreenState extends State<LoansScreen> {
               ),
               Card(
                 child: ListTile(
+                  leading: const Icon(Icons.account_balance_wallet_outlined),
+                  title: Text('وام‌های دارای مانده اعضا: ${faDigits(activeMemberLoanCount.toString())}'),
+                  subtitle: Text('مانده مجموع وام اعضا: ${money(activeMemberLoanBalance, widget.currency)}\\nاین آمار شامل وام‌های قدیمی واردشده از اکسل و وام‌های ثبت‌شده در برنامه است.'),
+                  isThreeLine: true,
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.insights),
                   title: const Text('ارزیابی امتیاز و برآورد وام عضو'),
                   subtitle: const Text('۸۵٪ سرمایه مؤثر و مدت نگهداری، ۱۵٪ خوش‌حسابی'),
@@ -111,9 +126,12 @@ class _LoansScreenState extends State<LoansScreen> {
                   ),
                 );
               }),
-              if (legacyLoans.isNotEmpty)
-                const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 4), child: Text('وام‌های صندوق اصلی و سوابق قدیمی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
-              ...legacyLoans.map((loan) => legacyLoanCard(loan, personal: false)),
+              if (memberLegacyLoans.isNotEmpty)
+                const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 4), child: Text('وام‌های قبلی اعضا از پرونده‌های اکسل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+              ...memberLegacyLoans.map((loan) => legacyLoanCard(loan, personal: false)),
+              if (fundLedgerLoans.isNotEmpty)
+                const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 4), child: Text('دفترهای مستقل وام صندوق اصلی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+              ...fundLedgerLoans.map((loan) => legacyLoanCard(loan, personal: false)),
               if (personalLoans.isNotEmpty)
                 const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 4), child: Text('وام‌های صندوق شخصی آقای حسین‌زاده', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
               ...personalLoans.map((loan) => legacyLoanCard(loan, personal: true)),
