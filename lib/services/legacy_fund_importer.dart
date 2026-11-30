@@ -17,7 +17,7 @@ class LegacyFundImporter {
     final db = await AppDatabase.instance.database;
     final found = await db.query('import_batches', where:'source_key=?', whereArgs:[_sourceKey], limit:1);
     if (found.isNotEmpty) return;
-    final encoded = [await rootBundle.loadString('assets/data/fund_data.b64'),await rootBundle.loadString('assets/data/fund_data.b64.part2'),await rootBundle.loadString('assets/data/fund_data.b64.part3')].join().trim();
+    final encoded = [await rootBundle.loadString('assets/data/fund_data.b64'),await rootBundle.loadString('assets/data/fund_data.b64.part2'),await rootBundle.loadString('assets/data/fund_data.b64.part3'),await rootBundle.loadString('assets/data/fund_data.b64.part4')].join().trim();
     final package = _expand(jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>);
     final now = DateTime.now();
     final funds = await db.query('funds', where:'archived=0', orderBy:'id DESC');
@@ -371,16 +371,16 @@ class LegacyFundImporter {
     final groups=(mini['groups'] as List).map((g)=>{'name':g[0],'memberCount':g[1]}).toList();
     final members=(mini['members'] as List).map((m) {
       final summary=m[3] as List;
-      final shareRows=(m[4] as List).asMap().entries.map((e)=>{'row':e.key+3,'date':e.value[0],'amount':e.value[1]}).toList();
+      final shareRows=(m[4] as List).asMap().entries.map((e)=>{'row':e.value.length>2?e.value[2]:e.key+3,'date':e.value[0],'amount':e.value[1]}).toList();
       final savingRows=(m[5] as List).asMap().entries.map((e)=>{'row':e.key+1,'date':e.value[0],'amount':e.value[1]}).toList();
-      final oldLoans=(m[6] as List).asMap().entries.map((e)=>{'row':e.key+5,'label':e.value[0],'principal':e.value[1],'remaining':e.value[2],'kind':e.value[3]}).toList();
+      final oldLoans=(m[6] as List).asMap().entries.map((e)=>{'row':e.value.length>4?e.value[4]:e.key+5,'label':e.value[0],'principal':e.value[1],'remaining':e.value[2],'kind':e.value[3]}).toList();
       final schedules=(m[7] as List).map((s) {
-        final installments=(s[3] as List).asMap().entries.map((e)=>{'row':e.key+19,'label':'قسط ${e.key+1}','amount':e.value[0],'due':e.value[1],'paid':e.value[2]}).toList();
-        return {'startRow':16,'date':s[0],'principal':s[1],'remaining':s[2],'installments':installments};
+        final installments=(s[3] as List).asMap().entries.map((e)=>{'row':e.value.length>3?e.value[3]:e.key+19,'label':e.value.length>4?e.value[4]:'قسط ${e.key+1}','amount':e.value[0],'due':e.value[1],'paid':e.value[2]}).toList();
+        return {'startRow':s.length>4?s[4]:16,'date':s[0],'principal':s[1],'remaining':s[2],'installments':installments};
       }).toList();
       return {
         'name':m[0],'sheet':m[1],'group':m[2],
-        'summary':{'share':{'cached':summary[0]},'saving':{'cached':summary[1]},'grant':{'cached':summary[2]},'debt':{'cached':summary[3]}},
+        'summary':{'share':{'cached':summary[0]},'saving':{'cached':summary[1]},'grant':{'cached':summary[2]},'debt':{'cached':summary[3]},'loanTotal':{'cached':summary.length>4?summary[4]:null}},
         'shareRows':shareRows,'savingRows':savingRows,'oldLoans':oldLoans,'loanSchedules':schedules,
       };
     }).toList();
@@ -392,7 +392,7 @@ class LegacyFundImporter {
       'row':e.key+1,'date':e.value[0],'amount':e.value[1],'donor':e.value[2],
     }).toList();
     final grantRows=(mini['grantHistory'] as List).asMap().entries.map((e)=> {
-      'row':e.key+1,'date':e.value[0],'amount':e.value[1],
+      'row':e.value.length>2?e.value[2]:e.key+1,'date':e.value[0],'amount':e.value[1],
     }).toList();
     return {
       'source':mini['source'],'sha256':mini['sha'],'moneyMultiplier':mini['mult'],
