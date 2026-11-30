@@ -6,7 +6,6 @@ import 'package:sqflite/sqflite.dart';
 import '../data/app_database.dart';
 
 class LegacyFundImporter {
-  static const _asset = 'assets/data/fund_data.b64';
   static const _sourceKey = 'fund-imam-hasan-1405-v1';
   static const _multiplier = 1000;
   static const _months = <String,int>{
