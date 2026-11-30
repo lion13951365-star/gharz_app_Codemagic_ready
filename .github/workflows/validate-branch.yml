@@ -13,6 +13,10 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Download PDF font asset
+        run: |
+          mkdir -p assets/fonts
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabicui/NotoNaskhArabicUI%5Bwght%5D.ttf' -o assets/fonts/NotoNaskhArabicUI.ttf
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
