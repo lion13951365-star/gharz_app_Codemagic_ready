@@ -11,6 +11,7 @@ void main() {
       rootBundle.loadString('assets/data/fund_data.b64'),
       rootBundle.loadString('assets/data/fund_data.b64.part2'),
       rootBundle.loadString('assets/data/fund_data.b64.part3'),
+      rootBundle.loadString('assets/data/fund_data.b64.part4'),
     ]);
     final compressed = base64Decode(parts.join().trim());
     final jsonText = utf8.decode(gzip.decode(compressed));
