@@ -174,7 +174,7 @@ class LegacyFundImporter {
             final paidAmount = _number(installment['amount']);
             if (paidDate != null && paidAmount != null && paidAmount > 0) {
               await movement('loan_payment',paidAmount*_multiplier,paidDate.value,
-                'قسط پرداخت‌شده از جدول اکسل؛ وام برگه $sheet؛ ردیف ${installment['row']}');
+                'قسط پرداخت‌شده از جدول اکسل؛ وام برگه $sheet؛ تاریخ اصلی: ${installment['paid']}؛ ردیف ${installment['row']}');
             }
           }
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,'وام با جدول اقساط',
@@ -408,6 +408,27 @@ class LegacyFundImporter {
         final parsed=_date(match.group(1)!.trim());
         if (parsed==null) continue;
         await tx.update('transactions',{'date':parsed.value.toIso8601String()},where:'id=?',whereArgs:[row['id']]);
+      }
+      final batches=await tx.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
+      if (batches.isNotEmpty) {
+        final sourceRows=await tx.query('imported_source_rows',where:'batch_id=?',whereArgs:[batches.first['id']]);
+        for (final sourceRow in sourceRows) {
+          final payload=jsonDecode(sourceRow['cells_json'] as String);
+          if (payload is! Map || payload['loanSchedules'] is! List) continue;
+          final sheet=sourceRow['sheet_name'] as String;
+          for (final rawSchedule in payload['loanSchedules'] as List) {
+            if (rawSchedule is! Map || rawSchedule['installments'] is! List) continue;
+            for (final rawInstallment in rawSchedule['installments'] as List) {
+              if (rawInstallment is! Map || rawInstallment['paid']==null) continue;
+              final parsed=_date(rawInstallment['paid']);
+              if (parsed==null) continue;
+              final rowNumber=rawInstallment['row'];
+              await tx.update('transactions',{'date':parsed.value.toIso8601String()},
+                where:"fund_id=? AND type='loan_payment' AND note LIKE ? AND note LIKE ?",
+                whereArgs:[fundId,'%وام برگه $sheet%','%ردیف $rowNumber%']);
+            }
+          }
+        }
       }
       await tx.insert('app_settings',{'key':'legacy_import_repair_v2','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
