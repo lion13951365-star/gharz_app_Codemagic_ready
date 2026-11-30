@@ -64,7 +64,7 @@ class LegacyFundImporter {
       for (final item in (package['members'] as List<dynamic>)) {
         final m = item as Map<String,dynamic>;
         final displayName = (m['name'] as String).trim();
-        final cleanName = displayName.replaceAll(RegExp(r'\\s*\\(\\s*\\d+\\s*سهم\\s*\\)'), '').trim();
+        final cleanName = displayName.replaceAll(RegExp(r'\s*\(\s*\d+\s*سهم\s*\)'), '').trim();
         final sheet = m['sheet'] as String;
         final rows = m['shareRows'] as List<dynamic>;
         final parsedShares = <Map<String,dynamic>>[];
@@ -264,7 +264,7 @@ class LegacyFundImporter {
       for (final raw in (package['guarantees'] as List<dynamic>)) {
         final g = raw as Map<String,dynamic>;
         final borrowerRaw = g['borrower']?.toString() ?? 'وام‌گیرنده نامشخص';
-        final match = RegExp(r'\\(([^)]+)\\)').firstMatch(borrowerRaw);
+        final match = RegExp(r'\(([^)]+)\)').firstMatch(borrowerRaw);
         final borrower = match?.group(1) ?? borrowerRaw;
         final guarantor = g['guarantor']?.toString() ?? '';
         final principal = _number(g['principal']);
