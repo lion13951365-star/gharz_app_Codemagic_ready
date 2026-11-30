@@ -18,7 +18,7 @@ class LegacyFundImporter {
     final found = await db.query('import_batches', where:'source_key=?', whereArgs:[_sourceKey], limit:1);
     if (found.isNotEmpty) return;
     final encoded = (await rootBundle.loadString(_asset)).trim();
-    final package = jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>;
+    final package = _expand(jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>);
     final now = DateTime.now();
     final funds = await db.query('funds', where:'archived=0', orderBy:'id DESC');
     if (funds.isEmpty) throw StateError('صندوق پیش‌فرض پیدا نشد.');
@@ -309,6 +309,42 @@ class LegacyFundImporter {
     try {
       return _ParsedDate(Jalali(year,month,day).toDateTime(),inferred);
     } catch (_) { return null; }
+  }
+
+
+  Map<String,dynamic> _expand(Map<String,dynamic> mini) {
+    final groups=(mini['groups'] as List).map((g)=>{'name':g[0],'memberCount':g[1]}).toList();
+    final members=(mini['members'] as List).map((m) {
+      final summary=m[3] as List;
+      final shareRows=(m[4] as List).asMap().entries.map((e)=>{'row':e.key+3,'date':e.value[0],'amount':e.value[1]}).toList();
+      final savingRows=(m[5] as List).asMap().entries.map((e)=>{'row':e.key+1,'date':e.value[0],'amount':e.value[1]}).toList();
+      final oldLoans=(m[6] as List).asMap().entries.map((e)=>{'row':e.key+5,'label':e.value[0],'principal':e.value[1],'remaining':e.value[2],'kind':e.value[3]}).toList();
+      final schedules=(m[7] as List).map((s) {
+        final installments=(s[3] as List).asMap().entries.map((e)=>{'row':e.key+19,'label':'قسط ${e.key+1}','amount':e.value[0],'due':e.value[1],'paid':e.value[2]}).toList();
+        return {'startRow':16,'date':s[0],'principal':s[1],'remaining':s[2],'installments':installments};
+      }).toList();
+      return {
+        'name':m[0],'sheet':m[1],'group':m[2],
+        'summary':{'share':{'cached':summary[0]},'saving':{'cached':summary[1]},'grant':{'cached':summary[2]},'debt':{'cached':summary[3]}},
+        'shareRows':shareRows,'savingRows':savingRows,'oldLoans':oldLoans,'loanSchedules':schedules,
+      };
+    }).toList();
+    final guarantees=(mini['guarantees'] as List).map((g)=> {
+      'sheet':g[0],'borrower':g[1],'guarantor':g[2],'date':g[3],
+      'principal':g[4],'remaining':g[5],'schedule':g[6],
+    }).toList();
+    final donations=(mini['donations'] as List).asMap().entries.map((e)=> {
+      'row':e.key+1,'date':e.value[0],'amount':e.value[1],'donor':e.value[2],
+    }).toList();
+    final grantRows=(mini['grantHistory'] as List).asMap().entries.map((e)=> {
+      'row':e.key+1,'date':e.value[0],'amount':e.value[1],
+    }).toList();
+    return {
+      'source':mini['source'],'sha256':mini['sha'],'moneyMultiplier':mini['mult'],
+      'groups':groups,'members':members,'guarantees':guarantees,
+      'donations':donations,'donationTotal':mini['donationTotal'],
+      'grantHistory':{'sheet':'بلاعوض های استادحسینی','member':'محمد استادحسینی','rows':grantRows},
+    };
   }
 
   int _groupColor(int index) {
