@@ -276,6 +276,7 @@ class LegacyFundImporter {
 
   int? _number(dynamic value) {
     if (value is num) return value.round();
+    if (value is Map && value['cached']!=null) return _number(value['cached']);
     if (value is Map && value['date']!=null) return null;
     if (value is Map && value['formula']!=null) return null;
     if (value is String) {
