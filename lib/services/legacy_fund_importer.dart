@@ -58,6 +58,7 @@ class LegacyFundImporter {
         });
       }
       final memberIds = <String,int>{};
+      final memberNameIds = <String,int>{};
       var transactionCount = 0;
       var legacyLoanCount = 0;
       for (final item in (package['members'] as List<dynamic>)) {
@@ -105,6 +106,7 @@ class LegacyFundImporter {
           'group_id':groupIds[m['group'] as String],
         });
         memberIds[sheet] = memberId;
+        memberNameIds[cleanName.replaceAll(' ','').replaceAll('‌','')] = memberId;
 
         Future<void> movement(String type,int amount,DateTime date,String note) async {
           if (amount<=0) return;
@@ -193,7 +195,7 @@ class LegacyFundImporter {
         });
         transactionCount++;
       }
-      final nazrTotal = 2500;
+      final nazrTotal = _number(package['donationTotal']) ?? donationNet;
       if (nazrTotal-donationNet>0) {
         await tx.insert('transactions',{
           'fund_id':fundId,'member_id':nazrId,'type':'donation','amount':(nazrTotal-donationNet)*_multiplier,
@@ -215,20 +217,20 @@ class LegacyFundImporter {
         final schedule = (g['schedule'] as List<dynamic>);
         int? linkedMember;
         final normalizedBorrower = borrower.replaceAll(' ','').replaceAll('‌','');
-        for (final entry in memberIds.entries) {
-          if (entry.key.replaceAll(' ','').replaceAll('‌','')==normalizedBorrower) {
-            linkedMember=entry.value; break;
-          }
-        }
+        linkedMember = memberNameIds[normalizedBorrower];
         await _insertLegacyLoan(tx,fundId,linkedMember,borrower,'ضمانت ${g['sheet']}',
           principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-          g['date']?.toString()??'',g['sheet'] as String,1,'guarantee',schedule);
+          g['date']?.toString()??'',g['sheet'] as String,1,'guarantee',schedule,guarantorName:guarantor);
         await tx.insert('imported_source_rows',{
           'batch_id':batchId,'sheet_name':g['sheet'],'row_number':0,'cells_json':jsonEncode(g),
         });
         legacyLoanCount++;
       }
 
+      await tx.insert('imported_source_rows',{
+        'batch_id':batchId,'sheet_name':'نذر حضرت مهدی','row_number':0,
+        'cells_json':jsonEncode(package['donations']),
+      });
       final grantHistory = package['grantHistory'];
       if (grantHistory!=null) {
         await tx.insert('imported_source_rows',{
@@ -250,11 +252,10 @@ class LegacyFundImporter {
   Future<void> _insertLegacyLoan(
     Transaction tx,int fundId,int? memberId,String borrower,String label,
     int? principal,int? remaining,String dateRaw,String sheet,int row,
-    String kind,List<dynamic> schedule,
-  ) async {
+    String kind,List<dynamic> schedule,{String guarantorName=''}) async {
     await tx.insert('legacy_loan_records',{
       'fund_id':fundId,'member_id':memberId,'borrower_name':borrower,
-      'guarantor_name':'','loan_label':label,'principal':principal,
+      'guarantor_name':guarantorName,'loan_label':label,'principal':principal,
       'remaining':remaining,'issued_at_raw':dateRaw,'source_sheet':sheet,
       'source_row':row,'record_kind':kind,'schedule_json':jsonEncode(schedule),
     });
