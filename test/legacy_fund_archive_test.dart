@@ -18,9 +18,25 @@ void main() {
     final jsonText = utf8.decode(gzip.decode(compressed));
     final package = jsonDecode(jsonText) as Map<String, dynamic>;
     expect(package['members'], isA<List<dynamic>>());
-    expect((package['members'] as List).length, 60);
+    final members = package['members'] as List;
+    expect(members.length, 60);
+    expect(members.map((m) => m[0]).toSet().length, 60);
     expect((package['groups'] as List).length, 4);
-    expect((package['guarantees'] as List).length, 15);
+    final groupCounts = <String,int>{};
+    for (final member in members) {
+      final group = member[2] as String;
+      groupCounts[group] = (groupCounts[group] ?? 0) + 1;
+    }
+    expect(groupCounts, {
+      'شهید حاج قاسم سلیمانی': 9,
+      'شهید بهشتی': 28,
+      'شهید مطهری': 11,
+      'شهید مصطفی خمینی': 12,
+    });
+    final loanSheets = (package['guarantees'] as List).map((row) => row[0] as String).toList();
+    expect(loanSheets.length, 15);
+    expect(loanSheets.where((name) => name.contains('حسین زاده')).length, 10);
+    expect(loanSheets.where((name) => !name.contains('حسین زاده')).length, 5);
     expect((package['donations'] as List).length, 3);
     expect((package['grantHistory'] as List).length, 1);
     expect(package['mult'], 1000);
