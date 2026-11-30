@@ -10,14 +10,14 @@ Future<void> exportTransactions(BuildContext c)async{
  final summary=book['خلاصه صندوق'];
  summary.appendRow(['گروه','تعداد اعضا','جمع سهم','پس‌انداز خالص','بلاعوض','وام پرداختی','مانده بدهی'].map((v)=>TextCellValue(v)).toList());
  final groupRows=<Map<String,Object?>>[...groups,{'id':-1,'name':'بدون گروه'}];
- var totalMembers=0,totalShares=0,totalSavings=0,totalGrants=0,totalLoans=0,totalDebt=0;
+ int totalMembers=0,totalShares=0,totalSavings=0,totalGrants=0,totalLoans=0,totalDebt=0;
  for(final group in groupRows){
    final groupId=group['id'] as int;
    final groupMembers=members.where((m)=>groupId==-1?m['group_id']==null:m['group_id']==groupId).toList();
    final sheetName=(group['name'] as String).replaceAll(RegExp(r'[\\\\/?*\\[\\]:]'),' ').substring(0,(group['name'] as String).length>31?31:(group['name'] as String).length);
    final sheet=book[sheetName.isEmpty?'بدون گروه':sheetName];
    sheet.appendRow(['ردیف','نام عضو','سهم واریزی','پس‌انداز','وجه بلاعوض','تاریخ دریافت وام','مقدار بدهی','مجموع وام دریافتی'].map((v)=>TextCellValue(v)).toList());
-   var gShares=0,gSavings=0,gGrants=0,gLoans=0,gDebt=0;
+   int gShares=0,gSavings=0,gGrants=0,gLoans=0,gDebt=0;
    for(var i=0;i<groupMembers.length;i++){
      final m=groupMembers[i];final memberId=m['id'] as int;
      final tx=await db.query('transactions',where:'fund_id=? AND member_id=?',whereArgs:[fundId,memberId]);
