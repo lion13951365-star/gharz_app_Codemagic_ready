@@ -164,6 +164,19 @@ class LegacyFundImporter {
               'due':row['due'],'paid':row['paid'],
             };
           }).toList();
+          final issueDate = _date(l['date']);
+          if (issueDate != null && principal != null && principal > 0) {
+            await movement('loan_given',principal*_multiplier,issueDate.value,
+              'وام قدیمی واردشده از برگه $sheet؛ تاریخ اصلی: ${l['date']}');
+          }
+          for (final installment in scheduleRows) {
+            final paidDate = _date(installment['paid']);
+            final paidAmount = _number(installment['amount']);
+            if (paidDate != null && paidAmount != null && paidAmount > 0) {
+              await movement('loan_payment',paidAmount*_multiplier,paidDate.value,
+                'قسط پرداخت‌شده از جدول اکسل؛ وام برگه $sheet؛ ردیف ${installment['row']}');
+            }
+          }
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,'وام با جدول اقساط',
             principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
             l['date']?.toString()??'',sheet,(l['startRow'] as num).toInt(),'legacy',scheduleRows);
