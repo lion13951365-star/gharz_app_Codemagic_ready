@@ -22,7 +22,7 @@ Future<void> exportTransactions(BuildContext c)async{
      final m=groupMembers[i];final memberId=m['id'] as int;
      final tx=await db.query('transactions',where:'fund_id=? AND member_id=?',whereArgs:[fundId,memberId]);
      int sumType(String type)=>tx.where((t)=>t['type']==type).fold<int>(0,(a,t)=>a+(t['amount'] as num).toInt());
-     final shares=sumType('share');
+     final shares=sumType('opening_share')+sumType('share')-sumType('share_out');
      final savings=sumType('opening_saving')+sumType('saving_in')-sumType('saving_out');
      final grants=sumType('grant');
      final loans=await db.query('loans',where:'fund_id=? AND member_id=?',whereArgs:[fundId,memberId]);
@@ -33,7 +33,7 @@ Future<void> exportTransactions(BuildContext c)async{
        final ins=await db.query('installments',where:'loan_id=?',whereArgs:[loan['id']]);
        remaining+=ins.fold<int>(0,(a,x)=>a+(x['amount'] as num).toInt()-(x['paid_amount'] as num).toInt());
      }
-     gShares+=shares;gSavings+=savings;gGrants+=grants;gLoans+=loanGiven;gDebt+=remaining;
+     final legacy=await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[fundId,memberId]);for(final old in legacy){loanGiven+=(old['principal'] as num?)?.toInt()??0;remaining+=(old['remaining'] as num?)?.toInt()??0;if((old['issued_at_raw'] as String?)?.isNotEmpty==true)lastLoanDate=old['issued_at_raw'] as String;}gShares+=shares;gSavings+=savings;gGrants+=grants;gLoans+=loanGiven;gDebt+=remaining;
      sheet.appendRow([IntCellValue(i+1),TextCellValue(m['name'] as String),IntCellValue(shares),IntCellValue(savings),IntCellValue(grants),TextCellValue(lastLoanDate),IntCellValue(remaining),IntCellValue(loanGiven)]);
    }
    sheet.appendRow([TextCellValue('جمع گروه'),TextCellValue(''),IntCellValue(gShares),IntCellValue(gSavings),IntCellValue(gGrants),TextCellValue(''),IntCellValue(gDebt),IntCellValue(gLoans)]);
