@@ -16,7 +16,7 @@ class LegacyFundImporter {
   Future<void> importBundledIfNeeded() async {
     final db = await AppDatabase.instance.database;
     final found = await db.query('import_batches', where:'source_key=?', whereArgs:[_sourceKey], limit:1);
-    if (found.isNotEmpty) return;
+    if (found.isNotEmpty) { await _repairExistingImport(db); return; }
     final encoded = [await rootBundle.loadString('assets/data/fund_data.b64'),await rootBundle.loadString('assets/data/fund_data.b64.part1b'),await rootBundle.loadString('assets/data/fund_data.b64.part2'),await rootBundle.loadString('assets/data/fund_data.b64.part3'),await rootBundle.loadString('assets/data/fund_data.b64.part4')].join().trim();
     final package = _expand(jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>);
     final now = DateTime.now();
@@ -174,7 +174,7 @@ class LegacyFundImporter {
             final paidAmount = _number(installment['amount']);
             if (paidDate != null && paidAmount != null && paidAmount > 0) {
               await movement('loan_payment',paidAmount*_multiplier,paidDate.value,
-                'قسط پرداخت‌شده از جدول اکسل؛ وام برگه $sheet؛ ردیف ${installment['row']}');
+                'قسط پرداخت‌شده از جدول اکسل؛ وام برگه $sheet؛ تاریخ اصلی: ${installment['paid']}؛ ردیف ${installment['row']}');
             }
           }
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,'وام با جدول اقساط',
@@ -273,9 +273,11 @@ class LegacyFundImporter {
         int? linkedMember;
         final normalizedBorrower = borrower.replaceAll(' ','').replaceAll('‌','');
         linkedMember = memberNameIds[normalizedBorrower];
-        await _insertLegacyLoan(tx,fundId,linkedMember,borrower,'ضمانت ${g['sheet']}',
+        final sourceSheet = g['sheet'] as String;
+        final recordKind = sourceSheet.contains('حسین زاده') ? 'husseinzadeh' : 'legacy';
+        await _insertLegacyLoan(tx,fundId,linkedMember,borrower,'وام ${sourceSheet}',
           principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-          g['date']?.toString()??'',g['sheet'] as String,1,'guarantee',schedule,guarantorName:guarantor);
+          g['date']?.toString()??'',sourceSheet,1,recordKind,schedule,guarantorName:guarantor);
         await tx.insert('imported_source_rows',{
           'batch_id':batchId,'sheet_name':g['sheet'],'row_number':0,'cells_json':jsonEncode(g),
         });
@@ -292,6 +294,7 @@ class LegacyFundImporter {
           'row_number':0,'cells_json':jsonEncode(grantHistory),
         });
       }
+      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':57500000},conflictAlgorithm:ConflictAlgorithm.ignore);
       await tx.update('import_batches',{
         'member_count':memberIds.length+1,
         'source_row_count':memberIds.length+(package['guarantees'] as List).length+1,
@@ -343,10 +346,16 @@ class LegacyFundImporter {
     }
     if (value is! String) return null;
     final raw=_digits(value.trim());
+    final jalaliIso=RegExp(r'^(1[234]\d{2})[-/](\d{1,2})[-/](\d{1,2})$').firstMatch(raw);
+    if (jalaliIso!=null) {
+      var year=int.parse(jalaliIso.group(1)!);
+      final month=int.parse(jalaliIso.group(2)!);
+      final day=int.parse(jalaliIso.group(3)!);
+      return _historicalJalali(year,month,day,false);
+    }
     final iso=DateTime.tryParse(raw);
     if (iso!=null) return _ParsedDate(iso,false);
     var normalized=raw.replaceAll('‌','').replaceAll(' ','').replaceAll('ك','ک').replaceAll('ي','ی');
-    normalized=normalized.replaceAll('اردیبهشت','اردیبهشت');
     final monthPattern=_months.keys.map(RegExp.escape).join('|');
     final match=RegExp('(اول|[0-9]{1,2})($monthPattern)([0-9]{2,4})?').firstMatch(normalized);
     if (match==null) return null;
@@ -354,16 +363,75 @@ class LegacyFundImporter {
     final month=_months[match.group(2)];
     if (day==null||month==null||day<1||day>31) return null;
     final yearText=match.group(3);
-    var year=1405;
-    var inferred=true;
+    final today=Gregorian.fromDateTime(DateTime.now()).toJalali();
+    var year=today.year;
     if (yearText!=null) {
       year=int.parse(yearText);
       if (yearText.length==2) year += year>=90?1300:1400;
-      inferred=false;
+      if (yearText.length==3) year += 1000;
+    } else if (month>today.month) {
+      year--;
     }
+    return _historicalJalali(year,month,day,yearText==null);
+  }
+
+  _ParsedDate? _historicalJalali(int year,int month,int day,bool inferred) {
     try {
-      return _ParsedDate(Jalali(year,month,day).toDateTime(),inferred);
+      var value=Jalali(year,month,day);
+      final today=Gregorian.fromDateTime(DateTime.now()).toJalali();
+      if (value.year>today.year || (value.year==today.year && (value.month>today.month || (value.month==today.month && value.day>today.day)))) {
+        value=Jalali(value.year-1,value.month,value.day);
+      }
+      return _ParsedDate(value.toDateTime(),inferred);
     } catch (_) { return null; }
+  }
+
+  Future<void> _repairExistingImport(Database db) async {
+    final summaryRows=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_summary'],limit:1);
+    if (summaryRows.isEmpty) return;
+    final summary=jsonDecode(summaryRows.first['value'] as String) as Map<String,dynamic>;
+    final fundId=(summary['fundId'] as num).toInt();
+    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v2'],limit:1);
+    if (marker.isNotEmpty) return;
+    await db.transaction((tx) async {
+      await tx.update('legacy_loan_records',{'record_kind':'husseinzadeh'},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
+      await tx.update('legacy_loan_records',{'record_kind':'legacy'},where:"fund_id=? AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%'",whereArgs:[fundId]);
+      final controls=await tx.query('fund_control_settings',where:'fund_id=?',whereArgs:[fundId],limit:1);
+      if (controls.isEmpty) {
+        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':57500000},conflictAlgorithm:ConflictAlgorithm.ignore);
+      }
+      final rows=await tx.query('transactions',where:'fund_id=?',whereArgs:[fundId]);
+      for (final row in rows) {
+        final note=(row['note'] as String?)??'';
+        final match=RegExp(r'(?:تاریخ درج‌شده|تاریخ اصلی):\s*([^؛]+)').firstMatch(note);
+        if (match==null) continue;
+        final parsed=_date(match.group(1)!.trim());
+        if (parsed==null) continue;
+        await tx.update('transactions',{'date':parsed.value.toIso8601String()},where:'id=?',whereArgs:[row['id']]);
+      }
+      final batches=await tx.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
+      if (batches.isNotEmpty) {
+        final sourceRows=await tx.query('imported_source_rows',where:'batch_id=?',whereArgs:[batches.first['id']]);
+        for (final sourceRow in sourceRows) {
+          final payload=jsonDecode(sourceRow['cells_json'] as String);
+          if (payload is! Map || payload['loanSchedules'] is! List) continue;
+          final sheet=sourceRow['sheet_name'] as String;
+          for (final rawSchedule in payload['loanSchedules'] as List) {
+            if (rawSchedule is! Map || rawSchedule['installments'] is! List) continue;
+            for (final rawInstallment in rawSchedule['installments'] as List) {
+              if (rawInstallment is! Map || rawInstallment['paid']==null) continue;
+              final parsed=_date(rawInstallment['paid']);
+              if (parsed==null) continue;
+              final rowNumber=rawInstallment['row'];
+              await tx.update('transactions',{'date':parsed.value.toIso8601String()},
+                where:"fund_id=? AND type='loan_payment' AND note LIKE ? AND note LIKE ?",
+                whereArgs:[fundId,'%وام برگه $sheet%','%ردیف $rowNumber%']);
+            }
+          }
+        }
+      }
+      await tx.insert('app_settings',{'key':'legacy_import_repair_v2','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+    });
   }
 
 

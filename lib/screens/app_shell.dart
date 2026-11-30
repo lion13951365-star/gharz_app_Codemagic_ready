@@ -3,6 +3,156 @@ import '../data/app_database.dart';import '../domain/ledger.dart';import '../uti
 class AppShell extends StatefulWidget{const AppShell({super.key});@override State<AppShell> createState()=>_AppShellState();}
 class _AppShellState extends State<AppShell>{int tab=0,revision=0;int? fundId;String currency='تومان';Future<void> reload()async{final f=await AppDatabase.instance.funds();if(!mounted)return;setState((){if(f.isNotEmpty){fundId??=f.first['id'] as int;final selected=f.firstWhere((x)=>x['id']==fundId,orElse:()=>f.first);currency=selected['currency'] as String;}revision++;});}@override void initState(){super.initState();reload();}
 @override Widget build(BuildContext context){if(fundId==null)return const Scaffold(body:Center(child:CircularProgressIndicator()));final pages=[dashboard(),MembersScreen(fundId:fundId!,currency:currency,onChanged:reload),TransactionsScreen(fundId:fundId!,currency:currency,onChanged:reload),LoansScreen(fundId:fundId!,currency:currency,onChanged:reload),ToolsScreen(fundId:fundId!,onChanged:reload)];return Scaffold(appBar:AppBar(title:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('صندوق‌یار',style:TextStyle(fontWeight:FontWeight.w900,fontSize:21)),Text('مدیریت شفاف صندوق‌های شما',style:TextStyle(fontSize:11,color:Colors.grey))]),actions:[IconButton(onPressed:reload,icon:const Icon(Icons.refresh))]),body:IndexedStack(index:tab,children:pages),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const[NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'اعضا'),NavigationDestination(icon:Icon(Icons.receipt_long_outlined),label:'تراکنش'),NavigationDestination(icon:Icon(Icons.account_balance_outlined),label:'وام‌ها'),NavigationDestination(icon:Icon(Icons.settings_outlined),label:'ابزارها')]));}
-Widget dashboard()=>FutureBuilder<Map<String,int>>(key:ValueKey(revision),future:AppDatabase.instance.totals(fundId!),builder:(context,s){final t=s.data??{};return ListView(padding:const EdgeInsets.all(16),children:[fundPicker(),const SizedBox(height:14),Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF126F66),Color(0xFF2A9A89)]),borderRadius:BorderRadius.circular(24)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('خالص گردش ثبت‌شده',style:TextStyle(color:Colors.white70)),const SizedBox(height:8),Text(money(Ledger.net(t),currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),const Text('محاسبه مستقیم از تراکنش‌ها',style:TextStyle(color:Colors.white70,fontSize:12))])),const SizedBox(height:18),const Text('خلاصه مالی',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:1.55,children:[stat('سهم ماهانه',t['share']??0,Icons.calendar_month),stat('پس‌انداز خالص',(t['saving_in']??0)-(t['saving_out']??0),Icons.savings),stat('بلاعوض',t['grant']??0,Icons.volunteer_activism),stat('وام پرداختی',t['loan_given']??0,Icons.account_balance)])]);});
+Widget dashboard()=>FutureBuilder<Map<String,int>>(
+  key:ValueKey(revision),
+  future:AppDatabase.instance.fundReconciliation(fundId!),
+  builder:(context,s){
+    final r=s.data??{};
+    final difference=r['difference']??0;
+    final balanced=difference==0;
+    return ListView(
+      padding:const EdgeInsets.all(16),
+      children:[
+        fundPicker(),
+        const SizedBox(height:14),
+        Container(
+          padding:const EdgeInsets.all(22),
+          decoration:BoxDecoration(
+            gradient:const LinearGradient(colors:[Color(0xFF126F66),Color(0xFF2A9A89)]),
+            borderRadius:BorderRadius.circular(24),
+          ),
+          child:Column(
+            crossAxisAlignment:CrossAxisAlignment.start,
+            children:[
+              const Text('موجودی محاسباتی صندوق',style:TextStyle(color:Colors.white70)),
+              const SizedBox(height:8),
+              Text(money(r['calculatedBalance']??0,currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),
+              const Text('بر اساس سهم، پس‌انداز، بلاعوض، بدهی‌ها و حساب‌های مستقل',style:TextStyle(color:Colors.white70,fontSize:12)),
+            ],
+          ),
+        ),
+        const SizedBox(height:14),
+        Card(
+          child:Padding(
+            padding:const EdgeInsets.all(14),
+            child:Column(
+              children:[
+                Row(
+                  children:[
+                    const Expanded(child:Text('کنترل تطبیق حساب صندوق',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16))),
+                    IconButton(onPressed:_editFundControl,icon:const Icon(Icons.edit_outlined),tooltip:'ویرایش موجودی بانک و تعدیلات'),
+                  ],
+                ),
+                ListTile(
+                  dense:true,
+                  contentPadding:EdgeInsets.zero,
+                  title:const Text('موجودی واقعی بانک'),
+                  trailing:Text(money(r['bankBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
+                ),
+                ListTile(
+                  dense:true,
+                  contentPadding:EdgeInsets.zero,
+                  title:const Text('موجودی محاسبه‌شده صندوق'),
+                  trailing:Text(money(r['calculatedBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
+                ),
+                const Divider(),
+                ListTile(
+                  contentPadding:EdgeInsets.zero,
+                  leading:Icon(balanced?Icons.verified_outlined:Icons.warning_amber_rounded,color:balanced?Colors.green:Colors.deepOrange),
+                  title:Text(balanced?'حساب‌ها با هم تطبیق دارند':'مغایرت حساب صندوق'),
+                  subtitle:Text(balanced?'اختلاف موجودی محاسباتی و بانکی صفر است.':'اختلاف موجودی محاسباتی و بانکی'),
+                  trailing:Text(money(difference.abs(),currency),style:TextStyle(fontWeight:FontWeight.w900,color:balanced?Colors.green:Colors.deepOrange)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Card(
+          child:ExpansionTile(
+            leading:const Icon(Icons.account_balance_wallet_outlined,color:Colors.blue),
+            title:const Text('صندوق شخصی آقای حسین‌زاده'),
+            subtitle:Text('موجودی آزاد: ${money(r['personalAvailable']??0,currency)}'),
+            children:[
+              ListTile(title:const Text('سرمایه ثبت‌شده'),trailing:Text(money(r['personalCapital']??0,currency))),
+              ListTile(title:const Text('مانده وام‌های پرداخت‌شده از سرمایه ایشان'),trailing:Text(money(r['personalOutstanding']??0,currency))),
+              ListTile(title:const Text('سرمایه آزاد فعلی'),trailing:Text(money(r['personalAvailable']??0,currency))),
+            ],
+          ),
+        ),
+        Card(
+          child:ExpansionTile(
+            title:const Text('جزئیات فرمول محاسبه موجودی'),
+            subtitle:const Text('برای بررسی دقیق اجزای حساب صندوق'),
+            children:[
+              ListTile(title:const Text('سهم، بلاعوض و نذر'),trailing:Text(money(r['shareGrant']??0,currency))),
+              ListTile(title:const Text('پس‌انداز خالص'),trailing:Text(money(r['saving']??0,currency))),
+              ListTile(title:const Text('بدهی اعضا و وام‌های جدید'),trailing:Text(money(r['memberDebt']??0,currency))),
+              ListTile(title:const Text('مانده وام‌های صندوق اصلی'),trailing:Text(money(r['ordinaryLoanDebt']??0,currency))),
+              ListTile(title:const Text('پول‌های بی‌صاحب / تعدیلات'),trailing:Text(money(r['unclaimedAdjustment']??0,currency))),
+              const Padding(padding:EdgeInsets.fromLTRB(16,4,16,12),child:Text('فرمول: سهم و بلاعوض و نذر + پس‌انداز − بدهی اعضا − مانده وام‌های صندوق اصلی + تعدیلات + سرمایه آزاد صندوق شخصی حسین‌زاده.',style:TextStyle(fontSize:12,color:Colors.grey))),
+            ],
+          ),
+        ),
+        const SizedBox(height:12),
+        const Text('خلاصه مالی',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+        GridView.count(
+          shrinkWrap:true,
+          physics:const NeverScrollableScrollPhysics(),
+          crossAxisCount:2,
+          childAspectRatio:1.55,
+          children:[
+            stat('سهم، بلاعوض و نذر',r['shareGrant']??0,Icons.calendar_month),
+            stat('پس‌انداز خالص',r['saving']??0,Icons.savings),
+            stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
+            stat('مانده وام صندوق اصلی',r['ordinaryLoanDebt']??0,Icons.account_balance),
+          ],
+        ),
+      ],
+    );
+  },
+);
+
+Future<void> _editFundControl()async{
+  final current=await AppDatabase.instance.fundControlSettings(fundId!);
+  final bank=TextEditingController(text:(current['bank_balance']??0).toString());
+  final unclaimed=TextEditingController(text:(current['unclaimed_adjustment']??0).toString());
+  final personal=TextEditingController(text:(current['personal_capital']??0).toString());
+  final ok=await showDialog<bool>(
+    context:context,
+    builder:(x)=>AlertDialog(
+      title:const Text('تنظیم مبالغ کنترلی صندوق'),
+      content:SingleChildScrollView(
+        child:Column(
+          mainAxisSize:MainAxisSize.min,
+          children:[
+            TextField(controller:bank,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'موجودی واقعی بانک ($currency)')),
+            TextField(controller:unclaimed,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'پول‌های بی‌صاحب / تعدیلات ($currency)')),
+            TextField(controller:personal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه اولیه صندوق شخصی حسین‌زاده ($currency)')),
+          ],
+        ),
+      ),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('انصراف')),
+        FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('ذخیره')),
+      ],
+    ),
+  );
+  int? parse(String value){
+    var normalized=value.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');
+    const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
+    for(var i=0;i<10;i++){normalized=normalized.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+    return int.tryParse(normalized);
+  }
+  if(ok==true){
+    final b=parse(bank.text),u=parse(unclaimed.text),p=parse(personal.text);
+    if(b!=null&&u!=null&&p!=null&&b>=0&&p>=0){
+      await AppDatabase.instance.saveFundControl(fundId!,bankBalance:b,unclaimedAdjustment:u,personalCapital:p);
+      await reload();
+    }else if(mounted){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مقادیر واردشده معتبر نیستند.')));
+    }
+  }
+  bank.dispose();unclaimed.dispose();personal.dispose();
+}
 Widget stat(String label,int value,IconData icon)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:Theme.of(context).colorScheme.primary),Text(money(value,currency),style:const TextStyle(fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),Text(label,style:const TextStyle(color:Colors.grey,fontSize:12))])));
 Widget fundPicker()=>FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.funds(),builder:(context,s){final fs=s.data??[];return DropdownButtonFormField<int>(value:fundId,decoration:const InputDecoration(labelText:'صندوق فعال'),items:fs.map((f)=>DropdownMenuItem(value:f['id'] as int,child:Text(f['name'] as String))).toList(),onChanged:(v){if(v!=null)setState((){fundId=v;currency=fs.firstWhere((f)=>f['id']==v)['currency'] as String;revision++;});});});}
