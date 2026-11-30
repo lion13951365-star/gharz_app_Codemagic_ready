@@ -21,7 +21,7 @@ class LegacyLoansScreen extends StatelessWidget {
           itemCount: rows.length,
           itemBuilder:(context,index) {
             final row=rows[index];
-            final kind=row['record_kind']=='guarantee'?'ضمانت':'وام عضو';
+            final recordKind=row['record_kind'] as String?; final sourceSheet=row['source_sheet'] as String; final kind=recordKind=='husseinzadeh'?'وام صندوق شخصی حسین‌زاده':recordKind=='guarantee'?'ضمانت':sourceSheet.startsWith('شماره')?'وام صندوق اصلی':'وام عضو';
             final principal=row['principal'] as int?;
             final remaining=row['remaining'] as int?;
             final schedule=(row['schedule_json'] as String?)??'[]';
