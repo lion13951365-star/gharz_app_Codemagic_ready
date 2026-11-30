@@ -189,9 +189,14 @@ class LegacyFundImporter {
       if (grantHistory != null) {
         final grantMemberKey = (grantHistory['member'] as String).replaceAll(' ','').replaceAll('‌','');
         final grantMemberId = memberNameIds[grantMemberKey];
-        final owner = (package['members'] as List<dynamic>).cast<Map<String,dynamic>>()
-            .where((m) => (m['name'] as String).replaceAll(' ','').replaceAll('‌','') == grantMemberKey)
-            .firstOrNull;
+        Map<String,dynamic>? owner;
+        for (final item in (package['members'] as List<dynamic>)) {
+          final candidate = item as Map<String,dynamic>;
+          if ((candidate['name'] as String).replaceAll(' ','').replaceAll('‌','') == grantMemberKey) {
+            owner = candidate;
+            break;
+          }
+        }
         final targetGrant = owner == null ? 0 : (_number((owner['summary'] as Map)['grant']) ?? 0);
         var datedGrantTotal = 0;
         if (grantMemberId != null) {
