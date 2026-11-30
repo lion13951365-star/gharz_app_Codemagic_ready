@@ -9,6 +9,7 @@ void main() {
   test('bundled legacy fund archive is valid and contains all members', () async {
     final parts = await Future.wait([
       rootBundle.loadString('assets/data/fund_data.b64'),
+      rootBundle.loadString('assets/data/fund_data.b64.part1b'),
       rootBundle.loadString('assets/data/fund_data.b64.part2'),
       rootBundle.loadString('assets/data/fund_data.b64.part3'),
       rootBundle.loadString('assets/data/fund_data.b64.part4'),
