@@ -1,4 +1,187 @@
-import 'package:flutter/material.dart';import '../data/app_database.dart';import 'member_detail_screen.dart';
-class MembersScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;const MembersScreen({super.key,required this.fundId,required this.currency,required this.onChanged});@override State<MembersScreen> createState()=>_MembersScreenState();}
-class _MembersScreenState extends State<MembersScreen>{int revision=0;final search=TextEditingController();@override void dispose(){search.dispose();super.dispose();}@override Widget build(BuildContext context)=>Scaffold(floatingActionButton:FloatingActionButton.extended(onPressed:add,label:const Text('عضو جدید'),icon:const Icon(Icons.person_add)),body:Column(children:[Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'جستجوی نام یا تلفن'),onChanged:(_)=>setState(()=>revision++))),Expanded(child:FutureBuilder<List<Map<String,Object?>>>(key:ValueKey(revision),future:AppDatabase.instance.members(widget.fundId,includeInactive:true),builder:(context,s){final q=search.text;final rows=(s.data??[]).where((m)=>(m['name'] as String).contains(q)||(m['phone'] as String).contains(q)).toList();if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());if(rows.isEmpty)return const Center(child:Text('هنوز عضوی ثبت نشده است.'));return ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final m=rows[i];return Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.person)),title:Text(m['name'] as String),subtitle:Text((m['phone'] as String).isEmpty?(m['active']==1?'فعال':'غیرفعال'):(m['phone'] as String)+' • '+(m['active']==1?'فعال':'غیرفعال')),trailing:Text(m['code'] as String),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberDetailScreen(fundId:widget.fundId,memberId:m['id'] as int,currency:widget.currency))).then((_)=>setState(()=>revision++))));});}))]));
-Future<void> add()async{final n=TextEditingController(),p=TextEditingController(),note=TextEditingController();final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('افزودن عضو'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:n,decoration:const InputDecoration(labelText:'نام و نام خانوادگی')),TextField(controller:p,decoration:const InputDecoration(labelText:'شماره تماس اختیاری')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))]));if(ok==true&&n.text.trim().isNotEmpty){await AppDatabase.instance.addMember(widget.fundId,n.text,p.text,note.text);setState(()=>revision++);widget.onChanged();}n.dispose();p.dispose();note.dispose();}}
+import 'package:flutter/material.dart';
+import '../data/app_database.dart';
+import 'member_detail_screen.dart';
+import 'member_groups_screen.dart';
+
+class MembersScreen extends StatefulWidget {
+  final int fundId;
+  final String currency;
+  final VoidCallback onChanged;
+  const MembersScreen({super.key, required this.fundId, required this.currency, required this.onChanged});
+  @override
+  State<MembersScreen> createState() => _MembersScreenState();
+}
+
+class _MembersScreenState extends State<MembersScreen> {
+  int revision = 0;
+  final search = TextEditingController();
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<List<dynamic>> load() async => [
+    await AppDatabase.instance.groups(widget.fundId),
+    await AppDatabase.instance.members(widget.fundId, includeInactive: true),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: add,
+      label: const Text('عضو جدید'),
+      icon: const Icon(Icons.person_add),
+    ),
+    body: FutureBuilder<List<dynamic>>(
+      key: ValueKey(revision),
+      future: load(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text('خطا در دریافت اعضا: ${snapshot.error}'));
+        }
+        final groups = snapshot.data![0] as List<Map<String, Object?>>;
+        final allMembers = snapshot.data![1] as List<Map<String, Object?>>;
+        final query = search.text.trim();
+        final members = allMembers.where((m) =>
+          (m['name'] as String).contains(query) ||
+          (m['phone'] as String).contains(query)
+        ).toList();
+
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+              child: TextField(
+                controller: search,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'جستجوی نام یا تلفن',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() => revision++),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(child: Text('اعضا: ${members.length} نفر', style: const TextStyle(fontWeight: FontWeight.bold))),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => MemberGroupsScreen(fundId: widget.fundId)));
+                      if (mounted) {
+                        setState(() => revision++);
+                        widget.onChanged();
+                      }
+                    },
+                    icon: const Icon(Icons.category_outlined, size: 18),
+                    label: const Text('مدیریت گروه‌ها'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: members.isEmpty
+                ? const Center(child: Text('عضوی با این مشخصات پیدا نشد.'))
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 90),
+                    children: [
+                      ...groups.map((group) {
+                        final groupMembers = members.where((m) => m['group_id'] == group['id']).toList();
+                        if (query.isNotEmpty && groupMembers.isEmpty) return const SizedBox.shrink();
+                        final color = Color((group['color'] as int?) ?? 0xFF147D72);
+                        return Card(
+                          child: ExpansionTile(
+                            initiallyExpanded: true,
+                            leading: CircleAvatar(
+                              radius: 13,
+                              backgroundColor: color.withOpacity(0.16),
+                              child: Icon(Icons.groups_2_outlined, color: color, size: 17),
+                            ),
+                            title: Text(group['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('${groupMembers.length} عضو'),
+                            children: groupMembers.map((member) => memberTile(member)).toList(),
+                          ),
+                        );
+                      }),
+                      Builder(builder: (context) {
+                        final ungrouped = members.where((m) => m['group_id'] == null).toList();
+                        if (ungrouped.isEmpty) return const SizedBox.shrink();
+                        return Card(
+                          child: ExpansionTile(
+                            initiallyExpanded: true,
+                            leading: const CircleAvatar(radius: 13, child: Icon(Icons.person_outline, size: 17)),
+                            title: const Text('بدون گروه', style: TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('${ungrouped.length} عضو'),
+                            children: ungrouped.map((member) => memberTile(member)).toList(),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget memberTile(Map<String, Object?> member) => ListTile(
+    dense: true,
+    leading: const CircleAvatar(radius: 17, child: Icon(Icons.person, size: 18)),
+    title: Text(member['name'] as String),
+    subtitle: Text(
+      (member['phone'] as String).isEmpty
+        ? (member['active'] == 1 ? 'فعال' : 'غیرفعال')
+        : '${member['phone']} • ${member['active'] == 1 ? 'فعال' : 'غیرفعال'}',
+    ),
+    trailing: Text(member['code'] as String, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+    onTap: () => Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => MemberDetailScreen(
+        fundId: widget.fundId,
+        memberId: member['id'] as int,
+        currency: widget.currency,
+      )),
+    ).then((_) {
+      if (mounted) setState(() => revision++);
+    }),
+  );
+
+  Future<void> add() async {
+    final n = TextEditingController();
+    final p = TextEditingController();
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('افزودن عضو'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: n, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
+            TextField(controller: p, decoration: const InputDecoration(labelText: 'شماره تماس اختیاری')),
+            TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('ثبت')),
+        ],
+      ),
+    );
+    if (ok == true && n.text.trim().isNotEmpty) {
+      await AppDatabase.instance.addMember(widget.fundId, n.text, p.text, note.text);
+      if (mounted) setState(() => revision++);
+      widget.onChanged();
+    }
+    n.dispose();
+    p.dispose();
+    note.dispose();
+  }
+}
