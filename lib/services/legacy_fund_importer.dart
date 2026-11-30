@@ -17,7 +17,7 @@ class LegacyFundImporter {
     final db = await AppDatabase.instance.database;
     final found = await db.query('import_batches', where:'source_key=?', whereArgs:[_sourceKey], limit:1);
     if (found.isNotEmpty) return;
-    final encoded = (await rootBundle.loadString(_asset)).trim();
+    final encoded = [await rootBundle.loadString('assets/data/fund_data.b64'),await rootBundle.loadString('assets/data/fund_data.b64.part2'),await rootBundle.loadString('assets/data/fund_data.b64.part3')].join().trim();
     final package = _expand(jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>);
     final now = DateTime.now();
     final funds = await db.query('funds', where:'archived=0', orderBy:'id DESC');
