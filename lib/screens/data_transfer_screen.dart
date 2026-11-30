@@ -36,7 +36,7 @@ Future<void> exportTransactions(BuildContext c)async{
      gShares+=shares;gSavings+=savings;gGrants+=grants;gLoans+=loanGiven;gDebt+=remaining;
      sheet.appendRow([IntCellValue(i+1),TextCellValue(m['name'] as String),IntCellValue(shares),IntCellValue(savings),IntCellValue(grants),TextCellValue(lastLoanDate),IntCellValue(remaining),IntCellValue(loanGiven)]);
    }
-   sheet.appendRow(['جمع گروه','',IntCellValue(gShares),IntCellValue(gSavings),IntCellValue(gGrants),TextCellValue(''),IntCellValue(gDebt),IntCellValue(gLoans)]);
+   sheet.appendRow([TextCellValue('جمع گروه'),TextCellValue(''),IntCellValue(gShares),IntCellValue(gSavings),IntCellValue(gGrants),TextCellValue(''),IntCellValue(gDebt),IntCellValue(gLoans)]);
    summary.appendRow([TextCellValue(group['name'] as String),IntCellValue(groupMembers.length),IntCellValue(gShares),IntCellValue(gSavings),IntCellValue(gGrants),IntCellValue(gLoans),IntCellValue(gDebt)]);
    totalMembers+=groupMembers.length;totalShares+=gShares;totalSavings+=gSavings;totalGrants+=gGrants;totalLoans+=gLoans;totalDebt+=gDebt;
  }
