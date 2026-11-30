@@ -135,7 +135,7 @@ class LegacyFundImporter {
         final savingResidual = totalSaving-savingNet;
         if (savingResidual>0) await movement('opening_saving',savingResidual*_multiplier,now,'مانده تجمیعی پس‌انداز از اکسل.');
         if (savingResidual<0) await movement('saving_out',(-savingResidual)*_multiplier,now,'تعدیل مانده پس‌انداز مطابق جمع نهایی فایل اکسل.');
-        if (totalGrant>0) await movement('grant',totalGrant*_multiplier,now,'جمع بلاعوض ثبت‌شده در برگه اکسل؛ جزئیات خام در سوابق واردشده نگهداری شده است.');
+        if (totalGrant>0 && cleanName.replaceAll(' ','').replaceAll('‌','')!='محمداستادحسینی') await movement('grant',totalGrant*_multiplier,now,'جمع بلاعوض ثبت‌شده در برگه اکسل؛ جزئیات خام در سوابق واردشده نگهداری شده است.');
         if (debt>0) await movement('opening_loan',debt*_multiplier,now,'مانده بدهی فعلی طبق خلاصه فایل اکسل؛ تاریخچه وام‌ها در سوابق قدیمی حفظ شده است.');
 
         final sourcePayload = jsonEncode(m);
@@ -182,6 +182,43 @@ class LegacyFundImporter {
             principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
             l['date']?.toString()??'',sheet,(l['startRow'] as num).toInt(),'legacy',scheduleRows);
           legacyLoanCount++;
+        }
+      }
+
+      final grantHistory = package['grantHistory'];
+      if (grantHistory != null) {
+        final grantMemberKey = (grantHistory['member'] as String).replaceAll(' ','').replaceAll('‌','');
+        final grantMemberId = memberNameIds[grantMemberKey];
+        final owner = (package['members'] as List<dynamic>).cast<Map<String,dynamic>>()
+            .where((m) => (m['name'] as String).replaceAll(' ','').replaceAll('‌','') == grantMemberKey)
+            .firstOrNull;
+        final targetGrant = owner == null ? 0 : (_number((owner['summary'] as Map)['grant']) ?? 0);
+        var datedGrantTotal = 0;
+        if (grantMemberId != null) {
+          for (final raw in (grantHistory['rows'] as List<dynamic>)) {
+            final row = raw as Map<String,dynamic>;
+            final amount = _number(row['amount']);
+            final date = _date(row['date']);
+            if (amount == null || amount <= 0 || date == null) continue;
+            datedGrantTotal += amount;
+            await tx.insert('transactions',{
+              'fund_id':fundId,'member_id':grantMemberId,'type':'grant','amount':amount*_multiplier,
+              'date':date.value.toIso8601String(),'period':'imported-grant','method':'ورود از اکسل',
+              'note':'سابقه بلاعوض از برگه ${grantHistory['sheet']}؛ تاریخ اصلی: ${row['date']}؛ ردیف ${row['row']}',
+              'created_at':now.toIso8601String(),
+            });
+            transactionCount++;
+          }
+          final residual = targetGrant-datedGrantTotal;
+          if (residual > 0) {
+            await tx.insert('transactions',{
+              'fund_id':fundId,'member_id':grantMemberId,'type':'grant','amount':residual*_multiplier,
+              'date':now.toIso8601String(),'period':'imported-grant-opening','method':'ورود از اکسل',
+              'note':'مانده بلاعوض تجمیعی؛ تاریخ دقیق در فایل مشخص نشده است.',
+              'created_at':now.toIso8601String(),
+            });
+            transactionCount++;
+          }
         }
       }
 
