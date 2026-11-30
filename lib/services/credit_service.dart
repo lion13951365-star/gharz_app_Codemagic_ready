@@ -48,6 +48,7 @@ class CreditService {
       final amount = (row['amount'] as num).toInt();
       switch (type) {
         case 'share':
+        case 'opening_share':
         case 'saving_in':
         case 'opening_saving':
           memberCapital += amount;
@@ -65,6 +66,9 @@ class CreditService {
           break;
         case 'loan_given':
           outstandingLoan += amount;
+          break;
+        case 'opening_loan':
+          outstandingLoan = amount;
           break;
         case 'loan_payment':
           outstandingLoan -= amount;

@@ -1,0 +1,415 @@
+import 'dart:io';
+import 'dart:convert';
+import 'package:flutter/services.dart';
+import 'package:shamsi_date/shamsi_date.dart';
+import 'package:sqflite/sqflite.dart';
+import '../data/app_database.dart';
+
+class LegacyFundImporter {
+  static const _sourceKey = 'fund-imam-hasan-1405-v1';
+  static const _multiplier = 1000;
+  static const _months = <String,int>{
+    'فروردین':1,'اردیبهشت':2,'خرداد':3,'تیر':4,'مرداد':5,'شهریور':6,
+    'مهر':7,'آبان':8,'آذر':9,'دی':10,'بهمن':11,'اسفند':12,
+  };
+
+  Future<void> importBundledIfNeeded() async {
+    final db = await AppDatabase.instance.database;
+    final found = await db.query('import_batches', where:'source_key=?', whereArgs:[_sourceKey], limit:1);
+    if (found.isNotEmpty) return;
+    final encoded = [await rootBundle.loadString('assets/data/fund_data.b64'),await rootBundle.loadString('assets/data/fund_data.b64.part1b'),await rootBundle.loadString('assets/data/fund_data.b64.part2'),await rootBundle.loadString('assets/data/fund_data.b64.part3'),await rootBundle.loadString('assets/data/fund_data.b64.part4')].join().trim();
+    final package = _expand(jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>);
+    final now = DateTime.now();
+    final funds = await db.query('funds', where:'archived=0', orderBy:'id DESC');
+    if (funds.isEmpty) throw StateError('صندوق پیش‌فرض پیدا نشد.');
+    var fundId = funds.first['id'] as int;
+    final existingMembers = await db.query('members', where:'fund_id=?', whereArgs:[fundId], limit:1);
+    if (existingMembers.isNotEmpty) {
+      fundId = await db.insert('funds', {
+        'name':'صندوق قرض‌الحسنه امام حسن مجتبی علیه السلام',
+        'description':'اطلاعات منتقل‌شده از فایل اکسل صندوق',
+        'currency':'تومان',
+        'start_date':now.toIso8601String(),
+      });
+    } else {
+      await db.update('funds', {
+        'name':'صندوق قرض‌الحسنه امام حسن مجتبی علیه السلام',
+        'description':'اطلاعات منتقل‌شده از فایل اکسل صندوق',
+        'currency':'تومان',
+      }, where:'id=?', whereArgs:[fundId]);
+    }
+
+    await db.transaction((tx) async {
+      final batchId = await tx.insert('import_batches', {
+        'source_key':_sourceKey,
+        'source_name':package['source'] ?? 'صندوق امام حسن مجتبی',
+        'imported_at':now.toIso8601String(),
+        'member_count':0,
+        'source_row_count':0,
+      });
+      final groupIds = <String,int>{};
+      var order = 0;
+      for (final item in (package['groups'] as List<dynamic>)) {
+        final g = item as Map<String,dynamic>;
+        final name = g['name'] as String;
+        groupIds[name] = await tx.insert('member_groups', {
+          'fund_id':fundId,'name':name,'sort_order':order++,
+          'color':_groupColor(order-1),
+        });
+      }
+      final memberIds = <String,int>{};
+      final memberNameIds = <String,int>{};
+      var transactionCount = 0;
+      var legacyLoanCount = 0;
+      for (final item in (package['members'] as List<dynamic>)) {
+        final m = item as Map<String,dynamic>;
+        final displayName = (m['name'] as String).trim();
+        final cleanName = displayName.replaceAll(RegExp(r'\s*\(\s*\d+\s*سهم\s*\)'), '').trim();
+        final sheet = m['sheet'] as String;
+        final rows = m['shareRows'] as List<dynamic>;
+        final parsedShares = <Map<String,dynamic>>[];
+        var shareNet = 0;
+        DateTime? firstShareDate;
+        for (final raw in rows) {
+          final r = raw as Map<String,dynamic>;
+          final amount = _number(r['amount']);
+          final date = _date(r['date']);
+          if (amount == null || amount == 0 || date == null) continue;
+          parsedShares.add({'amount':amount,'date':date.value,'raw':r['date'],'inferred':date.inferred,'row':r['row']});
+          shareNet += amount;
+          if (firstShareDate == null || date.value.isBefore(firstShareDate)) firstShareDate = date.value;
+        }
+        final savingRows = m['savingRows'] as List<dynamic>;
+        final parsedSavings = <Map<String,dynamic>>[];
+        var savingNet = 0;
+        for (final raw in savingRows) {
+          final r = raw as Map<String,dynamic>;
+          final amount = _number(r['amount']);
+          final date = _date(r['date']);
+          if (amount == null || amount == 0 || date == null) continue;
+          parsedSavings.add({'amount':amount,'date':date.value,'raw':r['date'],'inferred':date.inferred,'row':r['row']});
+          savingNet += amount;
+        }
+        final summary = m['summary'] as Map<String,dynamic>;
+        final totalShare = _number(summary['share']) ?? rows.fold<int>(0,(sum,x)=>sum+(_number((x as Map)['amount'])??0));
+        final totalSaving = _number(summary['saving']) ?? savingRows.fold<int>(0,(sum,x)=>sum+(_number((x as Map)['amount'])??0));
+        final totalGrant = _number(summary['grant']) ?? 0;
+        final debt = _number(summary['debt']) ?? 0;
+        final joinedAt = firstShareDate ?? now;
+        final memberId = await tx.insert('members', {
+          'fund_id':fundId,
+          'code':'XL-${sheet.hashCode.abs()}',
+          'name':cleanName.isEmpty?displayName:cleanName,
+          'phone':'',
+          'note':'انتقال از برگه «$sheet» در فایل اکسل صندوق',
+          'joined_at':joinedAt.toIso8601String(),
+          'group_id':groupIds[m['group'] as String],
+        });
+        memberIds[sheet] = memberId;
+        memberNameIds[cleanName.replaceAll(' ','').replaceAll('‌','')] = memberId;
+
+        Future<void> movement(String type,int amount,DateTime date,String note) async {
+          if (amount<=0) return;
+          await tx.insert('transactions',{
+            'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,
+            'date':date.toIso8601String(),'period':'imported','method':'ورود از اکسل',
+            'note':note,'created_at':now.toIso8601String(),
+          });
+          transactionCount++;
+        }
+        for (final r in parsedShares) {
+          final amount = r['amount'] as int;
+          final type = amount<0?'share_out':'share';
+          await movement(type,amount.abs()*_multiplier,r['date'] as DateTime,
+            'سابقه سهم از اکسل؛ تاریخ درج‌شده: ${r['raw']}${r['inferred']==true?' (سال با فرض ۱۴۰۵ تفسیر شده)':''}؛ ردیف ${r['row']}');
+        }
+        final shareResidual = totalShare-shareNet;
+        if (shareResidual>0) await movement('opening_share',shareResidual*_multiplier,now,'مانده تجمیعی سهم از اکسل؛ سوابق فاقد تاریخ در آرشیو منبع حفظ شده‌اند.');
+        if (shareResidual<0) await movement('share_out',(-shareResidual)*_multiplier,now,'تعدیل مانده سهم مطابق جمع نهایی فایل اکسل.');
+        for (final r in parsedSavings) {
+          final amount = r['amount'] as int;
+          await movement(amount<0?'saving_out':'saving_in',amount.abs()*_multiplier,r['date'] as DateTime,
+            'سابقه پس‌انداز از اکسل؛ تاریخ درج‌شده: ${r['raw']}${r['inferred']==true?' (سال با فرض ۱۴۰۵ تفسیر شده)':''}؛ ردیف ${r['row']}');
+        }
+        final savingResidual = totalSaving-savingNet;
+        if (savingResidual>0) await movement('opening_saving',savingResidual*_multiplier,now,'مانده تجمیعی پس‌انداز از اکسل.');
+        if (savingResidual<0) await movement('saving_out',(-savingResidual)*_multiplier,now,'تعدیل مانده پس‌انداز مطابق جمع نهایی فایل اکسل.');
+        if (totalGrant>0 && cleanName.replaceAll(' ','').replaceAll('‌','')!='محمداستادحسینی') await movement('grant',totalGrant*_multiplier,now,'جمع بلاعوض ثبت‌شده در برگه اکسل؛ جزئیات خام در سوابق واردشده نگهداری شده است.');
+        if (debt>0) await movement('opening_loan',debt*_multiplier,now,'مانده بدهی فعلی طبق خلاصه فایل اکسل؛ تاریخچه وام‌ها در سوابق قدیمی حفظ شده است.');
+
+        final sourcePayload = jsonEncode(m);
+        await tx.insert('imported_source_rows',{
+          'batch_id':batchId,'sheet_name':sheet,'row_number':0,'cells_json':sourcePayload,
+        });
+
+        final oldLoans = m['oldLoans'] as List<dynamic>;
+        for (final rawLoan in oldLoans) {
+          final l = rawLoan as Map<String,dynamic>;
+          final principal = _number(l['principal']);
+          final remaining = _number(l['remaining']);
+          await _insertLegacyLoan(tx,fundId,memberId,cleanName,l['label']?.toString()??'وام قبلی',
+            principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
+            '',sheet,(l['row'] as num).toInt(),'legacy',const []);
+          legacyLoanCount++;
+        }
+        final schedules = m['loanSchedules'] as List<dynamic>;
+        for (final rawSchedule in schedules) {
+          final l = rawSchedule as Map<String,dynamic>;
+          final principal = _number(l['principal']);
+          final remaining = _number(l['remaining']);
+          final scheduleRows = (l['installments'] as List<dynamic>).map((x) {
+            final row = x as Map<String,dynamic>;
+            return <String,dynamic>{
+              'row':row['row'],'label':row['label'],'amount':row['amount'],
+              'due':row['due'],'paid':row['paid'],
+            };
+          }).toList();
+          final issueDate = _date(l['date']);
+          if (issueDate != null && principal != null && principal > 0) {
+            await movement('loan_given',principal*_multiplier,issueDate.value,
+              'وام قدیمی واردشده از برگه $sheet؛ تاریخ اصلی: ${l['date']}');
+          }
+          for (final installment in scheduleRows) {
+            final paidDate = _date(installment['paid']);
+            final paidAmount = _number(installment['amount']);
+            if (paidDate != null && paidAmount != null && paidAmount > 0) {
+              await movement('loan_payment',paidAmount*_multiplier,paidDate.value,
+                'قسط پرداخت‌شده از جدول اکسل؛ وام برگه $sheet؛ ردیف ${installment['row']}');
+            }
+          }
+          await _insertLegacyLoan(tx,fundId,memberId,cleanName,'وام با جدول اقساط',
+            principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
+            l['date']?.toString()??'',sheet,(l['startRow'] as num).toInt(),'legacy',scheduleRows);
+          legacyLoanCount++;
+        }
+      }
+
+      final grantHistory = package['grantHistory'];
+      if (grantHistory != null) {
+        final grantMemberKey = (grantHistory['member'] as String).replaceAll(' ','').replaceAll('‌','');
+        final grantMemberId = memberNameIds[grantMemberKey];
+        Map<String,dynamic>? owner;
+        for (final item in (package['members'] as List<dynamic>)) {
+          final candidate = item as Map<String,dynamic>;
+          if ((candidate['name'] as String).replaceAll(' ','').replaceAll('‌','') == grantMemberKey) {
+            owner = candidate;
+            break;
+          }
+        }
+        final targetGrant = owner == null ? 0 : (_number((owner['summary'] as Map)['grant']) ?? 0);
+        var datedGrantTotal = 0;
+        if (grantMemberId != null) {
+          for (final raw in (grantHistory['rows'] as List<dynamic>)) {
+            final row = raw as Map<String,dynamic>;
+            final amount = _number(row['amount']);
+            final date = _date(row['date']);
+            if (amount == null || amount <= 0 || date == null) continue;
+            datedGrantTotal += amount;
+            await tx.insert('transactions',{
+              'fund_id':fundId,'member_id':grantMemberId,'type':'grant','amount':amount*_multiplier,
+              'date':date.value.toIso8601String(),'period':'imported-grant','method':'ورود از اکسل',
+              'note':'سابقه بلاعوض از برگه ${grantHistory['sheet']}؛ تاریخ اصلی: ${row['date']}؛ ردیف ${row['row']}',
+              'created_at':now.toIso8601String(),
+            });
+            transactionCount++;
+          }
+          final residual = targetGrant-datedGrantTotal;
+          if (residual > 0) {
+            await tx.insert('transactions',{
+              'fund_id':fundId,'member_id':grantMemberId,'type':'grant','amount':residual*_multiplier,
+              'date':now.toIso8601String(),'period':'imported-grant-opening','method':'ورود از اکسل',
+              'note':'مانده بلاعوض تجمیعی؛ تاریخ دقیق در فایل مشخص نشده است.',
+              'created_at':now.toIso8601String(),
+            });
+            transactionCount++;
+          }
+        }
+      }
+
+      // Nذر حضرت مهدی is kept as a separate account, not mixed with member shares.
+      final nazrGroup = await tx.insert('member_groups',{
+        'fund_id':fundId,'name':'نذر و امور خیر','sort_order':order,'color':0xFFB7791F,
+      });
+      final nazrId = await tx.insert('members',{
+        'fund_id':fundId,'code':'XL-NAZR','name':'نذر حضرت مهدی (عج)','phone':'',
+        'note':'حساب مستقل نذر؛ جدا از سهم و پس‌انداز اعضا',
+        'joined_at':now.toIso8601String(),'group_id':nazrGroup,
+      });
+      var donationNet = 0;
+      for (final raw in (package['donations'] as List<dynamic>)) {
+        final r = raw as Map<String,dynamic>;
+        final amount = _number(r['amount']);
+        final date = _date(r['date']);
+        if (amount==null || amount<=0 || date==null) continue;
+        donationNet += amount;
+        await tx.insert('transactions',{
+          'fund_id':fundId,'member_id':nazrId,'type':'donation','amount':amount*_multiplier,
+          'date':date.value.toIso8601String(),'period':'nazr','method':'ورود از اکسل',
+          'note':'نذر حضرت مهدی (عج)؛ اهداکننده: ${r['donor']??'نامشخص'}؛ تاریخ اصلی: ${r['date']}',
+          'created_at':now.toIso8601String(),
+        });
+        transactionCount++;
+      }
+      final nazrTotal = _number(package['donationTotal']) ?? donationNet;
+      if (nazrTotal-donationNet>0) {
+        await tx.insert('transactions',{
+          'fund_id':fundId,'member_id':nazrId,'type':'donation','amount':(nazrTotal-donationNet)*_multiplier,
+          'date':now.toIso8601String(),'period':'nazr-opening','method':'ورود از اکسل',
+          'note':'مانده قبلی نذر؛ تاریخ دقیق در فایل مشخص نشده است.',
+          'created_at':now.toIso8601String(),
+        });
+        transactionCount++;
+      }
+
+      for (final raw in (package['guarantees'] as List<dynamic>)) {
+        final g = raw as Map<String,dynamic>;
+        final borrowerRaw = g['borrower']?.toString() ?? 'وام‌گیرنده نامشخص';
+        final match = RegExp(r'\(([^)]+)\)').firstMatch(borrowerRaw);
+        final borrower = match?.group(1) ?? borrowerRaw;
+        final guarantor = g['guarantor']?.toString() ?? '';
+        final principal = _number(g['principal']);
+        final remaining = _number(g['remaining']);
+        final schedule = (g['schedule'] as List<dynamic>);
+        int? linkedMember;
+        final normalizedBorrower = borrower.replaceAll(' ','').replaceAll('‌','');
+        linkedMember = memberNameIds[normalizedBorrower];
+        await _insertLegacyLoan(tx,fundId,linkedMember,borrower,'ضمانت ${g['sheet']}',
+          principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
+          g['date']?.toString()??'',g['sheet'] as String,1,'guarantee',schedule,guarantorName:guarantor);
+        await tx.insert('imported_source_rows',{
+          'batch_id':batchId,'sheet_name':g['sheet'],'row_number':0,'cells_json':jsonEncode(g),
+        });
+        legacyLoanCount++;
+      }
+
+      await tx.insert('imported_source_rows',{
+        'batch_id':batchId,'sheet_name':'نذر حضرت مهدی','row_number':0,
+        'cells_json':jsonEncode(package['donations']),
+      });
+      if (grantHistory!=null) {
+        await tx.insert('imported_source_rows',{
+          'batch_id':batchId,'sheet_name':grantHistory['sheet'] as String,
+          'row_number':0,'cells_json':jsonEncode(grantHistory),
+        });
+      }
+      await tx.update('import_batches',{
+        'member_count':memberIds.length+1,
+        'source_row_count':memberIds.length+(package['guarantees'] as List).length+1,
+      },where:'id=?',whereArgs:[batchId]);
+      await tx.insert('app_settings',{'key':'legacy_import_summary','value':jsonEncode({
+        'fundId':fundId,'members':memberIds.length,'transactions':transactionCount,
+        'legacyLoans':legacyLoanCount,'groups':groupIds.length+1,
+      })},conflictAlgorithm:ConflictAlgorithm.replace);
+    });
+  }
+
+  Future<void> _insertLegacyLoan(
+    Transaction tx,int fundId,int? memberId,String borrower,String label,
+    int? principal,int? remaining,String dateRaw,String sheet,int row,
+    String kind,List<dynamic> schedule,{String guarantorName=''}) async {
+    await tx.insert('legacy_loan_records',{
+      'fund_id':fundId,'member_id':memberId,'borrower_name':borrower,
+      'guarantor_name':guarantorName,'loan_label':label,'principal':principal,
+      'remaining':remaining,'issued_at_raw':dateRaw,'source_sheet':sheet,
+      'source_row':row,'record_kind':kind,'schedule_json':jsonEncode(schedule),
+    });
+  }
+
+  int? _number(dynamic value) {
+    if (value is num) return value.round();
+    if (value is Map && value['cached']!=null) return _number(value['cached']);
+    if (value is Map && value['date']!=null) return null;
+    if (value is Map && value['formula']!=null) return null;
+    if (value is String) {
+      final s = _digits(value).replaceAll(',','').replaceAll('٬','').replaceAll(' ','');
+      return int.tryParse(s);
+    }
+    return null;
+  }
+
+  String _digits(String value) {
+    const fa='۰۱۲۳۴۵۶۷۸۹', ar='٠١٢٣٤٥٦٧٨٩', en='0123456789';
+    var result=value;
+    for (var i=0;i<10;i++) {
+      result=result.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);
+    }
+    return result;
+  }
+
+  _ParsedDate? _date(dynamic value) {
+    if (value is Map && value['date'] is String) {
+      final parsed=DateTime.tryParse(value['date'] as String);
+      return parsed==null?null:_ParsedDate(parsed,false);
+    }
+    if (value is! String) return null;
+    final raw=_digits(value.trim());
+    final iso=DateTime.tryParse(raw);
+    if (iso!=null) return _ParsedDate(iso,false);
+    var normalized=raw.replaceAll('‌','').replaceAll(' ','').replaceAll('ك','ک').replaceAll('ي','ی');
+    normalized=normalized.replaceAll('اردیبهشت','اردیبهشت');
+    final monthPattern=_months.keys.map(RegExp.escape).join('|');
+    final match=RegExp('(اول|[0-9]{1,2})($monthPattern)([0-9]{2,4})?').firstMatch(normalized);
+    if (match==null) return null;
+    final day=match.group(1)=='اول'?1:int.tryParse(match.group(1)!);
+    final month=_months[match.group(2)];
+    if (day==null||month==null||day<1||day>31) return null;
+    final yearText=match.group(3);
+    var year=1405;
+    var inferred=true;
+    if (yearText!=null) {
+      year=int.parse(yearText);
+      if (yearText.length==2) year += year>=90?1300:1400;
+      inferred=false;
+    }
+    try {
+      return _ParsedDate(Jalali(year,month,day).toDateTime(),inferred);
+    } catch (_) { return null; }
+  }
+
+
+  Map<String,dynamic> _expand(Map<String,dynamic> mini) {
+    final groups=(mini['groups'] as List).map((g)=>{'name':g[0],'memberCount':g[1]}).toList();
+    final members=(mini['members'] as List).map((m) {
+      final summary=m[3] as List;
+      final shareRows=(m[4] as List).asMap().entries.map((e)=>{'row':e.value.length>2?e.value[2]:e.key+3,'date':e.value[0],'amount':e.value[1]}).toList();
+      final savingRows=(m[5] as List).asMap().entries.map((e)=>{'row':e.key+1,'date':e.value[0],'amount':e.value[1]}).toList();
+      final oldLoans=(m[6] as List).asMap().entries.map((e)=>{'row':e.value.length>4?e.value[4]:e.key+5,'label':e.value[0],'principal':e.value[1],'remaining':e.value[2],'kind':e.value[3]}).toList();
+      final schedules=(m[7] as List).map((s) {
+        final installments=(s[3] as List).asMap().entries.map((e)=>{'row':e.value.length>3?e.value[3]:e.key+19,'label':e.value.length>4?e.value[4]:'قسط ${e.key+1}','amount':e.value[0],'due':e.value[1],'paid':e.value[2]}).toList();
+        return {'startRow':s.length>4?s[4]:16,'date':s[0],'principal':s[1],'remaining':s[2],'installments':installments};
+      }).toList();
+      return {
+        'name':m[0],'sheet':m[1],'group':m[2],
+        'summary':{'share':{'cached':summary[0]},'saving':{'cached':summary[1]},'grant':{'cached':summary[2]},'debt':{'cached':summary[3]},'loanTotal':{'cached':summary.length>4?summary[4]:null}},
+        'shareRows':shareRows,'savingRows':savingRows,'oldLoans':oldLoans,'loanSchedules':schedules,
+      };
+    }).toList();
+    final guarantees=(mini['guarantees'] as List).map((g)=> {
+      'sheet':g[0],'borrower':g[1],'guarantor':g[2],'date':g[3],
+      'principal':g[4],'remaining':g[5],'schedule':g[6],
+    }).toList();
+    final donations=(mini['donations'] as List).asMap().entries.map((e)=> {
+      'row':e.key+1,'date':e.value[0],'amount':e.value[1],'donor':e.value[2],
+    }).toList();
+    final grantRows=(mini['grantHistory'] as List).asMap().entries.map((e)=> {
+      'row':e.value.length>2?e.value[2]:e.key+1,'date':e.value[0],'amount':e.value[1],
+    }).toList();
+    return {
+      'source':mini['source'],'sha256':mini['sha'],'moneyMultiplier':mini['mult'],
+      'groups':groups,'members':members,'guarantees':guarantees,
+      'donations':donations,'donationTotal':mini['donationTotal'],
+      'grantHistory':{'sheet':'بلاعوض های استادحسینی','member':'محمد استادحسینی','rows':grantRows},
+    };
+  }
+
+  int _groupColor(int index) {
+    const colors=[0xFF147D72,0xFF3569A8,0xFF8A5AA6,0xFFB7791F,0xFF477A54];
+    return colors[index%colors.length];
+  }
+}
+
+class _ParsedDate {
+  final DateTime value;
+  final bool inferred;
+  const _ParsedDate(this.value,this.inferred);
+}

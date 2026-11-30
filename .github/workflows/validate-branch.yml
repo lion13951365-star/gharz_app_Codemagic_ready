@@ -1,0 +1,23 @@
+name: SandoghYar Branch Validation
+on:
+  push:
+    branches: [fix-import-and-analyze]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Download PDF font asset
+        run: |
+          mkdir -p assets/fonts
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabicui/NotoNaskhArabicUI%5Bwght%5D.ttf' -o assets/fonts/NotoNaskhArabicUI.ttf
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
