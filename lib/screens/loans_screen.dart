@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../services/credit_service.dart';
@@ -31,6 +32,9 @@ class _LoansScreenState extends State<LoansScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           final loans = snapshot.data ?? [];
+          final currentLoans = loans.where((loan) => loan['is_legacy'] != true).toList();
+          final legacyLoans = loans.where((loan) => loan['is_legacy'] == true && loan['record_kind'] != 'husseinzadeh').toList();
+          final personalLoans = loans.where((loan) => loan['record_kind'] == 'husseinzadeh').toList();
           final overdue = <Map<String, Object?>>[];
           for (final loan in loans) {
             final installments = loan['installments'] as List<Map<String, Object?>>;
@@ -85,7 +89,9 @@ class _LoansScreenState extends State<LoansScreen> {
                   padding: EdgeInsets.all(24),
                   child: Center(child: Text('وامی ثبت نشده است.')),
                 ),
-              ...loans.map((loan) {
+              if (currentLoans.isNotEmpty)
+                const Padding(padding: EdgeInsets.fromLTRB(8, 12, 8, 4), child: Text('وام‌های ثبت‌شده در برنامه', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+              ...currentLoans.map((loan) => {
                 final installments = loan['installments'] as List<Map<String, Object?>>;
                 return Card(
                   child: ExpansionTile(
@@ -105,6 +111,12 @@ class _LoansScreenState extends State<LoansScreen> {
                   ),
                 );
               }),
+              if (legacyLoans.isNotEmpty)
+                const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 4), child: Text('وام‌های صندوق اصلی و سوابق قدیمی', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+              ...legacyLoans.map((loan) => legacyLoanCard(loan, personal: false)),
+              if (personalLoans.isNotEmpty)
+                const Padding(padding: EdgeInsets.fromLTRB(8, 18, 8, 4), child: Text('وام‌های صندوق شخصی آقای حسین‌زاده', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+              ...personalLoans.map((loan) => legacyLoanCard(loan, personal: true)),
             ],
           );
         },
@@ -122,9 +134,59 @@ class _LoansScreenState extends State<LoansScreen> {
     for (final loan in rows) {
       final installments = await db.query('installments', where: 'loan_id=?', whereArgs: [loan['id']], orderBy: 'due_date');
       final remaining = installments.fold<int>(0, (sum, item) => sum + (item['amount'] as int) - (item['paid_amount'] as int));
-      result.add({...loan, 'installments': installments, 'remaining': remaining});
+      result.add({...loan, 'installments': installments, 'remaining': remaining, 'is_legacy': false});
+    }
+    final legacyRows = await db.query(
+      'legacy_loan_records',
+      where: 'fund_id=? AND record_kind IN (?,?)',
+      whereArgs: [widget.fundId, 'legacy', 'husseinzadeh'],
+      orderBy: "CASE WHEN record_kind='husseinzadeh' THEN 1 ELSE 0 END,source_sheet,source_row",
+    );
+    for (final row in legacyRows) {
+      result.add({...row, 'member_name': row['borrower_name'], 'installments': <Map<String,Object?>>[], 'remaining': (row['remaining'] as num?)?.toInt() ?? 0, 'is_legacy': true});
     }
     return result;
+  }
+
+  Widget legacyLoanCard(Map<String,Object?> loan, {required bool personal}) {
+    final principal = (loan['principal'] as num?)?.toInt();
+    final remaining = (loan['remaining'] as num?)?.toInt();
+    final rawSchedule = (loan['schedule_json'] as String?) ?? '[]';
+    List<dynamic> schedule = [];
+    try { schedule = jsonDecode(rawSchedule) as List<dynamic>; } catch (_) {}
+    final source = (loan['source_sheet'] as String?) ?? '';
+    final label = (loan['loan_label'] as String?) ?? 'وام قدیمی';
+    final date = (loan['issued_at_raw'] as String?) ?? '';
+    final guarantor = (loan['guarantor_name'] as String?) ?? '';
+    return Card(
+      child: ExpansionTile(
+        leading: Icon(personal ? Icons.account_balance_wallet_outlined : Icons.history, color: personal ? Colors.blue : null),
+        title: Text((loan['borrower_name'] as String?) ?? 'وام‌گیرنده نامشخص'),
+        subtitle: Text('${personal ? 'صندوق شخصی حسین‌زاده' : 'صندوق اصلی'} • ${source.isEmpty ? label : source} • مانده: ${remaining == null ? 'نامشخص' : money(remaining, widget.currency)}'),
+        children: [
+          ListTile(title: const Text('شرح وام'), subtitle: Text(label)),
+          if (date.isNotEmpty) ListTile(title: const Text('تاریخ ثبت‌شده در اکسل'), subtitle: Text(date)),
+          ListTile(title: const Text('اصل وام'), trailing: Text(principal == null ? 'نامشخص' : money(principal, widget.currency))),
+          ListTile(title: const Text('مانده بدهی'), trailing: Text(remaining == null ? 'نامشخص' : money(remaining, widget.currency))),
+          if (guarantor.isNotEmpty) ListTile(title: const Text('ضامن / توضیحات'), subtitle: Text(guarantor)),
+          if (schedule.isNotEmpty)
+            const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 4), child: Align(alignment: Alignment.centerRight, child: Text('جزئیات ثبت‌شده اقساط', style: TextStyle(fontWeight: FontWeight.bold)))),
+          ...schedule.map((item) {
+            if (item is! Map) return const SizedBox.shrink();
+            final amount = item['amount'];
+            final due = item['due']?.toString() ?? '';
+            final paid = item['paid']?.toString() ?? '';
+            final name = item['label']?.toString() ?? 'قسط';
+            return ListTile(
+              dense: true,
+              title: Text(name),
+              subtitle: Text('سررسید: ${due.isEmpty ? 'ثبت نشده' : due} • پرداخت: ${paid.isEmpty ? 'ثبت نشده' : paid}'),
+              trailing: Text(amount == null ? '—' : money((amount as num).toInt() * 1000, widget.currency)),
+            );
+          }),
+        ],
+      ),
+    );
   }
 
   Future<void> assessMember() async {
