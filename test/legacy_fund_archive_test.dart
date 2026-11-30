@@ -21,6 +21,10 @@ void main() {
     final members = package['members'] as List;
     expect(members.length, 60);
     expect(members.map((m) => m[0]).toSet().length, 60);
+    final memberLoanHistoryCount = members.fold<int>(0, (total, member) =>
+        total + (member[6] as List).length + (member[7] as List).length);
+    expect(memberLoanHistoryCount, greaterThan(5),
+        reason: 'Member-level loan ledgers must be included, not only the five standalone fund loan sheets.');
     expect((package['groups'] as List).length, 4);
     final groupCounts = <String,int>{};
     for (final member in members) {

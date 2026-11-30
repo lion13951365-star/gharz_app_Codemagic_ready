@@ -1,6 +1,398 @@
-import 'package:flutter/material.dart';import '../data/app_database.dart';import '../utils/formatters.dart';
-class MemberDetailScreen extends StatefulWidget{final int fundId,memberId;final String currency;const MemberDetailScreen({super.key,required this.fundId,required this.memberId,required this.currency});@override State<MemberDetailScreen> createState()=>_MemberDetailScreenState();}
-class _MemberDetailScreenState extends State<MemberDetailScreen>{int revision=0;@override Widget build(BuildContext context)=>FutureBuilder<Map<String,Object?>> (key:ValueKey(revision),future:load(),builder:(context,s){if(!s.hasData)return const Scaffold(body:Center(child:CircularProgressIndicator()));final d=s.data!;final m=d['member'] as Map<String,Object?>;final totals=d['totals'] as Map<String,int>;final rows=d['transactions'] as List<Map<String,Object?>>;final loans=d['loans'] as List<Map<String,Object?>>;final legacyLoans=d['legacyLoans'] as List<Map<String,Object?>>;return Scaffold(appBar:AppBar(title:Text(m['name'] as String),actions:[IconButton(onPressed:()=>edit(m),icon:const Icon(Icons.edit))]),body:ListView(padding:const EdgeInsets.all(16),children:[Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('کد عضویت: ${m['code']}'),Text('تماس: ${m['phone']}'),Text('تاریخ عضویت: ${jalali(DateTime.parse(m['joined_at'] as String))}'),Text('وضعیت: ${(m['active'] as int)==1?'فعال':'غیرفعال'}'),if((m['note'] as String).isNotEmpty)Text('توضیحات: ${m['note']}')]))),const SizedBox(height:10),_metric('سهم پرداختی',(totals['share']??0)+(totals['opening_share']??0)-(totals['share_out']??0)),_metric('پس‌انداز خالص',(totals['opening_saving']??0)+(totals['saving_in']??0)-(totals['saving_out']??0)),_metric('بلاعوض',totals['grant']??0),_metric('وام دریافتی',totals['loan_given']??0),_metric('اقساط پرداختی',totals['loan_payment']??0),const SizedBox(height:14),const Text('وام‌ها و مانده اقساط',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),...loans.map((l)=>Card(child:ListTile(title:Text('اصل وام: ${money(l['principal'] as int,widget.currency)}'),subtitle:Text('مانده: ${money(l['remaining'] as int,widget.currency)}'),trailing:Text((l['status'] as String)=='active'?'فعال':'بسته')))),if(legacyLoans.isNotEmpty)const Padding(padding:EdgeInsets.only(top:10,bottom:4),child:Text('سوابق وام و ضمانت منتقل‌شده از اکسل',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))),...legacyLoans.map((l)=>Card(child:ListTile(title:Text(l['loan_label'] as String),subtitle:Text('تاریخ درج‌شده: ${(l['issued_at_raw'] as String).isEmpty?'ثبت نشده':l['issued_at_raw']} • برگه: ${l['source_sheet']}'),trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[Text(l['principal']==null?'اصل نامشخص':money(l['principal'] as int,widget.currency)),Text(l['remaining']==null?'مانده نامشخص':'مانده: ${money(l['remaining'] as int,widget.currency)}',style:const TextStyle(fontSize:11,color:Colors.grey))])))),const SizedBox(height:14),const Text('آخرین تراکنش‌ها',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),...rows.take(50).map((r)=>ListTile(dense:true,title:Text(labels[r['type']]??r['type'] as String),subtitle:Text(jalali(DateTime.parse(r['date'] as String))),trailing:Text(money(r['amount'] as int,widget.currency))))]));});
-Future<Map<String,Object?>> load()async{final db=await AppDatabase.instance.database;final member=(await db.query('members',where:'id=? AND fund_id=?',whereArgs:[widget.memberId,widget.fundId])).first;final tx=await db.query('transactions',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,widget.memberId],orderBy:'date DESC');final totals=<String,int>{};for(final r in tx){final t=r['type'] as String;totals[t]=(totals[t]??0)+(r['amount'] as int);}final loans=await db.query('loans',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,widget.memberId]);final legacyLoans=await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,widget.memberId],orderBy:'source_sheet,source_row');final loanRows=<Map<String,Object?>>[];for(final l in loans){final ins=await db.query('installments',where:'loan_id=?',whereArgs:[l['id']]);final remaining=ins.fold<int>(0,(v,i)=>v+(i['amount'] as int)-(i['paid_amount'] as int));loanRows.add({...l,'remaining':remaining});}return {'member':member,'transactions':tx,'totals':totals,'loans':loanRows,'legacyLoans':legacyLoans};}
-Widget _metric(String title,int amount)=>Card(child:ListTile(title:Text(title),trailing:Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold))));
-Future<void> edit(Map<String,Object?> m)async{final name=TextEditingController(text:m['name'] as String),phone=TextEditingController(text:m['phone'] as String),note=TextEditingController(text:m['note'] as String);final active=(m['active'] as int)==1;final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('ویرایش عضو'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام')),TextField(controller:phone,decoration:const InputDecoration(labelText:'تلفن')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),TextButton(onPressed:()async{await AppDatabase.instance.updateMember(widget.memberId,{'active':active?0:1});if(c.mounted)Navigator.pop(c,true);},child:Text(active?'غیرفعال‌سازی':'فعال‌سازی')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))]));if(ok==true){await AppDatabase.instance.updateMember(widget.memberId,{'name':name.text.trim(),'phone':phone.text.trim(),'note':note.text.trim()});setState(()=>revision++);}name.dispose();phone.dispose();note.dispose();}}
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../data/app_database.dart';
+import '../utils/formatters.dart';
+
+class MemberDetailScreen extends StatefulWidget {
+  final int fundId;
+  final int memberId;
+  final String currency;
+
+  const MemberDetailScreen({
+    super.key,
+    required this.fundId,
+    required this.memberId,
+    required this.currency,
+  });
+
+  @override
+  State<MemberDetailScreen> createState() => _MemberDetailScreenState();
+}
+
+class _MemberDetailScreenState extends State<MemberDetailScreen> {
+  int revision = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, Object?>>(
+      key: ValueKey(revision),
+      future: load(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError || !snapshot.hasData) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('پرونده عضو')),
+            body: Center(child: Text('خطا در دریافت اطلاعات عضو: ${snapshot.error}')),
+          );
+        }
+
+        final data = snapshot.data!;
+        final member = data['member'] as Map<String, Object?>;
+        final totals = data['totals'] as Map<String, int>;
+        final transactions = data['transactions'] as List<Map<String, Object?>>;
+        final loans = data['loans'] as List<Map<String, Object?>>;
+        final legacyLoans = data['legacyLoans'] as List<Map<String, Object?>>;
+
+        final outstandingLoans = <Map<String, Object?>>[
+          ...loans.where((loan) => (loan['remaining'] as int) > 0)
+              .map((loan) => {...loan, 'history_type': 'app'}),
+          ...legacyLoans.where((loan) =>
+              ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
+              .map((loan) => {...loan, 'history_type': 'legacy'}),
+        ];
+
+        // Every newly registered loan is automatically part of the member's
+        // history from the moment it is issued. Closed loans remain here too.
+        final history = <Map<String, Object?>>[
+          ...legacyLoans.map((loan) => {...loan, 'history_type': 'legacy'}),
+          ...loans.map((loan) => {...loan, 'history_type': 'app'}),
+        ]..sort((a, b) {
+            final aDate = (a['history_type'] == 'app'
+                ? a['issued_at']
+                : a['issued_at_raw'])?.toString() ?? '';
+            final bDate = (b['history_type'] == 'app'
+                ? b['issued_at']
+                : b['issued_at_raw'])?.toString() ?? '';
+            return bDate.compareTo(aDate);
+          });
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(member['name'] as String),
+            actions: [
+              IconButton(
+                onPressed: () => edit(member),
+                icon: const Icon(Icons.edit),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('کد عضویت: ${member['code']}'),
+                      Text('تماس: ${member['phone']}'),
+                      Text('تاریخ عضویت: ${jalali(DateTime.parse(member['joined_at'] as String))}'),
+                      Text('وضعیت: ${(member['active'] as int) == 1 ? 'فعال' : 'غیرفعال'}'),
+                      if ((member['note'] as String).isNotEmpty)
+                        Text('توضیحات: ${member['note']}'),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              _metric('سهم پرداختی',
+                  (totals['share'] ?? 0) + (totals['opening_share'] ?? 0) - (totals['share_out'] ?? 0)),
+              _metric('پس‌انداز خالص',
+                  (totals['opening_saving'] ?? 0) + (totals['saving_in'] ?? 0) - (totals['saving_out'] ?? 0)),
+              _metric('بلاعوض', totals['grant'] ?? 0),
+              _metric('کل وام‌های دریافت‌شده', totals['loan_given'] ?? 0),
+              _metric('اقساط پرداختی', totals['loan_payment'] ?? 0),
+              const SizedBox(height: 14),
+              const Text(
+                'وام‌های دارای مانده',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              if (outstandingLoans.isEmpty)
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.check_circle_outline),
+                    title: Text('وام دارای مانده‌ای برای این عضو ثبت نشده است.'),
+                  ),
+                ),
+              ...outstandingLoans.map(_outstandingLoanCard),
+              const SizedBox(height: 14),
+              const Text(
+                'سوابق وام‌های قبلی و جدید عضو',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 4, bottom: 8),
+                child: Text(
+                  'وام‌های منتقل‌شده از اکسل و تمام وام‌هایی که از این پس در برنامه ثبت شوند، خودکار در این فهرست باقی می‌مانند.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              ),
+              if (history.isEmpty)
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.history),
+                    title: Text('هنوز سابقه وامی برای این عضو ثبت نشده است.'),
+                  ),
+                ),
+              ...history.map(_historyLoanCard),
+              const SizedBox(height: 14),
+              const Text(
+                'آخرین تراکنش‌ها',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              ...transactions.take(50).map((row) => ListTile(
+                    dense: true,
+                    title: Text(labels[row['type']] ?? row['type'] as String),
+                    subtitle: Text(jalali(DateTime.parse(row['date'] as String))),
+                    trailing: Text(money(row['amount'] as int, widget.currency)),
+                  )),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<Map<String, Object?>> load() async {
+    final db = await AppDatabase.instance.database;
+    final member = (await db.query(
+      'members',
+      where: 'id=? AND fund_id=?',
+      whereArgs: [widget.memberId, widget.fundId],
+    )).first;
+
+    final transactionRows = await db.query(
+      'transactions',
+      where: 'fund_id=? AND member_id=?',
+      whereArgs: [widget.fundId, widget.memberId],
+      orderBy: 'date DESC,id DESC',
+    );
+    final totals = <String, int>{};
+    for (final row in transactionRows) {
+      final type = row['type'] as String;
+      totals[type] = (totals[type] ?? 0) + (row['amount'] as int);
+    }
+
+    final loanRows = await db.query(
+      'loans',
+      where: 'fund_id=? AND member_id=?',
+      whereArgs: [widget.fundId, widget.memberId],
+      orderBy: 'issued_at DESC',
+    );
+    final loans = <Map<String, Object?>>[];
+    for (final loan in loanRows) {
+      final installments = await db.query(
+        'installments',
+        where: 'loan_id=?',
+        whereArgs: [loan['id']],
+        orderBy: 'due_date',
+      );
+      final remaining = installments.fold<int>(
+        0,
+        (sum, installment) =>
+            sum + (installment['amount'] as int) - (installment['paid_amount'] as int),
+      );
+      loans.add({...loan, 'remaining': remaining, 'installments': installments});
+    }
+
+    final legacyLoans = await db.query(
+      'legacy_loan_records',
+      where: 'fund_id=? AND member_id=?',
+      whereArgs: [widget.fundId, widget.memberId],
+      orderBy: 'source_sheet,source_row',
+    );
+
+    return {
+      'member': member,
+      'transactions': transactionRows,
+      'totals': totals,
+      'loans': loans,
+      'legacyLoans': legacyLoans,
+    };
+  }
+
+  Widget _outstandingLoanCard(Map<String, Object?> loan) {
+    final isLegacy = loan['history_type'] == 'legacy';
+    final principal = (loan['principal'] as num?)?.toInt();
+    final remaining = (loan['remaining'] as num?)?.toInt() ?? 0;
+    final title = isLegacy
+        ? (loan['loan_label'] as String? ?? 'وام قبلی')
+        : 'وام شماره ${loan['id']}';
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.account_balance_wallet_outlined),
+        title: Text(title),
+        subtitle: Text(isLegacy
+            ? 'پرونده اکسل: ${loan['source_sheet']}'
+            : 'وام ثبت‌شده در برنامه'),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(money(remaining, widget.currency)),
+            if (principal != null)
+              Text('اصل: ${money(principal, widget.currency)}',
+                  style: const TextStyle(fontSize: 11, color: Colors.grey)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _historyLoanCard(Map<String, Object?> loan) {
+    final isLegacy = loan['history_type'] == 'legacy';
+    final principal = (loan['principal'] as num?)?.toInt();
+    final remaining = (loan['remaining'] as num?)?.toInt();
+    final date = isLegacy
+        ? ((loan['issued_at_raw'] as String?) ?? '')
+        : _safeJalali(loan['issued_at'] as String?);
+    final status = remaining == null
+        ? 'مانده در فایل ثبت نشده'
+        : remaining > 0
+            ? 'دارای مانده: ${money(remaining, widget.currency)}'
+            : 'تسویه‌شده';
+
+    List<dynamic> schedule = [];
+    if (isLegacy) {
+      try {
+        schedule = jsonDecode((loan['schedule_json'] as String?) ?? '[]') as List<dynamic>;
+      } catch (_) {
+        schedule = [];
+      }
+    }
+
+    return Card(
+      child: ExpansionTile(
+        leading: Icon(isLegacy ? Icons.history : Icons.receipt_long_outlined),
+        title: Text(isLegacy
+            ? ((loan['loan_label'] as String?) ?? 'وام قبلی')
+            : 'وام شماره ${loan['id']}'),
+        subtitle: Text(
+          '${date.isEmpty ? 'تاریخ ثبت نشده' : 'تاریخ: $date'} • $status',
+        ),
+        children: [
+          if (principal != null)
+            ListTile(
+              dense: true,
+              title: const Text('اصل وام'),
+              trailing: Text(money(principal, widget.currency)),
+            ),
+          if (remaining != null)
+            ListTile(
+              dense: true,
+              title: const Text('مانده وام'),
+              trailing: Text(money(remaining, widget.currency)),
+            ),
+          if (isLegacy) ...[
+            ListTile(
+              dense: true,
+              title: const Text('منبع ثبت'),
+              subtitle: Text((loan['source_sheet'] as String?) ?? 'اکسل'),
+            ),
+            if (((loan['guarantor_name'] as String?) ?? '').isNotEmpty)
+              ListTile(
+                dense: true,
+                title: const Text('ضامن / توضیحات'),
+                subtitle: Text(loan['guarantor_name'] as String),
+              ),
+            ...schedule.whereType<Map>().map((item) => ListTile(
+                  dense: true,
+                  title: Text(item['label']?.toString() ?? 'قسط'),
+                  subtitle: Text(
+                    'سررسید: ${item['due'] ?? 'ثبت نشده'} • پرداخت: ${item['paid'] ?? 'ثبت نشده'}',
+                  ),
+                  trailing: Text(item['amount'] == null
+                      ? '—'
+                      : money((item['amount'] as num).toInt() * 1000, widget.currency)),
+                )),
+          ] else
+            ListTile(
+              dense: true,
+              title: const Text('تعداد اقساط'),
+              trailing: Text('${loan['installment_count']}'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _safeJalali(String? value) {
+    if (value == null || value.isEmpty) return '';
+    try {
+      return jalali(DateTime.parse(value));
+    } catch (_) {
+      return value;
+    }
+  }
+
+  Widget _metric(String title, int amount) => Card(
+        child: ListTile(
+          title: Text(title),
+          trailing: Text(
+            money(amount, widget.currency),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+      );
+
+  Future<void> edit(Map<String, Object?> member) async {
+    final name = TextEditingController(text: member['name'] as String);
+    final phone = TextEditingController(text: member['phone'] as String);
+    final note = TextEditingController(text: member['note'] as String);
+    final active = (member['active'] as int) == 1;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('ویرایش عضو'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'نام')),
+            TextField(controller: phone, decoration: const InputDecoration(labelText: 'تلفن')),
+            TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات')),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('انصراف'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await AppDatabase.instance.updateMember(
+                widget.memberId,
+                {'active': active ? 0 : 1},
+              );
+              if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+            },
+            child: Text(active ? 'غیرفعال‌سازی' : 'فعال‌سازی'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('ذخیره'),
+          ),
+        ],
+      ),
+    );
+
+    if (ok == true) {
+      await AppDatabase.instance.updateMember(widget.memberId, {
+        'name': name.text.trim(),
+        'phone': phone.text.trim(),
+        'note': note.text.trim(),
+      });
+      if (mounted) setState(() => revision++);
+    }
+    name.dispose();
+    phone.dispose();
+    note.dispose();
+  }
+}
