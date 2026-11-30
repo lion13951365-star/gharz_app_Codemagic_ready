@@ -286,7 +286,6 @@ class LegacyFundImporter {
         'batch_id':batchId,'sheet_name':'نذر حضرت مهدی','row_number':0,
         'cells_json':jsonEncode(package['donations']),
       });
-      final grantHistory = package['grantHistory'];
       if (grantHistory!=null) {
         await tx.insert('imported_source_rows',{
           'batch_id':batchId,'sheet_name':grantHistory['sheet'] as String,
