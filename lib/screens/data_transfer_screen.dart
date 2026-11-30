@@ -26,14 +26,14 @@ Future<void> exportTransactions(BuildContext c)async{
      final savings=sumType('opening_saving')+sumType('saving_in')-sumType('saving_out');
      final grants=sumType('grant');
      final loans=await db.query('loans',where:'fund_id=? AND member_id=?',whereArgs:[fundId,memberId]);
-     var loanGiven=0,remaining=0;String lastLoanDate='';
+     var loanGiven=0,remaining=0,legacyRemaining=0;String lastLoanDate='';
      for(final loan in loans){
        loanGiven+=(loan['principal'] as num).toInt();
        lastLoanDate=loan['issued_at'] as String;
        final ins=await db.query('installments',where:'loan_id=?',whereArgs:[loan['id']]);
        remaining+=ins.fold<int>(0,(a,x)=>a+(x['amount'] as num).toInt()-(x['paid_amount'] as num).toInt());
      }
-     final legacy=await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[fundId,memberId]);for(final old in legacy){loanGiven+=(old['principal'] as num?)?.toInt()??0;remaining+=(old['remaining'] as num?)?.toInt()??0;if((old['issued_at_raw'] as String?)?.isNotEmpty==true)lastLoanDate=old['issued_at_raw'] as String;}gShares+=shares;gSavings+=savings;gGrants+=grants;gLoans+=loanGiven;gDebt+=remaining;
+     final legacy=await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[fundId,memberId]);for(final old in legacy){loanGiven+=(old['principal'] as num?)?.toInt()??0;legacyRemaining+=(old['remaining'] as num?)?.toInt()??0;if((old['issued_at_raw'] as String?)?.isNotEmpty==true)lastLoanDate=old['issued_at_raw'] as String;}final openingDebt=sumType('opening_loan');remaining=openingDebt>0?openingDebt:legacyRemaining;gShares+=shares;gSavings+=savings;gGrants+=grants;gLoans+=loanGiven;gDebt+=remaining;
      sheet.appendRow([IntCellValue(i+1),TextCellValue(m['name'] as String),IntCellValue(shares),IntCellValue(savings),IntCellValue(grants),TextCellValue(lastLoanDate),IntCellValue(remaining),IntCellValue(loanGiven)]);
    }
    sheet.appendRow([TextCellValue('جمع گروه'),TextCellValue(''),IntCellValue(gShares),IntCellValue(gSavings),IntCellValue(gGrants),TextCellValue(''),IntCellValue(gDebt),IntCellValue(gLoans)]);
