@@ -86,7 +86,7 @@ class _LoansScreenState extends State<LoansScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.account_balance_wallet_outlined),
                   title: Text('وام‌های دارای مانده اعضا: ${faDigits(activeMemberLoanCount.toString())}'),
-                  subtitle: Text('مانده مجموع وام اعضا: ${money(activeMemberLoanBalance, widget.currency)}\\nاین آمار شامل وام‌های قدیمی واردشده از اکسل و وام‌های ثبت‌شده در برنامه است.'),
+                  subtitle: Text('مانده مجموع وام اعضا: ${money(activeMemberLoanBalance, widget.currency)}\nاین آمار شامل وام‌های قدیمی واردشده از اکسل و وام‌های ثبت‌شده در برنامه است.'),
                   isThreeLine: true,
                 ),
               ),
