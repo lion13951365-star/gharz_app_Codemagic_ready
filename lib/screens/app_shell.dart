@@ -14,6 +14,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
       padding:const EdgeInsets.all(16),
       children:[
         fundPicker(),
+        Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:const Text('مدیریت حساب‌های صندوق',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:const Text('تعریف حساب، مشاهده موجودی و انتقال وجه'),trailing:const Icon(Icons.chevron_left),onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>AccountsScreen(fundId:fundId!,currency:currency,onChanged:reload)));})),
         const SizedBox(height:14),
         Container(
           padding:const EdgeInsets.all(22),
