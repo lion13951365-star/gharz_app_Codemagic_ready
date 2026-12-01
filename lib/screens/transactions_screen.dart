@@ -195,6 +195,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         await AppDatabase.instance.addTransaction(
           fundId: widget.fundId,
           memberId: memberId,
+          accountId: selectedAccountId,
           type: type,
           amount: amount,
           date: date,
