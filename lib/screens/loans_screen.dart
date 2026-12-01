@@ -79,7 +79,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;
           if(x is! Map||x['due']==null)continue;
           final d=_date(x['due'].toString());
           final paid=x['paid']?.toString()??'';
-          if(d!=null&&(next==null||d.isBefore(next)))next=d;
+          if(d!=null&&paid.trim().isEmpty&&(next==null||d.isBefore(next)))next=d;
           if(d!=null&&paid.trim().isEmpty&&d.isBefore(DateTime.now())){
             final amount=(x['amount'] as num?)?.toInt()??0;
             if(amount>0)lateRows.add({'due_date':d.toIso8601String(),'unpaid':amount*1000});
