@@ -41,6 +41,8 @@ Future<int> totalLoansIssued(int fundId)async{
  final d=await database;
  final appRows=await d.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
  var total=(appRows.first['total'] as num).toInt();
+ final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
+ total+=(ordinaryRows.first['total'] as num).toInt();
  final batches=await d.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
  if(batches.isNotEmpty){
   final rows=await d.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
