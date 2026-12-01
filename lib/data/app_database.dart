@@ -39,10 +39,17 @@ Future<void> payInstallment(int id,int amount,DateTime date)async{final db=await
 
 Future<int> totalLoansIssued(int fundId)async{
  final d=await database;
+ // Loans issued over the fund's lifetime: current app loans, all imported
+ // main-fund/personal loan ledgers, and each member's historical loan total.
+ // Repayments are deliberately not subtracted from this lifetime figure.
  final appRows=await d.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
  var total=(appRows.first['total'] as num).toInt();
  final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
  total+=(ordinaryRows.first['total'] as num).toInt();
+ // The ten Hussein Zadeh personal-fund ledgers were imported under their
+ // own record_kind and were missing from the previous total.
+ final personalRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND record_kind='husseinzadeh'",[fundId]);
+ total+=(personalRows.first['total'] as num).toInt();
  final batches=await d.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
  if(batches.isNotEmpty){
   final rows=await d.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
