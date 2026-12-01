@@ -130,7 +130,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                     title: Text('هنوز سابقه وامی برای این عضو ثبت نشده است.'),
                   ),
                 ),
-              if (legacyLoanTotal > 0) Card(child: ListTile(leading: const Icon(Icons.history), title: const Text('جمع کل وام‌های قبلی طبق فایل اکسل'), subtitle: const Text('سوابق قدیمی به‌صورت یک مبلغ تجمیعی نمایش داده می‌شود.'), trailing: Text(money(legacyLoanTotal, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)))),\n              ...history.map(_historyLoanCard),
+              if (legacyLoanTotal > 0) Card(child: ListTile(leading: const Icon(Icons.history), title: const Text('جمع کل وام‌های قبلی طبق فایل اکسل'), subtitle: const Text('سوابق قدیمی به‌صورت یک مبلغ تجمیعی نمایش داده می‌شود.'), trailing: Text(money(legacyLoanTotal, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)))),
+              ...history.map(_historyLoanCard),
               const SizedBox(height: 14),
               const Text(
                 'آخرین تراکنش‌ها',
