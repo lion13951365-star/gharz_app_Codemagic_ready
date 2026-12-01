@@ -60,6 +60,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           appBar: AppBar(
             title: Text(member['name'] as String),
             actions: [
+              IconButton(tooltip: 'ثبت واریزی یا اصلاح مانده', onPressed: () => addFinancialEntry(member), icon: const Icon(Icons.add_card)),
               IconButton(
                 onPressed: () => edit(member),
                 icon: const Icon(Icons.edit),
@@ -90,7 +91,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                   (totals['share'] ?? 0) + (totals['opening_share'] ?? 0) - (totals['share_out'] ?? 0)),
               _metric('پس‌انداز خالص',
                   (totals['opening_saving'] ?? 0) + (totals['saving_in'] ?? 0) - (totals['saving_out'] ?? 0)),
-              _metric('بلاعوض', totals['grant'] ?? 0),
+              _metric('بلاعوض', (totals['grant'] ?? 0) - (totals['grant_out'] ?? 0)),
               _metric('کل وام‌های دریافت‌شده', cumulativeLoanTotal),
               _metric('اقساط پرداختی', totals['loan_payment'] ?? 0),
               const SizedBox(height: 14),
@@ -350,6 +351,31 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           ),
         ),
       );
+
+  Future<void> addFinancialEntry(Map<String,Object?> member) async {
+    const choices={'share':'سهم ماهانه','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض جدید','grant_out':'اصلاح کاهشی بلاعوض'};
+    var type='share';
+    final amount=TextEditingController();
+    final note=TextEditingController();
+    var date=DateTime.now();
+    final ok=await showDialog<bool>(context:context,builder:(dialogContext)=>StatefulBuilder(builder:(dialogContext,setDialogState)=>AlertDialog(
+      title:const Text('ثبت واریزی یا اصلاح مالی عضو'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(initialValue:type,decoration:const InputDecoration(labelText:'نوع عملیات'),items:choices.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),onChanged:(v)=>setDialogState(()=>type=v??type)),
+        TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),
+        TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
+        OutlinedButton(onPressed:()async{final picked=await showDatePicker(context:dialogContext,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialogState(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ثبت'))],
+    )));
+    var raw=amount.text.trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+    final value=int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''));
+    if(ok==true&&value!=null&&value>0){
+      await AppDatabase.instance.addTransaction(fundId:widget.fundId,memberId:widget.memberId,type:type,amount:value,date:date,note:note.text.trim(),method:'ثبت از پرونده عضو');
+      if(mounted)setState(()=>revision++);
+    }
+    amount.dispose();note.dispose();
+  }
 
   Future<void> edit(Map<String, Object?> member) async {
     final name = TextEditingController(text: member['name'] as String);
