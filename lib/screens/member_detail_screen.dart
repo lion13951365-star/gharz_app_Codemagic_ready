@@ -47,9 +47,26 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final totals = data['totals'] as Map<String, int>;
         final transactions = data['transactions'] as List<Map<String, Object?>>;
         final loans = data['loans'] as List<Map<String, Object?>>;
+        final legacyLoans = data['legacyLoans'] as List<Map<String, Object?>>;
 
-        final outstandingLoans = loans.where((loan) => (loan['remaining'] as int) > 0)
-            .map((loan) => {...loan, 'history_type': 'app'}).toList();
+        final outstandingLoans = <Map<String, Object?>>[
+          ...loans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
+              .map((loan) => {...loan, 'history_type': 'app'}),
+          ...legacyLoans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
+              .map((loan) => {...loan, 'history_type': 'legacy'}),
+        ];
+        // The imported opening_loan transaction is the authoritative member-level
+        // balance from the Excel summary. Show it as a fallback only when no
+        // individual imported loan row carries a remaining balance, avoiding duplicates.
+        final openingLoanBalance = totals['opening_loan'] ?? 0;
+        if (outstandingLoans.isEmpty && openingLoanBalance > 0) {
+          outstandingLoans.add({
+            'history_type': 'legacy',
+            'loan_label': 'مانده بدهی فعلی طبق خلاصه اکسل',
+            'source_sheet': 'خلاصه اطلاعات عضو',
+            'remaining': openingLoanBalance,
+          });
+        }
 
         final legacyLoanTotal = (data['legacyLoanTotal'] as int?) ?? 0;
         // Only loans created in the app are listed individually and receive their own loan number.
