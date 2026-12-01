@@ -194,6 +194,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       orderBy: 'source_sheet,source_row',
     );
     var legacyLoanTotal = 0;
+    var hasLegacyLoanSummary = false;
     final batches = await db.query('import_batches', where: 'source_key=?', whereArgs: ['fund-imam-hasan-1405-v1'], limit: 1);
     if (batches.isNotEmpty) {
       final sourceRows = await db.query('imported_source_rows', where: 'batch_id=? AND row_number=0', whereArgs: [batches.first['id']]);
@@ -206,13 +207,13 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             dynamic raw = summary?['loanTotal'];
             while (raw is Map) { raw = raw['cached']; }
             final value = raw is num ? raw.toInt() : int.tryParse((raw?.toString() ?? '').replaceAll(',', '').replaceAll('٬', ''));
-            if (value != null) legacyLoanTotal = value * 1000;
+            if (value != null) { legacyLoanTotal = value * 1000; hasLegacyLoanSummary = true; }
             break;
           }
         } catch (_) {}
       }
     }
-    if (legacyLoanTotal == 0) {
+    if (!hasLegacyLoanSummary) {
       legacyLoanTotal = legacyLoans.fold<int>(0, (sum, row) => sum + ((row['principal'] as num?)?.toInt() ?? 0));
     }
 
