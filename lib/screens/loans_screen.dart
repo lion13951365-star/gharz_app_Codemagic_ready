@@ -176,6 +176,8 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
   }
 
   Future<void> pay(Map<String, Object?> installment) async {
+    final accountRows=await AppDatabase.instance.accounts(widget.fundId);
+    var selectedAccountId=accountRows.isEmpty?await AppDatabase.instance.defaultAccountId(widget.fundId):accountRows.first['id'] as int;
     final controller = TextEditingController();
     final remaining = (installment['amount'] as int) - (installment['paid_amount'] as int);
     final confirmed = await showDialog<bool>(
@@ -204,6 +206,8 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
 
   Future<void> addLoan() async {
     final members = await AppDatabase.instance.members(widget.fundId);
+    final accountRows=await AppDatabase.instance.accounts(widget.fundId);
+    var selectedAccountId=accountRows.isEmpty?await AppDatabase.instance.defaultAccountId(widget.fundId):accountRows.first['id'] as int;
     if (!mounted) return;
     if (members.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ابتدا عضو اضافه کنید.')));
@@ -228,6 +232,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
                   items: members.map((member) => DropdownMenuItem(value: member['id'] as int, child: Text(member['name'] as String))).toList(),
                   onChanged: (value) => setDialogState(() => memberId = value ?? memberId),
                 ),
+                DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب پرداخت وام'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialogState(()=>selectedAccountId=v??selectedAccountId)),
                 TextField(controller: amountController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ وام')),
                 TextField(controller: countController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد اقساط')),
                 TextField(controller: intervalController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'فاصله اقساط به ماه')),
