@@ -43,7 +43,9 @@ Future<int> totalLoansIssued(int fundId)async{
  final batches=await d.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
  if(batches.isNotEmpty){
   final rows=await d.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
-  for(final row in rows){try{final payload=jsonDecode(row['cells_json'] as String) as Map<String,dynamic>;final summary=payload['summary'] as Map<String,dynamic>?;final raw=(summary?['loanTotal'] as Map?)?['cached'];if(raw is num)total+=raw.toInt()*1000;}catch(_){}}
+  final memberRows=await d.query('members',columns:['name'],where:'fund_id=?',whereArgs:[fundId]);
+  final names=memberRows.map((x)=>(x['name'] as String).replaceAll(' ','').replaceAll('‌','')).toSet();
+  for(final row in rows){try{final payload=jsonDecode(row['cells_json'] as String) as Map<String,dynamic>;final name=(payload['name']?.toString()??'').replaceAll(' ','').replaceAll('‌','');if(!names.contains(name))continue;final summary=payload['summary'] as Map<String,dynamic>?;final raw=(summary?['loanTotal'] as Map?)?['cached'];if(raw is num)total+=raw.toInt()*1000;}catch(_){}}
  }
  return total;
 }
