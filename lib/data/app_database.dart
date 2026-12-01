@@ -62,10 +62,19 @@ Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? 
   final id=member['id'] as int;
   final summaryRows=await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM transactions WHERE fund_id=? AND member_id=? AND type='opening_loan'",[fundId,id]);
   final summaryBalance=(summaryRows.first['total'] as num).toInt();
-  if(summaryBalance<=0)continue;
   final details=await d.query('legacy_loan_records',where:"fund_id=? AND member_id=? AND record_kind='legacy'",whereArgs:[fundId,id],orderBy:'source_sheet,source_row');
   final hasCompleteDetails=details.isNotEmpty&&details.every((row)=>row['remaining']!=null);
   final detailBalance=details.fold<int>(0,(sum,row)=>sum+((row['remaining'] as num?)?.toInt()??0));
+  if(summaryBalance<=0){
+   if(detailBalance>0)result.add({
+    'fund_id':fundId,'member_id':id,'member_name':member['name'],'borrower_name':member['name'],
+    'loan_label':'مغایرت در مانده وام','principal':null,'remaining':0,
+    'issued_at_raw':'','source_sheet':'خلاصه اطلاعات عضو','source_row':0,
+    'record_kind':'legacy_summary','schedule_json':'[]','is_summary':true,
+    'detail_balance':detailBalance,'detail_mismatch':true,'is_conflict_only':true,
+   });
+   continue;
+  }
   if(hasCompleteDetails&&detailBalance==summaryBalance){
    result.addAll(details.where((row)=>((row['remaining'] as num?)?.toInt()??0)>0).map((row)=>{...row,'member_name':member['name'],'is_summary':false}));
   }else{
