@@ -38,9 +38,7 @@ class _LoansScreenState extends State<LoansScreen> {
           final memberLegacyLoans = legacyLoans.where((loan) => loan['member_id'] != null).toList();
           final fundLedgerLoans = legacyLoans.where((loan) => loan['member_id'] == null).toList();
           final activeCurrentLoans = currentLoans.where((loan) => (loan['remaining'] as int) > 0).toList();
-          final previousCurrentLoans = currentLoans.where((loan) => (loan['remaining'] as int) <= 0).toList();
           final activeMemberLegacyLoans = memberLegacyLoans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) > 0).toList();
-          final previousMemberLegacyLoans = memberLegacyLoans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) <= 0).toList();
           final activeMemberLoanCount = activeCurrentLoans.length + activeMemberLegacyLoans.length;
           final activeMemberLoanBalance = activeCurrentLoans.fold<int>(0, (sum, loan) => sum + (loan['remaining'] as int)) +
               activeMemberLegacyLoans.fold<int>(0, (sum, loan) => sum + ((loan['remaining'] as num?)?.toInt() ?? 0));
