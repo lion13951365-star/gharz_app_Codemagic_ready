@@ -35,7 +35,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             itemBuilder: (context, index) {
               final row = rows[index];
               final type = row['type'] as String;
-              final outgoing = {'saving_out', 'loan_given', 'loan_payment', 'adjustment_out'}.contains(type);
+              final outgoing = {'saving_out', 'share_out', 'grant_out', 'loan_given', 'adjustment_out'}.contains(type);
               return Card(
                 child: ListTile(
                   leading: CircleAvatar(
