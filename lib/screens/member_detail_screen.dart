@@ -57,21 +57,10 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               .map((loan) => {...loan, 'history_type': 'legacy'}),
         ];
 
-        // Every newly registered loan is automatically part of the member's
-        // history from the moment it is issued. Closed loans remain here too.
-        final history = <Map<String, Object?>>[
-          ...legacyLoans.map((loan) => {...loan, 'history_type': 'legacy'}),
-          ...loans.map((loan) => {...loan, 'history_type': 'app'}),
-        ]..sort((a, b) {
-            final aDate = (a['history_type'] == 'app'
-                ? a['issued_at']
-                : a['issued_at_raw'])?.toString() ?? '';
-            final bDate = (b['history_type'] == 'app'
-                ? b['issued_at']
-                : b['issued_at_raw'])?.toString() ?? '';
-            return bDate.compareTo(aDate);
-          });
-
+        final legacyLoanTotal = (data['legacyLoanTotal'] as int?) ?? 0;
+        // Only loans created in the app are listed individually and receive their own loan number.
+        final history = loans;
+        
         return Scaffold(
           appBar: AppBar(
             title: Text(member['name'] as String),
@@ -141,7 +130,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                     title: Text('هنوز سابقه وامی برای این عضو ثبت نشده است.'),
                   ),
                 ),
-              ...history.map(_historyLoanCard),
+              if (legacyLoanTotal > 0) Card(child: ListTile(leading: const Icon(Icons.history), title: const Text('جمع کل وام‌های قبلی طبق فایل اکسل'), subtitle: const Text('سوابق قدیمی به‌صورت یک مبلغ تجمیعی نمایش داده می‌شود.'), trailing: Text(money(legacyLoanTotal, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)))),\n              ...history.map(_historyLoanCard),
               const SizedBox(height: 14),
               const Text(
                 'آخرین تراکنش‌ها',
@@ -208,9 +197,30 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       whereArgs: [widget.fundId, widget.memberId],
       orderBy: 'source_sheet,source_row',
     );
+    var legacyLoanTotal = 0;
+    final batches = await db.query('import_batches', where: 'source_key=?', whereArgs: ['fund-imam-hasan-1405-v1'], limit: 1);
+    if (batches.isNotEmpty) {
+      final sourceRows = await db.query('imported_source_rows', where: 'batch_id=? AND row_number=0', whereArgs: [batches.first['id']]);
+      String normalize(String value) => value.replaceAll(' ', '').replaceAll('‌', '').trim();
+      for (final source in sourceRows) {
+        try {
+          final payload = jsonDecode(source['cells_json'] as String) as Map<String,dynamic>;
+          if (normalize(payload['name']?.toString() ?? '') == normalize(member['name'] as String)) {
+            final summary = payload['summary'] as Map<String,dynamic>?;
+            final raw = (summary?['loanTotal'] as Map?)?['cached'];
+            if (raw is num) legacyLoanTotal = raw.toInt() * 1000;
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+    if (legacyLoanTotal == 0) {
+      legacyLoanTotal = legacyLoans.fold<int>(0, (sum, row) => sum + ((row['principal'] as num?)?.toInt() ?? 0));
+    }
 
     return {
       'member': member,
+      'legacyLoanTotal': legacyLoanTotal,
       'transactions': transactionRows,
       'totals': totals,
       'loans': loans,
