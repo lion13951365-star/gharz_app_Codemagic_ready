@@ -59,7 +59,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
 
         final legacyLoanTotal = (data['legacyLoanTotal'] as int?) ?? 0;
         // Only loans created in the app are listed individually and receive their own loan number.
-        final history = loans;
+        final history = loans;\n        final cumulativeLoanTotal = legacyLoanTotal + loans.fold<int>(0, (sum, loan) => sum + ((loan['principal'] as num?)?.toInt() ?? 0));
         
         return Scaffold(
           appBar: AppBar(
@@ -96,7 +96,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               _metric('پس‌انداز خالص',
                   (totals['opening_saving'] ?? 0) + (totals['saving_in'] ?? 0) - (totals['saving_out'] ?? 0)),
               _metric('بلاعوض', totals['grant'] ?? 0),
-              _metric('کل وام‌های دریافت‌شده', totals['loan_given'] ?? 0),
+              _metric('کل وام‌های دریافت‌شده', cumulativeLoanTotal),
               _metric('اقساط پرداختی', totals['loan_payment'] ?? 0),
               const SizedBox(height: 14),
               const Text(
