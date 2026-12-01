@@ -402,6 +402,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   }
 
   Future<void> addFinancialEntry() async {
+    final accountRows=await AppDatabase.instance.accounts(widget.fundId);
+    int? selectedAccountId=accountRows.isEmpty?await AppDatabase.instance.defaultAccountId(widget.fundId):accountRows.first['id'] as int;
     final db=await AppDatabase.instance.database;
     final options=await db.rawQuery('SELECT i.*,l.id loan_id FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=? AND l.member_id=? AND i.paid_amount<i.amount ORDER BY i.due_date',[widget.fundId,widget.memberId]);
     final paymentOptions=options.map((x)=>({...x,'remaining':(x['amount'] as int)-(x['paid_amount'] as int)})).toList();
@@ -415,6 +417,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       title:const Text('ثبت واریزی یا اصلاح مالی عضو'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(initialValue:type,decoration:const InputDecoration(labelText:'نوع عملیات'),items:choices.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),onChanged:(v)=>setDialogState(()=>type=v??type)),
+        DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialogState(()=>selectedAccountId=v??selectedAccountId)),
         if(type=='loan_payment')DropdownButtonFormField<int>(initialValue:installmentId,decoration:const InputDecoration(labelText:'قسط وام'),items:paymentOptions.map((x)=>DropdownMenuItem(value:x['id'] as int,child:Text('وام ${x['loan_id']} • ${jalali(DateTime.parse(x['due_date'] as String))} • ${money(x['remaining'] as int,widget.currency)}'))).toList(),onChanged:(v)=>setDialogState(()=>installmentId=v)),
         TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
@@ -427,9 +430,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     if(ok==true&&value!=null&&value>0){
       if(type=='loan_payment'){
         final matches=paymentOptions.where((x)=>x['id']==installmentId).toList();
-        if(matches.isNotEmpty&&value<=(matches.first['remaining'] as int))await AppDatabase.instance.payInstallment(installmentId!,value,date);
+        if(matches.isNotEmpty&&value<=(matches.first['remaining'] as int))await AppDatabase.instance.payInstallment(installmentId!,value,date,accountId:selectedAccountId);
       }else{
-        await AppDatabase.instance.addTransaction(fundId:widget.fundId,memberId:widget.memberId,type:type,amount:value,date:date,note:note.text.trim(),method:'ثبت از پرونده عضو');
+        await AppDatabase.instance.addTransaction(fundId:widget.fundId,memberId:widget.memberId,accountId:selectedAccountId,type:type,amount:value,date:date,note:note.text.trim(),method:'ثبت از پرونده عضو');
       }
       if(mounted)setState(()=>revision++);
     }
