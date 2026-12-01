@@ -86,6 +86,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   Future<void> add() async {
     final members = await AppDatabase.instance.members(widget.fundId);
+    final db=await AppDatabase.instance.database;
+    final loanRows=await db.rawQuery('SELECT i.*,l.id loan_id,m.name member_name FROM installments i JOIN loans l ON l.id=i.loan_id JOIN members m ON m.id=l.member_id WHERE l.fund_id=? AND i.paid_amount<i.amount ORDER BY i.due_date',[widget.fundId]);
+    final paymentOptions=loanRows.map((x)=>({...x,'remaining':(x['amount'] as int)-(x['paid_amount'] as int)})).toList();
     if (!mounted) return;
     final amountController = TextEditingController();
     final periodController = TextEditingController();
@@ -95,12 +98,15 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       'saving_in': 'واریز پس‌انداز',
       'saving_out': 'برداشت پس‌انداز',
       'grant': 'بلاعوض',
+      'grant_out': 'اصلاح کاهشی بلاعوض',
+      'loan_payment': 'پرداخت قسط وام',
       'adjustment_in': 'اصلاحیه افزایشی',
       'adjustment_out': 'اصلاحیه کاهشی',
     };
     var type = 'share';
     var method = 'نقدی';
     int? memberId;
+    int? selectedInstallmentId;
     var date = DateTime.now();
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -121,6 +127,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   items: types.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
                   onChanged: (value) => setSheetState(() => type = value ?? type),
                 ),
+                if(type=='loan_payment')
+                  DropdownButtonFormField<int?>(
+                    initialValue:selectedInstallmentId,
+                    decoration:const InputDecoration(labelText:'قسط / عضو'),
+                    items:paymentOptions.map((x)=>DropdownMenuItem<int?>(value:x['id'] as int,child:Text('${x['member_name']} • وام ${x['loan_id']} • ${money(x['remaining'] as int,widget.currency)}'))).toList(),
+                    onChanged:(value)=>setSheetState(()=>selectedInstallmentId=value),
+                  ),
+                if(type!='loan_payment')
                 DropdownButtonFormField<int?>(
                   initialValue: memberId,
                   decoration: const InputDecoration(labelText: 'عضو'),
@@ -153,8 +167,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 FilledButton(
                   onPressed: () {
                     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
-                    if (amount == null || amount <= 0 || (type.startsWith('adjustment') && noteController.text.trim().isEmpty)) {
-                      ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(content: Text('مبلغ معتبر وارد کنید؛ برای اصلاحیه توضیح الزامی است.')));
+                    final selected=paymentOptions.where((x)=>x['id']==selectedInstallmentId).firstOrNull;
+                    if (amount == null || amount <= 0 || (type=='loan_payment'&&(selected==null||amount>(selected['remaining'] as int))) || (type.startsWith('adjustment') && noteController.text.trim().isEmpty)) {
+                      ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(content: Text('مبلغ معتبر وارد کنید؛ قسط وام را انتخاب کنید و مبلغ از مانده قسط بیشتر نباشد.')));
                       return;
                     }
                     Navigator.pop(sheetContext, true);
@@ -169,16 +184,20 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
     if (confirmed == true && amount != null && amount > 0) {
-      await AppDatabase.instance.addTransaction(
-        fundId: widget.fundId,
-        memberId: memberId,
-        type: type,
-        amount: amount,
-        date: date,
-        period: periodController.text,
-        method: method,
-        note: noteController.text,
-      );
+      if(type=='loan_payment'){
+        if(selectedInstallmentId!=null)await AppDatabase.instance.payInstallment(selectedInstallmentId!,amount,date);
+      }else{
+        await AppDatabase.instance.addTransaction(
+          fundId: widget.fundId,
+          memberId: memberId,
+          type: type,
+          amount: amount,
+          date: date,
+          period: periodController.text,
+          method: method,
+          note: noteController.text,
+        );
+      }
       if (mounted) setState(() => revision++);
       widget.onChanged();
     }
