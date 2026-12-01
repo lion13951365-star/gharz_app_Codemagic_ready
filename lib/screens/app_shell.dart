@@ -101,8 +101,9 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           crossAxisCount:2,
           childAspectRatio:1.55,
           children:[
-            stat('سهم، بلاعوض و نذر',r['shareGrant']??0,Icons.calendar_month),
-            stat('پس‌انداز خالص',r['saving']??0,Icons.savings),
+            stat('سهم و نذر',(r['shareGrant']??0)-(r['grantTotal']??0),Icons.calendar_month),
+            stat('بلاعوض صندوق',r['grantTotal']??0,Icons.volunteer_activism,onTap:()=>showMemberBalances('grant')),
+            stat('پس‌انداز خالص',r['saving']??0,Icons.savings,onTap:()=>showMemberBalances('saving')),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
             stat('مانده وام صندوق اصلی',r['ordinaryLoanDebt']??0,Icons.account_balance),
           ],
@@ -154,5 +155,18 @@ Future<void> _editFundControl()async{
   }
   bank.dispose();unclaimed.dispose();personal.dispose();
 }
-Widget stat(String label,int value,IconData icon)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:Theme.of(context).colorScheme.primary),Text(money(value,currency),style:const TextStyle(fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),Text(label,style:const TextStyle(color:Colors.grey,fontSize:12))])));
+Widget stat(String label,int value,IconData icon,{VoidCallback? onTap})=>Card(child:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:Theme.of(context).colorScheme.primary),Text(money(value,currency),style:const TextStyle(fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),Row(children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.grey,fontSize:12))),if(onTap!=null)const Icon(Icons.chevron_left,size:17,color:Colors.grey)])]))));
+Future<void> showMemberBalances(String type)async{
+ final rows=await AppDatabase.instance.memberBalancesByType(fundId!,type);
+ if(!mounted)return;
+ final title=type=='grant'?'اعضای دارای بلاعوض':'اعضای دارای پس‌انداز خالص';
+ await showDialog<void>(context:context,builder:(c)=>AlertDialog(
+  title:Text(title),
+  content:SizedBox(width:340,height:360,child:rows.isEmpty?const Center(child:Text('موردی برای نمایش وجود ندارد.')):ListView.separated(
+   itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),
+   itemBuilder:(_,i)=>ListTile(dense:true,title:Text(rows[i]['name'] as String),trailing:Text(money((rows[i]['total'] as num).toInt(),currency),style:const TextStyle(fontWeight:FontWeight.bold))),
+  )),
+  actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))],
+ ));
+}
 Widget fundPicker()=>FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.funds(),builder:(context,s){final fs=s.data??[];return DropdownButtonFormField<int>(value:fundId,decoration:const InputDecoration(labelText:'صندوق فعال'),items:fs.map((f)=>DropdownMenuItem(value:f['id'] as int,child:Text(f['name'] as String))).toList(),onChanged:(v){if(v!=null)setState((){fundId=v;currency=fs.firstWhere((f)=>f['id']==v)['currency'] as String;revision++;});});});}
