@@ -47,7 +47,6 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final totals = data['totals'] as Map<String, int>;
         final transactions = data['transactions'] as List<Map<String, Object?>>;
         final loans = data['loans'] as List<Map<String, Object?>>;
-        final legacyLoans = data['legacyLoans'] as List<Map<String, Object?>>;
 
         final outstandingLoans = loans.where((loan) => (loan['remaining'] as int) > 0)
             .map((loan) => {...loan, 'history_type': 'app'}).toList();
