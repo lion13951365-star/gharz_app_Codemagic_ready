@@ -41,13 +41,13 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
                 Row(
                   children:[
                     const Expanded(child:Text('کنترل تطبیق حساب صندوق',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16))),
-                    IconButton(onPressed:_editFundControl,icon:const Icon(Icons.edit_outlined),tooltip:'ویرایش موجودی بانک و تعدیلات'),
+                    IconButton(onPressed:_editFundControl,icon:const Icon(Icons.edit_outlined),tooltip:'ویرایش موجودی کل حساب‌ها و تعدیلات'),
                   ],
                 ),
                 ListTile(
                   dense:true,
                   contentPadding:EdgeInsets.zero,
-                  title:const Text('موجودی واقعی بانک'),
+                  title:const Text('موجودی کل حساب‌ها'),
                   trailing:Text(money(r['bankBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
                 ),
                 ListTile(
@@ -123,12 +123,12 @@ Future<void> _editFundControl()async{
   final ok=await showDialog<bool>(
     context:context,
     builder:(x)=>AlertDialog(
-      title:const Text('تنظیم مبالغ کنترلی صندوق'),
+      title:const Text('تنظیم موجودی حساب‌ها و مبالغ کنترلی'),
       content:SingleChildScrollView(
         child:Column(
           mainAxisSize:MainAxisSize.min,
           children:[
-            TextField(controller:bank,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'موجودی واقعی بانک ($currency)')),
+            TextField(controller:bank,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'موجودی کل حساب‌ها ($currency)')),
             TextField(controller:unclaimed,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'پول‌های بی‌صاحب / تعدیلات ($currency)')),
             TextField(controller:personal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه اولیه صندوق شخصی حسین‌زاده ($currency)')),
           ],
