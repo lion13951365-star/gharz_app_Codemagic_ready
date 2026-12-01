@@ -55,7 +55,9 @@ class LegacyLoansScreen extends StatelessWidget {
     final total=await AppDatabase.instance.totalLoansIssued(fundId);
     final appRows=await db.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
     final current=(appRows.first['total'] as num).toInt();
+    final ordinaryRows=await db.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
+    final ordinary=(ordinaryRows.first['total'] as num).toInt();
     final rows=await db.query('legacy_loan_records',where:'fund_id=? AND member_id IS NULL AND record_kind IN (?,?)',whereArgs:[fundId,'legacy','husseinzadeh'],orderBy:"CASE WHEN record_kind='husseinzadeh' THEN 1 ELSE 0 END,source_sheet,source_row");
-    return {'memberTotal':total-current,'independent':rows};
+    return {'memberTotal':total-current-ordinary,'independent':rows};
   }
 }
