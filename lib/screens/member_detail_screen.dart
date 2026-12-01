@@ -138,6 +138,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                     title: Text(labels[row['type']] ?? row['type'] as String),
                     subtitle: Text(jalali(DateTime.parse(row['date'] as String))),
                     trailing: Text(money(row['amount'] as int, widget.currency)),
+                    onTap: row['type']=='loan_payment'||row['type']=='loan_given'?null:()=>editMemberTransaction(row),
                   )),
             ],
           ),
@@ -351,6 +352,28 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           ),
         ),
       );
+
+  Future<void> editMemberTransaction(Map<String,Object?> row)async{
+    const choices={'share':'سهم ماهانه','share_out':'اصلاح کاهشی سهم','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','grant_out':'اصلاح کاهشی بلاعوض','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
+    var type=row['type'] as String;
+    if(!choices.containsKey(type))type='share';
+    final amount=TextEditingController(text:(row['amount'] as int).toString());
+    final note=TextEditingController(text:(row['note'] as String?)??'');
+    var date=DateTime.parse(row['date'] as String);
+    final ok=await showDialog<bool>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setStateDialog)=>AlertDialog(
+      title:const Text('ویرایش تراکنش مالی'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(initialValue:type,items:choices.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),onChanged:(v)=>setStateDialog(()=>type=v??type)),
+        TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),
+        TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
+        OutlinedButton(onPressed:()async{final picked=await showDatePicker(context:dc,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setStateDialog(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('ذخیره'))],
+    )));
+    final value=int.tryParse(amount.text.replaceAll(',','').replaceAll('٬','').trim());
+    if(ok==true&&value!=null&&value>0){await AppDatabase.instance.updateTransaction(row['id'] as int,{'type':type,'amount':value,'date':date.toIso8601String(),'note':note.text.trim()});if(mounted)setState(()=>revision++);}
+    amount.dispose();note.dispose();
+  }
 
   Future<void> addFinancialEntry(Map<String,Object?> member) async {
     final db=await AppDatabase.instance.database;
