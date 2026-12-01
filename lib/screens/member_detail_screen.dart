@@ -49,10 +49,14 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final loans = data['loans'] as List<Map<String, Object?>>;
         final outstandingLegacyLoans =
             data['outstandingLegacyLoans'] as List<Map<String, Object?>>;
+        final legacyDebtWarnings =
+            outstandingLegacyLoans.where((loan) => loan['detail_mismatch'] == true).toList();
         final outstandingLoans = <Map<String, Object?>>[
           ...loans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
               .map((loan) => {...loan, 'history_type': 'app'}),
-          ...outstandingLegacyLoans.map((loan) => {...loan, 'history_type': 'legacy'}),
+          ...outstandingLegacyLoans.where((loan) =>
+              ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
+              .map((loan) => {...loan, 'history_type': 'legacy'}),
         ];
 
         final legacyLoanTotal = (data['legacyLoanTotal'] as int?) ?? 0;
@@ -103,11 +107,21 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                 'وام‌های دارای مانده',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
-              if (outstandingLoans.isEmpty)
+              if (outstandingLoans.isEmpty && legacyDebtWarnings.isEmpty)
                 const Card(
                   child: ListTile(
                     leading: Icon(Icons.check_circle_outline),
                     title: Text('وام دارای مانده‌ای برای این عضو ثبت نشده است.'),
+                  ),
+                ),
+              if (legacyDebtWarnings.isNotEmpty)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange),
+                    title: const Text('مغایرت در سوابق وام اکسل'),
+                    subtitle: Text(legacyDebtWarnings.map((loan) =>
+                      'مانده خلاصه: ${money((loan['remaining'] as num?)?.toInt() ?? 0, widget.currency)} • جمع ریز سوابق: ${money((loan['detail_balance'] as num?)?.toInt() ?? 0, widget.currency)}'
+                    ).join('\\n')),
                   ),
                 ),
               ...outstandingLoans.map(_outstandingLoanCard),
