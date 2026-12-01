@@ -53,6 +53,33 @@ Future<int> totalLoansIssued(int fundId)async{
  return total;
 }
 
+Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
+ final d=await database;
+ final members=await d.query('members',where:'fund_id=?${memberId==null?'':' AND id=?'}',whereArgs:memberId==null?[fundId]:[fundId,memberId]);
+ final result=<Map<String,Object?>>[];
+ for(final member in members){
+  final id=member['id'] as int;
+  final summaryRows=await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM transactions WHERE fund_id=? AND member_id=? AND type='opening_loan'",[fundId,id]);
+  final summaryBalance=(summaryRows.first['total'] as num).toInt();
+  if(summaryBalance<=0)continue;
+  final details=await d.query('legacy_loan_records',where:"fund_id=? AND member_id=? AND record_kind='legacy'",whereArgs:[fundId,id],orderBy:'source_sheet,source_row');
+  final hasCompleteDetails=details.isNotEmpty&&details.every((row)=>row['remaining']!=null);
+  final detailBalance=details.fold<int>(0,(sum,row)=>sum+((row['remaining'] as num?)?.toInt()??0));
+  if(hasCompleteDetails&&detailBalance==summaryBalance){
+   result.addAll(details.where((row)=>((row['remaining'] as num?)?.toInt()??0)>0).map((row)=>{...row,'member_name':member['name'],'is_summary':false}));
+  }else{
+   result.add({
+    'fund_id':fundId,'member_id':id,'member_name':member['name'],'borrower_name':member['name'],
+    'loan_label':'مانده بدهی فعلی طبق خلاصه اکسل','principal':null,'remaining':summaryBalance,
+    'issued_at_raw':'','source_sheet':'خلاصه اطلاعات عضو','source_row':0,
+    'record_kind':'legacy_summary','schedule_json':'[]','is_summary':true,
+    'detail_balance':detailBalance,'detail_mismatch':details.isNotEmpty&&detailBalance!=summaryBalance,
+   });
+  }
+ }
+ return result;
+}
+
 Future<List<Map<String,Object?>>> memberBalancesByType(int fundId,String type)async{
  final d=await database;
  final rows=await d.rawQuery(
