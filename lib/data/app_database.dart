@@ -55,7 +55,8 @@ Future<int> totalLoansIssued(int fundId)async{
 
 Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
  final d=await database;
- final members=await d.query('members',where:'fund_id=?${memberId==null?'':' AND id=?'}',whereArgs:memberId==null?[fundId]:[fundId,memberId]);
+ final memberWhere=memberId==null?'fund_id=?':'fund_id=? AND id=?';
+ final members=await d.query('members',where:memberWhere,whereArgs:memberId==null?[fundId]:[fundId,memberId]);
  final result=<Map<String,Object?>>[];
  for(final member in members){
   final id=member['id'] as int;
