@@ -119,11 +119,11 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               const Padding(
                 padding: EdgeInsets.only(top: 4, bottom: 8),
                 child: Text(
-                  'وام‌های منتقل‌شده از اکسل و تمام وام‌هایی که از این پس در برنامه ثبت شوند، خودکار در این فهرست باقی می‌مانند.',
+                  'مجموع وام‌های قبلی طبق اکسل یک‌جا نمایش داده می‌شود؛ وام‌های جدید با شماره مستقل در ادامه ثبت می‌شوند.',
                   style: TextStyle(fontSize: 12, color: Colors.grey),
                 ),
               ),
-              if (history.isEmpty)
+              if (history.isEmpty && legacyLoanTotal <= 0)
                 const Card(
                   child: ListTile(
                     leading: Icon(Icons.history),
