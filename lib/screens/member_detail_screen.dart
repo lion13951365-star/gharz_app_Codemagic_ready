@@ -203,8 +203,10 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           final payload = jsonDecode(source['cells_json'] as String) as Map<String,dynamic>;
           if (normalize(payload['name']?.toString() ?? '') == normalize(member['name'] as String)) {
             final summary = payload['summary'] as Map<String,dynamic>?;
-            final raw = (summary?['loanTotal'] as Map?)?['cached'];
-            if (raw is num) legacyLoanTotal = raw.toInt() * 1000;
+            dynamic raw = summary?['loanTotal'];
+            while (raw is Map) { raw = raw['cached']; }
+            final value = raw is num ? raw.toInt() : int.tryParse((raw?.toString() ?? '').replaceAll(',', '').replaceAll('٬', ''));
+            if (value != null) legacyLoanTotal = value * 1000;
             break;
           }
         } catch (_) {}
