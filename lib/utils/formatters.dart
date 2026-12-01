@@ -10,10 +10,10 @@ DateTime? parseLegacyDate(String? value){
  var raw=value.trim();
  const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
  for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
- final iso=DateTime.tryParse(raw);
- if(iso!=null)return iso;
  final jalaliIso=RegExp('^(1[234][0-9]{2})[-/]([0-9]{1,2})[-/]([0-9]{1,2})').firstMatch(raw);
  if(jalaliIso!=null){try{return Jalali(int.parse(jalaliIso.group(1)!),int.parse(jalaliIso.group(2)!),int.parse(jalaliIso.group(3)!)).toDateTime();}catch(_){return null;}}
+ final iso=DateTime.tryParse(raw);
+ if(iso!=null)return iso;
  final normalized=raw.replaceAll('‌','').replaceAll(' ','').replaceAll('ك','ک').replaceAll('ي','ی');
  const months={'فروردین':1,'اردیبهشت':2,'خرداد':3,'تیر':4,'مرداد':5,'شهریور':6,'مهر':7,'آبان':8,'آذر':9,'دی':10,'بهمن':11,'اسفند':12};
  final monthPattern=months.keys.map(RegExp.escape).join('|');
