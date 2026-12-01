@@ -43,7 +43,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     child: Icon(outgoing ? Icons.south_west : Icons.north_east, color: outgoing ? Colors.red : Colors.teal),
                   ),
                   title: Text(labels[type] ?? type, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${jalali(DateTime.parse(row['date'] as String))}'),
+                  subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${row['account_name'] ?? 'حساب قدیمی'} • ${jalali(DateTime.parse(row['date'] as String))}'),
                   trailing: Text(money(row['amount'] as int, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)),
                   onTap: {'loan_given', 'loan_payment'}.contains(type) ? null : () => editTransaction(row),
                   onLongPress: () => {'loan_given', 'loan_payment'}.contains(type) ? ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تراکنش‌های وام از بخش وام‌ها مدیریت می‌شوند.'))) : deleteTransaction(row['id'] as int),
