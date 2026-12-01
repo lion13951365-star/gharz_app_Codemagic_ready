@@ -46,7 +46,7 @@ Future<int> totalLoansIssued(int fundId)async{
   final rows=await d.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
   final memberRows=await d.query('members',columns:['name'],where:'fund_id=?',whereArgs:[fundId]);
   final names=memberRows.map((x)=>(x['name'] as String).replaceAll(' ','').replaceAll('‌','')).toSet();
-  for(final row in rows){try{final payload=jsonDecode(row['cells_json'] as String) as Map<String,dynamic>;final name=(payload['name']?.toString()??'').replaceAll(' ','').replaceAll('‌','');if(!names.contains(name))continue;final summary=payload['summary'] as Map<String,dynamic>?;final raw=(summary?['loanTotal'] as Map?)?['cached'];if(raw is num)total+=raw.toInt()*1000;}catch(_){}}
+  for(final row in rows){try{final payload=jsonDecode(row['cells_json'] as String) as Map<String,dynamic>;final name=(payload['name']?.toString()??'').replaceAll(' ','').replaceAll('‌','');if(!names.contains(name))continue;final summary=payload['summary'] as Map<String,dynamic>?;dynamic raw=summary?['loanTotal'];while(raw is Map){raw=raw['cached'];}final value=raw is num?raw.toInt():int.tryParse((raw?.toString()??'').replaceAll(',','').replaceAll('٬',''));if(value!=null)total+=value*1000;}catch(_){}}
  }
  return total;
 }
