@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../services/credit_service.dart';
 import '../utils/formatters.dart';
+import 'member_detail_screen.dart';
 
 class LoansScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;const LoansScreen({super.key,required this.fundId,required this.currency,required this.onChanged});@override State<LoansScreen> createState()=>_LoansScreenState();}
-class _LoansScreenState extends State<LoansScreen>{int revision=0;
+class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=TextEditingController();String query='';
+  @override void dispose(){search.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>Scaffold(
     floatingActionButton:FloatingActionButton.extended(onPressed:addLoan,icon:const Icon(Icons.add),label:const Text('وام جدید عضو')),
@@ -40,6 +42,15 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
         int sum(List<Map<String,Object?>> a)=>a.fold<int>(0,(n,x)=>n+((x['remaining'] as num?)?.toInt()??0));
         return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+          TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی عضو برای مشاهده پرونده و پرداخت اقساط',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
+          if(query.isNotEmpty)FutureBuilder<List<Map<String,Object?>>>(
+            future:AppDatabase.instance.members(widget.fundId,includeInactive:true),
+            builder:(context,ms){
+              if(ms.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator());
+              final found=(ms.data??[]).where((m)=>(m['name'] as String).contains(query)||(m['phone'] as String).contains(query)).toList();
+              return Card(child:ExpansionTile(initiallyExpanded:true,title:Text('نتایج جستجو: ${found.length} عضو'),children:found.isEmpty?[const ListTile(title:Text('عضوی پیدا نشد.'))]:found.map((m)=>ListTile(leading:const Icon(Icons.person_search),title:Text(m['name'] as String),subtitle:Text(m['active']==1?'فعال':'غیرفعال'),trailing:const Icon(Icons.chevron_left),onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberDetailScreen(fundId:widget.fundId,memberId:m['id'] as int,currency:widget.currency)));if(mounted){setState(()=>revision++);widget.onChanged();}})).toList()));
+            },
+          ),
           Card(child:ExpansionTile(leading:Icon(Icons.warning_amber_rounded,color:late.isEmpty?Colors.green:Colors.deepOrange),title:Text('اعضای دارای تأخیر: ${faDigits(lateByMember.length.toString())}'),subtitle:Text('مجموع معوق: ${money(lateTotal,widget.currency)}'),children:lateByMember.isEmpty?[const ListTile(title:Text('قسط معوقی وجود ندارد.'))]:lateByMember.entries.map((entry)=>ExpansionTile(title:Text(entry.key,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(entry.value.length.toString())} قسط معوق'),trailing:Text(money(entry.value.fold<int>(0,(n,x)=>n+(x['unpaid'] as int)),widget.currency)),children:entry.value.map((x)=>ListTile(dense:true,title:Text(x['loan_id']=='اکسل'?'قسط وام قدیمی اکسل':'وام شماره ${x['loan_id']}'),subtitle:Text('سررسید ${jalali(DateTime.parse(x['due_date'] as String))}'),trailing:Text(money(x['unpaid'] as int,widget.currency)))).toList())).toList())),
           Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:Text('وام فعال اعضا: ${faDigits(active.length.toString())}'),subtitle:Text('مانده کل: ${money(sum(active),widget.currency)}'))),
           Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('۸۵٪ سرمایه مؤثر و مدت نگهداری، ۱۵٪ خوش‌حسابی'),trailing:const Icon(Icons.chevron_left),onTap:assessMember)),
