@@ -354,7 +354,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       );
 
   Future<void> editMemberTransaction(Map<String,Object?> row)async{
-    const choices={'share':'سهم ماهانه','share_out':'اصلاح کاهشی سهم','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','grant_out':'اصلاح کاهشی بلاعوض','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
+    const choices={'share':'سهم ماهانه','opening_share':'مانده قبلی سهم','share_out':'اصلاح کاهشی سهم','opening_saving':'مانده قبلی پس‌انداز','donation':'نذر حضرت مهدی','opening_loan':'مانده قبلی بدهی','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','grant_out':'اصلاح کاهشی بلاعوض','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
     var type=row['type'] as String;
     if(!choices.containsKey(type))type='share';
     final amount=TextEditingController(text:(row['amount'] as int).toString());
@@ -379,7 +379,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     final db=await AppDatabase.instance.database;
     final options=await db.rawQuery('SELECT i.*,l.id loan_id FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=? AND l.member_id=? AND i.paid_amount<i.amount ORDER BY i.due_date',[widget.fundId,widget.memberId]);
     final paymentOptions=options.map((x)=>({...x,'remaining':(x['amount'] as int)-(x['paid_amount'] as int)})).toList();
-    const choices={'share':'سهم ماهانه','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض جدید','grant_out':'اصلاح کاهشی بلاعوض','loan_payment':'پرداخت قسط وام'};
+    const choices={'share':'سهم ماهانه','share_out':'اصلاح کاهشی سهم','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض جدید','grant_out':'اصلاح کاهشی بلاعوض','loan_payment':'پرداخت قسط وام'};
     int? installmentId;
     var type='share';
     final amount=TextEditingController();
