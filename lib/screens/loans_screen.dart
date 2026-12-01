@@ -182,7 +182,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('پرداخت قسط'),
-        content: TextField(controller: controller, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ تا سقف ${money(remaining, widget.currency)}')),
+        content: Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب دریافت قسط'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v){if(v!=null)selectedAccountId=v;}),TextField(controller: controller, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ تا سقف ${money(remaining, widget.currency)}'))]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ثبت')),
@@ -193,7 +193,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     controller.dispose();
     if (confirmed == true && amount != null) {
       try {
-        await AppDatabase.instance.payInstallment(installment['id'] as int, amount, DateTime.now());
+        await AppDatabase.instance.payInstallment(installment['id'] as int, amount, DateTime.now(),accountId:selectedAccountId);
         if (mounted) setState(() => revision++);
         widget.onChanged();
       } catch (error) {
@@ -261,7 +261,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     amountsController.dispose();
     if (confirmed == true && amount != null && count != null && interval != null && amount > 0 && count > 0 && interval > 0) {
       try {
-        await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '', installmentAmounts: customAmounts);
+        await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '', installmentAmounts: customAmounts,accountId:selectedAccountId);
         if (mounted) setState(() => revision++);
         widget.onChanged();
       } catch (error) {
