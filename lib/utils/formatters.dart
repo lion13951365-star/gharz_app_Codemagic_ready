@@ -40,4 +40,4 @@ DateTime? parseLegacyDate(String? value){
  }catch(_){return null;}
 }
 
-const labels={'share':'سهم ماهانه','opening_share':'مانده قبلی سهم','opening_loan':'مانده اولیه وام','donation':'نذر حضرت مهدی (عج)','opening_saving':'موجودی ابتدای دوره','opening_balance':'موجودی ابتدای دوره صندوق','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','loan_payment':'پرداخت قسط وام','loan_given':'پرداخت وام','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
+const labels={'share':'سهم ماهانه','share_out':'اصلاح کاهشی سهم','opening_share':'مانده قبلی سهم','opening_loan':'مانده اولیه وام','donation':'نذر حضرت مهدی (عج)','opening_saving':'موجودی ابتدای دوره','opening_balance':'موجودی ابتدای دوره صندوق','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','grant_out':'اصلاح کاهشی بلاعوض','loan_payment':'پرداخت قسط وام','loan_given':'پرداخت وام','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
