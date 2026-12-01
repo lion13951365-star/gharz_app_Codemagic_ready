@@ -35,7 +35,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             itemBuilder: (context, index) {
               final row = rows[index];
               final type = row['type'] as String;
-              final outgoing = {'saving_out', 'loan_given', 'adjustment_out'}.contains(type);
+              final outgoing = {'saving_out', 'share_out', 'grant_out', 'loan_given', 'adjustment_out'}.contains(type);
               return Card(
                 child: ListTile(
                   leading: CircleAvatar(
@@ -43,7 +43,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     child: Icon(outgoing ? Icons.south_west : Icons.north_east, color: outgoing ? Colors.red : Colors.teal),
                   ),
                   title: Text(labels[type] ?? type, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${jalali(DateTime.parse(row['date'] as String))}'),
+                  subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${row['account_name'] ?? 'حساب قدیمی'} • ${jalali(DateTime.parse(row['date'] as String))}'),
                   trailing: Text(money(row['amount'] as int, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)),
                   onTap: {'loan_given', 'loan_payment'}.contains(type) ? null : () => editTransaction(row),
                   onLongPress: () => {'loan_given', 'loan_payment'}.contains(type) ? ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تراکنش‌های وام از بخش وام‌ها مدیریت می‌شوند.'))) : deleteTransaction(row['id'] as int),
@@ -86,21 +86,30 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   Future<void> add() async {
     final members = await AppDatabase.instance.members(widget.fundId);
+    final accountRows = await AppDatabase.instance.accounts(widget.fundId);
+    int? selectedAccountId = accountRows.isEmpty ? await AppDatabase.instance.defaultAccountId(widget.fundId) : accountRows.first['id'] as int;
+    final db=await AppDatabase.instance.database;
+    final loanRows=await db.rawQuery('SELECT i.*,l.id loan_id,m.name member_name FROM installments i JOIN loans l ON l.id=i.loan_id JOIN members m ON m.id=l.member_id WHERE l.fund_id=? AND i.paid_amount<i.amount ORDER BY i.due_date',[widget.fundId]);
+    final paymentOptions=loanRows.map((x)=>({...x,'remaining':(x['amount'] as int)-(x['paid_amount'] as int)})).toList();
     if (!mounted) return;
     final amountController = TextEditingController();
     final periodController = TextEditingController();
     final noteController = TextEditingController();
     const types = {
       'share': 'سهم ماهانه',
+      'share_out': 'اصلاح کاهشی سهم',
       'saving_in': 'واریز پس‌انداز',
       'saving_out': 'برداشت پس‌انداز',
       'grant': 'بلاعوض',
+      'grant_out': 'اصلاح کاهشی بلاعوض',
+      'loan_payment': 'پرداخت قسط وام',
       'adjustment_in': 'اصلاحیه افزایشی',
       'adjustment_out': 'اصلاحیه کاهشی',
     };
     var type = 'share';
     var method = 'نقدی';
     int? memberId;
+    int? selectedInstallmentId;
     var date = DateTime.now();
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -115,12 +124,21 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text('ثبت تراکنش', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text('${a['name']} • ${money((a['balance'] as num).toInt(),widget.currency)}'))).toList(),onChanged:(v)=>setSheetState(()=>selectedAccountId=v)),
                 DropdownButtonFormField<String>(
                   initialValue: type,
                   decoration: const InputDecoration(labelText: 'نوع تراکنش'),
                   items: types.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
                   onChanged: (value) => setSheetState(() => type = value ?? type),
                 ),
+                if(type=='loan_payment')
+                  DropdownButtonFormField<int?>(
+                    initialValue:selectedInstallmentId,
+                    decoration:const InputDecoration(labelText:'قسط / عضو'),
+                    items:paymentOptions.map((x)=>DropdownMenuItem<int?>(value:x['id'] as int,child:Text('${x['member_name']} • وام ${x['loan_id']} • ${money(x['remaining'] as int,widget.currency)}'))).toList(),
+                    onChanged:(value)=>setSheetState(()=>selectedInstallmentId=value),
+                  ),
+                if(type!='loan_payment')
                 DropdownButtonFormField<int?>(
                   initialValue: memberId,
                   decoration: const InputDecoration(labelText: 'عضو'),
@@ -153,8 +171,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 FilledButton(
                   onPressed: () {
                     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
-                    if (amount == null || amount <= 0 || (type.startsWith('adjustment') && noteController.text.trim().isEmpty)) {
-                      ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(content: Text('مبلغ معتبر وارد کنید؛ برای اصلاحیه توضیح الزامی است.')));
+                    final matches=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();
+                    final selected=matches.isEmpty?null:matches.first;
+                    if (amount == null || amount <= 0 || (type=='loan_payment'&&(selected==null||amount>(selected['remaining'] as int))) || (type.startsWith('adjustment') && noteController.text.trim().isEmpty)) {
+                      ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(content: Text('مبلغ معتبر وارد کنید؛ قسط وام را انتخاب کنید و مبلغ از مانده قسط بیشتر نباشد.')));
                       return;
                     }
                     Navigator.pop(sheetContext, true);
@@ -169,16 +189,21 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
     if (confirmed == true && amount != null && amount > 0) {
-      await AppDatabase.instance.addTransaction(
-        fundId: widget.fundId,
-        memberId: memberId,
-        type: type,
-        amount: amount,
-        date: date,
-        period: periodController.text,
-        method: method,
-        note: noteController.text,
-      );
+      if(type=='loan_payment'){
+        if(selectedInstallmentId!=null)await AppDatabase.instance.payInstallment(selectedInstallmentId!,amount,date,accountId:selectedAccountId);
+      }else{
+        await AppDatabase.instance.addTransaction(
+          fundId: widget.fundId,
+          memberId: memberId,
+          accountId: selectedAccountId,
+          type: type,
+          amount: amount,
+          date: date,
+          period: periodController.text,
+          method: method,
+          note: noteController.text,
+        );
+      }
       if (mounted) setState(() => revision++);
       widget.onChanged();
     }

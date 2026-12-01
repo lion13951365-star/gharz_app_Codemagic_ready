@@ -131,14 +131,19 @@ class _MembersScreenState extends State<MembersScreen> {
     ),
   );
 
-  Widget memberTile(Map<String, Object?> member) => ListTile(
+  Widget memberTile(Map<String, Object?> member) {
+    final leader = member['is_group_leader'] == 1;
+    final active = member['active'] == 1;
+    final color = leader ? Colors.amber.shade800 : active ? Colors.teal : Colors.grey;
+    return ListTile(
     dense: true,
-    leading: const CircleAvatar(radius: 17, child: Icon(Icons.person, size: 18)),
-    title: Text(member['name'] as String),
+    leading: CircleAvatar(radius: 17, backgroundColor: color.withOpacity(0.14), child: Icon(leader ? Icons.workspace_premium : Icons.person, size: 18, color: color)),
+    title: Row(children:[Expanded(child:Text(member['name'] as String,style:TextStyle(fontWeight:leader?FontWeight.bold:FontWeight.normal))),if(leader)Container(padding:const EdgeInsets.symmetric(horizontal:7,vertical:3),decoration:BoxDecoration(color:Colors.amber.withOpacity(0.15),borderRadius:BorderRadius.circular(8)),child:const Text('سرگروه',style:TextStyle(fontSize:10,color:Colors.brown,fontWeight:FontWeight.bold)))]),
     subtitle: Text(
       (member['phone'] as String).isEmpty
-        ? (member['active'] == 1 ? 'فعال' : 'غیرفعال')
-        : '${member['phone']} • ${member['active'] == 1 ? 'فعال' : 'غیرفعال'}',
+        ? (active ? 'فعال' : 'غیرفعال')
+        : '${member['phone']} • ${active ? 'فعال' : 'غیرفعال'}',
+      style:TextStyle(color:active?null:Colors.grey),
     ),
     trailing: Text(member['code'] as String, style: const TextStyle(fontSize: 10, color: Colors.grey)),
     onTap: () => Navigator.push(
@@ -150,8 +155,10 @@ class _MembersScreenState extends State<MembersScreen> {
       )),
     ).then((_) {
       if (mounted) setState(() => revision++);
+      widget.onChanged();
     }),
   );
+  }
 
   Future<void> add() async {
     final n = TextEditingController();
