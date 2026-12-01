@@ -40,9 +40,11 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
         final misc=legacy.where((x)=>x['member_id']==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
+        final debtConflicts=legacy.where((x)=>x['detail_mismatch']==true).toList();
         int sum(List<Map<String,Object?>> a)=>a.fold<int>(0,(n,x)=>n+((x['remaining'] as num?)?.toInt()??0));
         return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
           TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی عضو برای مشاهده پرونده و پرداخت اقساط',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
+          if(debtConflicts.isNotEmpty)Card(child:ExpansionTile(leading:const Icon(Icons.warning_amber_rounded,color:Colors.deepOrange),title:Text('مغایرت در مانده وام ${debtConflicts.length} عضو'),subtitle:const Text('مانده خلاصه اکسل با جمع ریز سوابق یکسان نیست؛ رقم خلاصه مبنای محاسبه صندوق است.'),children:debtConflicts.map((x)=>ListTile(title:Text((x['member_name']??'عضو').toString()),subtitle:Text('مانده خلاصه: ${money((x['remaining'] as num?)?.toInt()??0,widget.currency)} • جمع ریز: ${money((x['detail_balance'] as num?)?.toInt()??0,widget.currency)}'))).toList())),
           if(query.isNotEmpty)FutureBuilder<List<Map<String,Object?>>>(
             future:AppDatabase.instance.members(widget.fundId,includeInactive:true),
             builder:(context,ms){
