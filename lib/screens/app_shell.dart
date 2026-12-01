@@ -104,6 +104,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
             stat('سهم و نذر',(r['shareGrant']??0)-(r['grantTotal']??0),Icons.calendar_month),
             stat('بلاعوض صندوق',r['grantTotal']??0,Icons.volunteer_activism,onTap:()=>showMemberBalances('grant')),
             stat('پس‌انداز خالص',r['saving']??0,Icons.savings,onTap:()=>showMemberBalances('saving')),
+            stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
             stat('مانده وام صندوق اصلی',r['ordinaryLoanDebt']??0,Icons.account_balance),
           ],
