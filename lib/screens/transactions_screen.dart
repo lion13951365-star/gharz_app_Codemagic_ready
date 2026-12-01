@@ -167,7 +167,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 FilledButton(
                   onPressed: () {
                     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
-                    final selected=paymentOptions.where((x)=>x['id']==selectedInstallmentId).firstOrNull;
+                    final matches=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();
+                    final selected=matches.isEmpty?null:matches.first;
                     if (amount == null || amount <= 0 || (type=='loan_payment'&&(selected==null||amount>(selected['remaining'] as int))) || (type.startsWith('adjustment') && noteController.text.trim().isEmpty)) {
                       ScaffoldMessenger.of(sheetContext).showSnackBar(const SnackBar(content: Text('مبلغ معتبر وارد کنید؛ قسط وام را انتخاب کنید و مبلغ از مانده قسط بیشتر نباشد.')));
                       return;
