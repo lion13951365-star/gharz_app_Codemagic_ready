@@ -20,7 +20,18 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;
         final active=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)>0),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)>0)];
         active.sort((a,b){final x=_date(a['next_due']?.toString())??_date(a['issued_at']?.toString())??_date(a['issued_at_raw']?.toString());final y=_date(b['next_due']?.toString())??_date(b['issued_at']?.toString())??_date(b['issued_at_raw']?.toString());if(x==null)return y==null?0:1;if(y==null)return -1;return x.compareTo(y);});
         final late=<Map<String,Object?>>[];
-        for(final l in current){for(final i in l['installments'] as List<Map<String,Object?>>){final n=(i['amount'] as int)-(i['paid_amount'] as int);final d=DateTime.parse(i['due_date'] as String);if(n>0&&d.isBefore(DateTime.now()))late.add({...i,'member_name':l['member_name'],'loan_id':l['id'],'unpaid':n});}}\n        for(final l in legacy.where((x)=>x['member_id']!=null)){for(final i in (l['legacy_overdue'] as List<Map<String,Object?>>? ?? const [])){late.add({...i,'member_name':l['member_name'],'loan_id':'اکسل'});}}
+        for(final l in current){
+          for(final i in l['installments'] as List<Map<String,Object?>>){
+            final n=(i['amount'] as int)-(i['paid_amount'] as int);
+            final d=DateTime.parse(i['due_date'] as String);
+            if(n>0&&d.isBefore(DateTime.now()))late.add({...i,'member_name':l['member_name'],'loan_id':l['id'],'unpaid':n});
+          }
+        }
+        for(final l in legacy.where((x)=>x['member_id']!=null)){
+          for(final i in (l['legacy_overdue'] as List<Map<String,Object?>>? ?? const [])){
+            late.add({...i,'member_name':l['member_name'],'loan_id':'اکسل'});
+          }
+        }
         late.sort((a,b)=>DateTime.parse(a['due_date'] as String).compareTo(DateTime.parse(b['due_date'] as String)));
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
         final misc=legacy.where((x)=>x['member_id']==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
@@ -51,9 +62,31 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;
     final db=await AppDatabase.instance.database;
     final rows=await db.rawQuery('SELECT l.*,m.name member_name FROM loans l JOIN members m ON m.id=l.member_id WHERE l.fund_id=? ORDER BY l.issued_at DESC',[widget.fundId]);
     final out=<Map<String,Object?>>[];
-    for(final l in rows){final ins=await db.query('installments',where:'loan_id=?',whereArgs:[l['id']],orderBy:'due_date');final rem=ins.fold<int>(0,(s,x)=>s+(x['amount'] as int)-(x['paid_amount'] as int));final unpaid=ins.where((x)=>(x['amount'] as int)>(x['paid_amount'] as int)).toList();out.add({...l,'installments':ins,'remaining':rem,'next_due':unpaid.isEmpty?null:unpaid.first['due_date'],'is_legacy':false});}
+    for(final l in rows){
+      final ins=await db.query('installments',where:'loan_id=?',whereArgs:[l['id']],orderBy:'due_date');
+      final rem=ins.fold<int>(0,(s,x)=>s+(x['amount'] as int)-(x['paid_amount'] as int));
+      final unpaid=ins.where((x)=>(x['amount'] as int)>(x['paid_amount'] as int)).toList();
+      out.add({...l,'installments':ins,'remaining':rem,'next_due':unpaid.isEmpty?null:unpaid.first['due_date'],'is_legacy':false});
+    }
     final old=await db.query('legacy_loan_records',where:'fund_id=? AND record_kind IN (?,?,?)',whereArgs:[widget.fundId,'legacy','husseinzadeh','miscellaneous']);
-    for(final l in old){DateTime? next;try{for(final x in jsonDecode((l['schedule_json'] as String?)??'[]') as List){if(x is Map&&x['due']!=null&&(x['paid']==null||x['paid'].toString().isEmpty)){final d=_date(x['due'].toString());if(d!=null&&(next==null||d.isBefore(next)))next=d;}}}catch(_){}next??=_date(l['issued_at_raw'] as String?);out.add({...l,'member_name':l['borrower_name'],'installments':<Map<String,Object?>>[],'remaining':(l['remaining'] as num?)?.toInt()??0,'next_due':next?.toIso8601String(),'is_legacy':true});}
+    for(final l in old){
+      DateTime? next;
+      final lateRows=<Map<String,Object?>>[];
+      try{
+        for(final x in jsonDecode((l['schedule_json'] as String?)??'[]') as List){
+          if(x is! Map||x['due']==null)continue;
+          final d=_date(x['due'].toString());
+          final paid=x['paid']?.toString()??'';
+          if(d!=null&&(next==null||d.isBefore(next)))next=d;
+          if(d!=null&&paid.trim().isEmpty&&d.isBefore(DateTime.now())){
+            final amount=(x['amount'] as num?)?.toInt()??0;
+            if(amount>0)lateRows.add({'due_date':d.toIso8601String(),'unpaid':amount*1000});
+          }
+        }
+      }catch(_){}
+      next??=_date(l['issued_at_raw'] as String?);
+      out.add({...l,'member_name':l['borrower_name'],'installments':<Map<String,Object?>>[],'legacy_overdue':lateRows,'remaining':(l['remaining'] as num?)?.toInt()??0,'next_due':next?.toIso8601String(),'is_legacy':true});
+    }
     return out;
   }
   DateTime? _date(String? s)=>parseLegacyDate(s);
