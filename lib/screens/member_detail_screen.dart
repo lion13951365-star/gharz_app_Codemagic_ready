@@ -121,7 +121,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                     title: const Text('مغایرت در سوابق وام اکسل'),
                     subtitle: Text(legacyDebtWarnings.map((loan) =>
                       'مانده خلاصه: ${money((loan['remaining'] as num?)?.toInt() ?? 0, widget.currency)} • جمع ریز سوابق: ${money((loan['detail_balance'] as num?)?.toInt() ?? 0, widget.currency)}'
-                    ).join('\\n')),
+                    ).join('\n')),
                   ),
                 ),
               ...outstandingLoans.map(_outstandingLoanCard),
