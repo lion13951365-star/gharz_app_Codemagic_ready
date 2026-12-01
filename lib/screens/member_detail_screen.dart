@@ -47,26 +47,13 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final totals = data['totals'] as Map<String, int>;
         final transactions = data['transactions'] as List<Map<String, Object?>>;
         final loans = data['loans'] as List<Map<String, Object?>>;
-        final legacyLoans = data['legacyLoans'] as List<Map<String, Object?>>;
-
+        final outstandingLegacyLoans =
+            data['outstandingLegacyLoans'] as List<Map<String, Object?>>;
         final outstandingLoans = <Map<String, Object?>>[
           ...loans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
               .map((loan) => {...loan, 'history_type': 'app'}),
-          ...legacyLoans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
-              .map((loan) => {...loan, 'history_type': 'legacy'}),
+          ...outstandingLegacyLoans.map((loan) => {...loan, 'history_type': 'legacy'}),
         ];
-        // The imported opening_loan transaction is the authoritative member-level
-        // balance from the Excel summary. Show it as a fallback only when no
-        // individual imported loan row carries a remaining balance, avoiding duplicates.
-        final openingLoanBalance = totals['opening_loan'] ?? 0;
-        if (outstandingLoans.isEmpty && openingLoanBalance > 0) {
-          outstandingLoans.add({
-            'history_type': 'legacy',
-            'loan_label': 'مانده بدهی فعلی طبق خلاصه اکسل',
-            'source_sheet': 'خلاصه اطلاعات عضو',
-            'remaining': openingLoanBalance,
-          });
-        }
 
         final legacyLoanTotal = (data['legacyLoanTotal'] as int?) ?? 0;
         // Only loans created in the app are listed individually and receive their own loan number.
@@ -236,8 +223,12 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       legacyLoanTotal = legacyLoans.fold<int>(0, (sum, row) => sum + ((row['principal'] as num?)?.toInt() ?? 0));
     }
 
+    final outstandingLegacyLoans =
+        await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId, memberId: widget.memberId);
+
     return {
       'member': member,
+      'outstandingLegacyLoans': outstandingLegacyLoans,
       'legacyLoanTotal': legacyLoanTotal,
       'transactions': transactionRows,
       'totals': totals,
@@ -258,7 +249,11 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         leading: const Icon(Icons.account_balance_wallet_outlined),
         title: Text(title),
         subtitle: Text(isLegacy
-            ? 'پرونده اکسل: ${loan['source_sheet']}'
+            ? (loan['is_summary'] == true
+                ? ((loan['detail_mismatch'] == true)
+                    ? 'مانده مبنا: خلاصه اکسل • ریز سوابق با جمع کل مغایرت دارد'
+                    : 'مانده مبنا: خلاصه اکسل')
+                : 'پرونده اکسل: ${loan['source_sheet']}')
             : 'وام ثبت‌شده در برنامه'),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
