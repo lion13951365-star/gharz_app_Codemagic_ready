@@ -35,7 +35,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             itemBuilder: (context, index) {
               final row = rows[index];
               final type = row['type'] as String;
-              final outgoing = {'saving_out', 'loan_given', 'adjustment_out'}.contains(type);
+              final outgoing = {'saving_out', 'loan_given', 'loan_payment', 'adjustment_out'}.contains(type);
               return Card(
                 child: ListTile(
                   leading: CircleAvatar(
@@ -95,6 +95,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final noteController = TextEditingController();
     const types = {
       'share': 'سهم ماهانه',
+      'share_out': 'اصلاح کاهشی سهم',
       'saving_in': 'واریز پس‌انداز',
       'saving_out': 'برداشت پس‌انداز',
       'grant': 'بلاعوض',
