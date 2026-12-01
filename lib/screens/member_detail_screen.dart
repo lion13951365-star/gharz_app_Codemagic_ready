@@ -60,7 +60,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           appBar: AppBar(
             title: Text(member['name'] as String),
             actions: [
-              IconButton(tooltip: 'ثبت واریزی یا اصلاح مانده', onPressed: () => addFinancialEntry(member), icon: const Icon(Icons.add_card)),
+              IconButton(tooltip: 'ثبت واریزی یا اصلاح مانده', onPressed: () => addFinancialEntry(), icon: const Icon(Icons.add_card)),
               IconButton(
                 onPressed: () => edit(member),
                 icon: const Icon(Icons.edit),
@@ -375,7 +375,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     amount.dispose();note.dispose();
   }
 
-  Future<void> addFinancialEntry(Map<String,Object?> member) async {
+  Future<void> addFinancialEntry() async {
     final db=await AppDatabase.instance.database;
     final options=await db.rawQuery('SELECT i.*,l.id loan_id FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=? AND l.member_id=? AND i.paid_amount<i.amount ORDER BY i.due_date',[widget.fundId,widget.memberId]);
     final paymentOptions=options.map((x)=>({...x,'remaining':(x['amount'] as int)-(x['paid_amount'] as int)})).toList();
