@@ -85,7 +85,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Future<void> add() async {
-    final members = await AppDatabase.instance.members(widget.fundId);
+    final members = await AppDatabase.instance.members(widget.fundId);\n    final accountRows = await AppDatabase.instance.accounts(widget.fundId);\n    int? selectedAccountId = accountRows.isEmpty ? await AppDatabase.instance.defaultAccountId(widget.fundId) : accountRows.first['id'] as int;
     final db=await AppDatabase.instance.database;
     final loanRows=await db.rawQuery('SELECT i.*,l.id loan_id,m.name member_name FROM installments i JOIN loans l ON l.id=i.loan_id JOIN members m ON m.id=l.member_id WHERE l.fund_id=? AND i.paid_amount<i.amount ORDER BY i.due_date',[widget.fundId]);
     final paymentOptions=loanRows.map((x)=>({...x,'remaining':(x['amount'] as int)-(x['paid_amount'] as int)})).toList();
@@ -121,7 +121,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('ثبت تراکنش', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const Text('ثبت تراکنش', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),\n                DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text('${a['name']} • ${money((a['balance'] as num).toInt(),widget.currency)}'))).toList(),onChanged:(v)=>setSheetState(()=>selectedAccountId=v)),
                 DropdownButtonFormField<String>(
                   initialValue: type,
                   decoration: const InputDecoration(labelText: 'نوع تراکنش'),
@@ -187,7 +187,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
     if (confirmed == true && amount != null && amount > 0) {
       if(type=='loan_payment'){
-        if(selectedInstallmentId!=null)await AppDatabase.instance.payInstallment(selectedInstallmentId!,amount,date);
+        if(selectedInstallmentId!=null)await AppDatabase.instance.payInstallment(selectedInstallmentId!,amount,date,accountId:selectedAccountId);
       }else{
         await AppDatabase.instance.addTransaction(
           fundId: widget.fundId,
