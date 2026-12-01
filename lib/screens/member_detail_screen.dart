@@ -49,13 +49,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final loans = data['loans'] as List<Map<String, Object?>>;
         final legacyLoans = data['legacyLoans'] as List<Map<String, Object?>>;
 
-        final outstandingLoans = <Map<String, Object?>>[
-          ...loans.where((loan) => (loan['remaining'] as int) > 0)
-              .map((loan) => {...loan, 'history_type': 'app'}),
-          ...legacyLoans.where((loan) =>
-              ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
-              .map((loan) => {...loan, 'history_type': 'legacy'}),
-        ];
+        final outstandingLoans = loans.where((loan) => (loan['remaining'] as int) > 0)
+            .map((loan) => {...loan, 'history_type': 'app'}).toList();
 
         final legacyLoanTotal = (data['legacyLoanTotal'] as int?) ?? 0;
         // Only loans created in the app are listed individually and receive their own loan number.
