@@ -54,7 +54,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
 
         final legacyLoanTotal = (data['legacyLoanTotal'] as int?) ?? 0;
         // Only loans created in the app are listed individually and receive their own loan number.
-        final history = loans;\n        final cumulativeLoanTotal = legacyLoanTotal + loans.fold<int>(0, (sum, loan) => sum + ((loan['principal'] as num?)?.toInt() ?? 0));
+        final history = loans;
+        final cumulativeLoanTotal = legacyLoanTotal + loans.fold<int>(0, (sum, loan) => sum + ((loan['principal'] as num?)?.toInt() ?? 0));
         
         return Scaffold(
           appBar: AppBar(
