@@ -25,10 +25,10 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           child:Column(
             crossAxisAlignment:CrossAxisAlignment.start,
             children:[
-              const Text('موجودی محاسباتی صندوق',style:TextStyle(color:Colors.white70)),
+              const Text('موجودی کل صندوق (مجموع حساب‌ها)',style:TextStyle(color:Colors.white70)),
               const SizedBox(height:8),
-              Text(money(r['calculatedBalance']??0,currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),
-              const Text('بر اساس سهم، پس‌انداز، بلاعوض، بدهی‌ها و حساب‌های مستقل',style:TextStyle(color:Colors.white70,fontSize:12)),
+              Text(money(r['bankBalance']??0,currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),
+              const Text('جمع موجودی حساب‌های فعال صندوق',style:TextStyle(color:Colors.white70,fontSize:12)),
             ],
           ),
         ),
