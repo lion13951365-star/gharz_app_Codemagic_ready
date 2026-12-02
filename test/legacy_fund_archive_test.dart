@@ -48,15 +48,18 @@ void main() {
     expect(package['mult'], 1000);
 
     // Reconciliation totals read from the 60 member summary rows in the source workbook.
-    final memberTotals = members.fold<List<int>>([0, 0, 0, 0], (totals, member) {
+    final memberTotals = members.fold<List<int>>([0, 0, 0, 0, 0], (totals, member) {
       final summary = member[3] as List;
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 5; i++) {
         final value = summary[i];
         if (value is num) totals[i] += value.toInt();
       }
       return totals;
     });
-    expect(memberTotals, [1114634, 146490, 177055, 3979930]);
+    expect(memberTotals, [1114634, 146490, 177055, 1233100, 3979930]);
+    final mainFundCash = memberTotals[0] + memberTotals[2] + 2500 + memberTotals[1] - memberTotals[3] - 202659 - 205;
+    expect(mainFundCash, 4715);
+    expect(mainFundCash + 28500, 33215);
 
     final personalLoans = (package['guarantees'] as List)
         .where((row) => (row[0] as String).contains('حسین زاده')).toList();
