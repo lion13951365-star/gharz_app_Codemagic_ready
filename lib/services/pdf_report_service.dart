@@ -14,7 +14,7 @@ class PdfReportService {
     final groupMembers=groupId==null?null:(await db.query('members',columns:['id'],where:'fund_id=? AND group_id=?',whereArgs:[fundId,groupId])).map((m)=>m['id']).toSet();
     final rows=allRows.where((r){
       final d=DateTime.parse(r['date'] as String);
-      return (from==null||!d.isBefore(from)) && (to==null||!d.isAfter(to.add(const Duration(days:1)))) && (memberId==null||r['member_id']==memberId) && (groupMembers==null||(r['member_id']!=null&&groupMembers.contains(r['member_id']))) && (type==null||r['type']==type);
+      return (from==null||!d.isBefore(from)) && (to==null||d.isBefore(to.add(const Duration(days:1)))) && (memberId==null||r['member_id']==memberId) && (groupMembers==null||(r['member_id']!=null&&groupMembers.contains(r['member_id']))) && (type==null||r['type']==type);
     }).toList();
     final fontData=await rootBundle.load('assets/fonts/NotoNaskhArabicUI.ttf');
     final font=pw.Font.ttf(fontData);
