@@ -13,6 +13,9 @@ class MiscellaneousFundsScreen extends StatefulWidget {
 class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> with SingleTickerProviderStateMixin {
   late final TabController tabs=TabController(length:2,vsync:this);
   int revision=0;
+  late String currency=widget.currency;
+  @override void initState(){super.initState();loadCurrency();}
+  Future<void> loadCurrency()async{final db=await AppDatabase.instance.database;final rows=await db.query('funds',columns:['currency'],where:'id=?',whereArgs:[widget.fundId],limit:1);if(mounted&&rows.isNotEmpty)setState(()=>currency=rows.first['currency'] as String);}
   @override void dispose(){tabs.dispose();super.dispose();}
   void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
   @override Widget build(BuildContext context)=>Scaffold(
