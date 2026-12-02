@@ -391,9 +391,19 @@ class LegacyFundImporter {
     await db.transaction((tx) async {
       await tx.update('legacy_loan_records',{'record_kind':'husseinzadeh'},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
       await tx.update('legacy_loan_records',{'record_kind':'legacy'},where:"fund_id=? AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%'",whereArgs:[fundId]);
+      var auxiliaryRows=await tx.query('auxiliary_funds',where:'fund_id=? AND name=?',whereArgs:[fundId,'صندوق حسین‌زاده'],limit:1);
+      if(auxiliaryRows.isEmpty){
+        final auxId=await tx.insert('auxiliary_funds',{'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':57500000,'active':1,'created_at':DateTime.now().toIso8601String()});
+        await tx.update('legacy_loan_records',{'auxiliary_fund_id':auxId},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
+      }else{
+        await tx.update('legacy_loan_records',{'auxiliary_fund_id':auxiliaryRows.first['id']},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
+      }
+      await tx.update('transactions',{'type':'misc_donation','member_id':null},where:"fund_id=? AND (type='donation' OR member_id IN (SELECT id FROM members WHERE code='XL-NAZR'))",whereArgs:[fundId]);
+      await tx.delete('members',where:"fund_id=? AND code='XL-NAZR'",whereArgs:[fundId]);
+      await tx.delete('member_groups',where:"fund_id=? AND name='نذر و امور خیر' AND id NOT IN (SELECT DISTINCT group_id FROM members WHERE group_id IS NOT NULL)",whereArgs:[fundId]);
       final controls=await tx.query('fund_control_settings',where:'fund_id=?',whereArgs:[fundId],limit:1);
       if (controls.isEmpty) {
-        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':57500000},conflictAlgorithm:ConflictAlgorithm.ignore);
+        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       }
       final rows=await tx.query('transactions',where:'fund_id=?',whereArgs:[fundId]);
       for (final row in rows) {
