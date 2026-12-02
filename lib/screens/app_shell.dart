@@ -25,10 +25,10 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           child:Column(
             crossAxisAlignment:CrossAxisAlignment.start,
             children:[
-              const Text('موجودی کل صندوق (مجموع حساب‌ها)',style:TextStyle(color:Colors.white70)),
+              const Text('موجودی نقدی صندوق اصلی',style:TextStyle(color:Colors.white70)),
               const SizedBox(height:8),
               Text(money(r['bankBalance']??0,currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),
-              const Text('جمع موجودی حساب‌های فعال صندوق',style:TextStyle(color:Colors.white70,fontSize:12)),
+              const Text('جمع موجودی حساب‌های فعال صندوق اصلی',style:TextStyle(color:Colors.white70,fontSize:12)),
             ],
           ),
         ),
@@ -47,7 +47,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
                 ListTile(
                   dense:true,
                   contentPadding:EdgeInsets.zero,
-                  title:const Text('موجودی کل حساب‌ها'),
+                  title:const Text('موجودی حساب‌های صندوق اصلی'),
                   trailing:Text(money(r['bankBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
                 ),
                 ListTile(
@@ -70,13 +70,13 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
         ),
         Card(
           child:ExpansionTile(
-            leading:const Icon(Icons.account_balance_wallet_outlined,color:Colors.blue),
-            title:const Text('صندوق شخصی آقای حسین‌زاده'),
-            subtitle:Text('موجودی آزاد: ${money(r['personalAvailable']??0,currency)}'),
+            leading:const Icon(Icons.account_balance_outlined,color:Colors.blue),
+            title:const Text('صندوق‌های متفرقه'),
+            subtitle:Text('موجودی صندوق‌های جداگانه: ${money(r['auxiliaryBalance']??0,currency)}'),
             children:[
-              ListTile(title:const Text('سرمایه ثبت‌شده'),trailing:Text(money(r['personalCapital']??0,currency))),
-              ListTile(title:const Text('مانده وام‌های پرداخت‌شده از سرمایه ایشان'),trailing:Text(money(r['personalOutstanding']??0,currency))),
-              ListTile(title:const Text('سرمایه آزاد فعلی'),trailing:Text(money(r['personalAvailable']??0,currency))),
+              ListTile(title:const Text('موجودی صندوق‌های متفرقه'),trailing:Text(money(r['auxiliaryBalance']??0,currency))),
+              ListTile(title:const Text('موجودی کل صندوق اصلی و متفرقه'),trailing:Text(money(r['combinedBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
+              ListTile(title:const Text('تعداد صندوق‌های متفرقه فعال'),trailing:Text('${r['auxiliaryFundCount']??0}')),
             ],
           ),
         ),
@@ -90,7 +90,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
               ListTile(title:const Text('بدهی اعضا و وام‌های جدید'),trailing:Text(money(r['memberDebt']??0,currency))),
               ListTile(title:const Text('مانده وام‌های صندوق اصلی'),trailing:Text(money(r['ordinaryLoanDebt']??0,currency))),
               ListTile(title:const Text('پول‌های بی‌صاحب / تعدیلات'),trailing:Text(money(r['unclaimedAdjustment']??0,currency))),
-              const Padding(padding:EdgeInsets.fromLTRB(16,4,16,12),child:Text('فرمول: سهم و بلاعوض و نذر + پس‌انداز − بدهی اعضا − مانده وام‌های صندوق اصلی + تعدیلات + سرمایه آزاد صندوق شخصی حسین‌زاده.',style:TextStyle(fontSize:12,color:Colors.grey))),
+              const Padding(padding:EdgeInsets.fromLTRB(16,4,16,12),child:Text('فرمول: سهم و بلاعوض اعضا + وجوه بلاعوض و نذر متفرقه + پس‌انداز − بدهی اعضا − مانده وام‌های صندوق اصلی + تعدیلات.',style:TextStyle(fontSize:12,color:Colors.grey))),
             ],
           ),
         ),
@@ -119,7 +119,6 @@ Future<void> _editFundControl()async{
   final current=await AppDatabase.instance.fundControlSettings(fundId!);
   final bank=TextEditingController(text:(current['bank_balance']??0).toString());
   final unclaimed=TextEditingController(text:(current['unclaimed_adjustment']??0).toString());
-  final personal=TextEditingController(text:(current['personal_capital']??0).toString());
   final ok=await showDialog<bool>(
     context:context,
     builder:(x)=>AlertDialog(
@@ -128,9 +127,8 @@ Future<void> _editFundControl()async{
         child:Column(
           mainAxisSize:MainAxisSize.min,
           children:[
-            TextField(controller:bank,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'موجودی کل حساب‌ها ($currency)')),
+            TextField(controller:bank,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'موجودی حساب‌های صندوق اصلی ($currency)')),
             TextField(controller:unclaimed,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'پول‌های بی‌صاحب / تعدیلات ($currency)')),
-            TextField(controller:personal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه اولیه صندوق شخصی حسین‌زاده ($currency)')),
           ],
         ),
       ),
@@ -147,15 +145,15 @@ Future<void> _editFundControl()async{
     return int.tryParse(normalized);
   }
   if(ok==true){
-    final b=parse(bank.text),u=parse(unclaimed.text),p=parse(personal.text);
-    if(b!=null&&u!=null&&p!=null&&b>=0&&p>=0){
-      await AppDatabase.instance.saveFundControl(fundId!,bankBalance:b,unclaimedAdjustment:u,personalCapital:p);
+    final b=parse(bank.text),u=parse(unclaimed.text);
+    if(b!=null&&u!=null&&b>=0){
+      await AppDatabase.instance.saveFundControl(fundId!,bankBalance:b,unclaimedAdjustment:u,personalCapital:0);
       await reload();
     }else if(mounted){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مقادیر واردشده معتبر نیستند.')));
     }
   }
-  bank.dispose();unclaimed.dispose();personal.dispose();
+  bank.dispose();unclaimed.dispose();
 }
 Widget stat(String label,int value,IconData icon,{VoidCallback? onTap})=>Card(child:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:Theme.of(context).colorScheme.primary),Text(money(value,currency),style:const TextStyle(fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),Row(children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.grey,fontSize:12))),if(onTap!=null)const Icon(Icons.chevron_left,size:17,color:Colors.grey)])]))));
 Future<void> showMemberBalances(String type)async{
