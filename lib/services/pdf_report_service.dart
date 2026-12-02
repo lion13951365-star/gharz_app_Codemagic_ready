@@ -51,7 +51,7 @@ class PdfReportService {
       ...members.asMap().entries.map((entry) {
         final row = entry.value;
         final cells = [
-          '\${entry.key + 1}', (row['memberName'] ?? '—').toString(),
+          '${entry.key + 1}', (row['memberName'] ?? '—').toString(),
           (row['share'] ?? '—').toString(), (row['saving'] ?? '—').toString(),
           (row['grant'] ?? '—').toString(), (row['loanDate'] ?? '—').toString(),
           (row['loanAmount'] ?? '—').toString(), (row['installment'] ?? '—').toString(),
@@ -100,7 +100,7 @@ class PdfReportService {
               ),
               pw.SizedBox(height: 10),
               pw.Row(children: [
-                summaryCard('تعداد اعضا', '\${members.length} نفر'),
+                summaryCard('تعداد اعضا', '${members.length} نفر'),
                 summaryCard('مجموع سهم واریزی', totals['shareText'] ?? '—'),
                 summaryCard('مجموع پس‌انداز', totals['savingText'] ?? '—'),
                 summaryCard('مجموع وام دریافتی', totals['loanTotalText'] ?? '—'),
