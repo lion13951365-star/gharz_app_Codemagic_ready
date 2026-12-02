@@ -366,7 +366,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     Expanded(child: OutlinedButton(
                       onPressed: () async {
                         final picked = await showDatePicker(context: context, initialDate: from ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-                        if (picked != null) setState(() { from = picked; periodLabel = 'از ${jalali(picked)} تا ${to == null ? 'انتهای دوره' : jalali(to!)}'; });
+                        if (picked != null) {
+                          final endLabel = to == null ? 'انتهای دوره' : jalali(to!);
+                          setState(() { from = picked; periodLabel = 'از ${jalali(picked)} تا $endLabel'; });
+                        }
                       },
                       child: Text(from == null ? 'از تاریخ' : jalali(from!)),
                     )),
@@ -374,7 +377,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     Expanded(child: OutlinedButton(
                       onPressed: () async {
                         final picked = await showDatePicker(context: context, initialDate: to ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-                        if (picked != null) setState(() { to = picked; periodLabel = 'از ${from == null ? 'ابتدای دوره' : jalali(from!)} تا ${jalali(picked)}'; });
+                        if (picked != null) {
+                          final startLabel = from == null ? 'ابتدای دوره' : jalali(from!);
+                          setState(() { to = picked; periodLabel = 'از $startLabel تا ${jalali(picked)}'; });
+                        }
                       },
                       child: Text(to == null ? 'تا تاریخ' : jalali(to!)),
                     )),
