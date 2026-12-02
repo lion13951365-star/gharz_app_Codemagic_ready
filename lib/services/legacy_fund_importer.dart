@@ -435,8 +435,12 @@ class LegacyFundImporter {
         await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':4715000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       } else {
         final recordedBank=(controls.first['bank_balance'] as num).toInt();
-        if(recordedBank==0 || recordedBank==33215000){
-          await tx.update('fund_control_settings',{'bank_balance':4715000},
+        final recordedPersonalCapital=(controls.first['personal_capital'] as num).toInt();
+        final controlChanges=<String,Object?>{};
+        if(recordedBank==0 || recordedBank==33215000) controlChanges['bank_balance']=4715000;
+        if(recordedPersonalCapital==57500000) controlChanges['personal_capital']=0;
+        if(controlChanges.isNotEmpty){
+          await tx.update('fund_control_settings',controlChanges,
             where:'fund_id=?',whereArgs:[fundId]);
         }
       }
