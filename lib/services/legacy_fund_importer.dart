@@ -393,18 +393,40 @@ class LegacyFundImporter {
     if (summaryRows.isEmpty) return;
     final summary=jsonDecode(summaryRows.first['value'] as String) as Map<String,dynamic>;
     final fundId=(summary['fundId'] as num).toInt();
-    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v2'],limit:1);
+    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v3'],limit:1);
     if (marker.isNotEmpty) return;
     await db.transaction((tx) async {
       await tx.update('legacy_loan_records',{'record_kind':'husseinzadeh'},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
       await tx.update('legacy_loan_records',{'record_kind':'legacy'},where:"fund_id=? AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%'",whereArgs:[fundId]);
-      var auxiliaryRows=await tx.query('auxiliary_funds',where:'fund_id=? AND name=?',whereArgs:[fundId,'صندوق حسین‌زاده'],limit:1);
+      var auxiliaryRows=await tx.query('auxiliary_funds',
+        where:'fund_id=? AND (name=? OR name=?)',
+        whereArgs:[fundId,'صندوق حسین‌زاده','صندوق حسین زاده'],
+        orderBy:'id',limit:1);
+      late final int auxiliaryFundId;
       if(auxiliaryRows.isEmpty){
-        final auxId=await tx.insert('auxiliary_funds',{'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':57500000,'active':1,'created_at':DateTime.now().toIso8601String()});
-        await tx.update('legacy_loan_records',{'auxiliary_fund_id':auxId},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
+        auxiliaryFundId=await tx.insert('auxiliary_funds',{
+          'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':57500000,
+          'active':1,'created_at':DateTime.now().toIso8601String(),
+        });
       }else{
-        await tx.update('legacy_loan_records',{'auxiliary_fund_id':auxiliaryRows.first['id']},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
+        auxiliaryFundId=(auxiliaryRows.first['id'] as num).toInt();
+        final opening=(auxiliaryRows.first['opening_balance'] as num?)?.toInt()??0;
+        final ledgerCount=(await tx.rawQuery(
+          'SELECT COUNT(*) AS n FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=?',
+          [auxiliaryFundId],
+        )).first['n'] as int;
+        // The source workbook explicitly records 57,500,000 toman as the
+        // Hussein-Zadeh personal fund opening capital. Repair only a zero
+        // opening with no manual ledger activity; never overwrite user edits.
+        if(opening==0 && ledgerCount==0){
+          await tx.update('auxiliary_funds',{'opening_balance':57500000,'active':1},
+            where:'id=?',whereArgs:[auxiliaryFundId]);
+        }else{
+          await tx.update('auxiliary_funds',{'active':1},where:'id=?',whereArgs:[auxiliaryFundId]);
+        }
       }
+      await tx.update('legacy_loan_records',{'auxiliary_fund_id':auxiliaryFundId},
+        where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
       await tx.update('transactions',{'type':'misc_donation','member_id':null},where:"fund_id=? AND (type='donation' OR member_id IN (SELECT id FROM members WHERE code='XL-NAZR'))",whereArgs:[fundId]);
       await tx.delete('members',where:"fund_id=? AND code='XL-NAZR'",whereArgs:[fundId]);
       await tx.delete('member_groups',where:"fund_id=? AND name='نذر و امور خیر' AND id NOT IN (SELECT DISTINCT group_id FROM members WHERE group_id IS NOT NULL)",whereArgs:[fundId]);
@@ -442,7 +464,7 @@ class LegacyFundImporter {
           }
         }
       }
-      await tx.insert('app_settings',{'key':'legacy_import_repair_v2','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('app_settings',{'key':'legacy_import_repair_v3','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
 
