@@ -158,7 +158,8 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
             final b=s.data!;
             return Column(children:[
               ListTile(dense:true,title:const Text('سرمایه اولیه'),trailing:Text(money(b['opening']??0,currency))),
-              ListTile(dense:true,title:const Text('وام‌های پرداخت‌شده'),trailing:Text(money(b['loanIssued']??0,currency))),
+              ListTile(dense:true,title:const Text('اصل وام‌های پرداخت‌شده'),trailing:Text(money(b['loanIssued']??0,currency))),
+              ListTile(dense:true,title:const Text('بازپرداخت دریافت‌شده'),trailing:Text(money(b['loanRepaid']??0,currency))),
               ListTile(dense:true,title:const Text('مانده وام‌ها'),trailing:Text(money(b['loanOutstanding']??0,currency))),
               ListTile(dense:true,title:const Text('موجودی قابل استفاده'),trailing:Text(money(b['balance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
             ]);
