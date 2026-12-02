@@ -6,14 +6,15 @@ import '../data/app_database.dart';
 import '../utils/formatters.dart';
 
 class PdfReportService {
-  Future<void> printTransactions(int fundId,{DateTime? from,DateTime? to,int? memberId,String? type}) async {
+  Future<void> printTransactions(int fundId,{DateTime? from,DateTime? to,int? memberId,int? groupId,String? type,String periodLabel='همه دوره‌ها'}) async {
     final db=await AppDatabase.instance.database;
     final fund=(await db.query('funds',where:'id=?',whereArgs:[fundId])).first;
     final currency=fund['currency'] as String;
     final allRows=await AppDatabase.instance.transactions(fundId);
+    final groupMembers=groupId==null?null:(await db.query('members',columns:['id'],where:'fund_id=? AND group_id=?',whereArgs:[fundId,groupId])).map((m)=>m['id']).toSet();
     final rows=allRows.where((r){
       final d=DateTime.parse(r['date'] as String);
-      return (from==null||!d.isBefore(from)) && (to==null||!d.isAfter(to.add(const Duration(days:1)))) && (memberId==null||r['member_id']==memberId) && (type==null||r['type']==type);
+      return (from==null||!d.isBefore(from)) && (to==null||!d.isAfter(to.add(const Duration(days:1)))) && (memberId==null||r['member_id']==memberId) && (groupMembers==null||(r['member_id']!=null&&groupMembers.contains(r['member_id']))) && (type==null||r['type']==type);
     }).toList();
     final fontData=await rootBundle.load('assets/fonts/NotoNaskhArabicUI.ttf');
     final font=pw.Font.ttf(fontData);
@@ -27,8 +28,11 @@ class PdfReportService {
           child:pw.Column(
             crossAxisAlignment:pw.CrossAxisAlignment.stretch,
             children:[
-              pw.Text('گزارش گردش مالی صندوق',style:style(20)),
-              pw.Text(fund['name'] as String,style:style(16)),
+              pw.Container(padding:const pw.EdgeInsets.all(14),decoration:pw.BoxDecoration(color:pdf.PdfColor.fromHex('#17324D'),borderRadius:pw.BorderRadius.circular(8)),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
+                pw.Text('گزارش مالی صندوق',style:pw.TextStyle(font:font,fontSize:20,color:pdf.PdfColors.white)),
+                pw.Text(fund['name'] as String,style:pw.TextStyle(font:font,fontSize:15,color:pdf.PdfColors.white)),
+                pw.Text('دوره گزارش: $periodLabel',style:pw.TextStyle(font:font,fontSize:11,color:pdf.PdfColors.white)),
+              ])),
               pw.Text('تاریخ تهیه: ${jalali(DateTime.now())}',style:style(10)),
               pw.SizedBox(height:12),
               ...rows.map((r)=>pw.Container(
