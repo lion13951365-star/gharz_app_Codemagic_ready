@@ -250,7 +250,7 @@ class LegacyFundImporter {
       final nazrTotal = _number(package['donationTotal']) ?? donationNet;
       if (nazrTotal-donationNet>0) {
         await tx.insert('transactions',{
-          'fund_id':fundId,'member_id':nazrId,'type':'donation','amount':(nazrTotal-donationNet)*_multiplier,
+          'fund_id':fundId,'member_id':null,'type':'misc_donation','amount':(nazrTotal-donationNet)*_multiplier,
           'date':now.toIso8601String(),'period':'nazr-opening','method':'ورود از اکسل',
           'note':'مانده قبلی نذر؛ تاریخ دقیق در فایل مشخص نشده است.',
           'created_at':now.toIso8601String(),
