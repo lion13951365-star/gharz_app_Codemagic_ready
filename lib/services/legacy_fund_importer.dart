@@ -226,15 +226,7 @@ class LegacyFundImporter {
         }
       }
 
-      // Nذر حضرت مهدی is kept as a separate account, not mixed with member shares.
-      final nazrGroup = await tx.insert('member_groups',{
-        'fund_id':fundId,'name':'نذر و امور خیر','sort_order':order,'color':0xFFB7791F,
-      });
-      final nazrId = await tx.insert('members',{
-        'fund_id':fundId,'code':'XL-NAZR','name':'نذر حضرت مهدی (عج)','phone':'',
-        'note':'حساب مستقل نذر؛ جدا از سهم و پس‌انداز اعضا',
-        'joined_at':now.toIso8601String(),'group_id':nazrGroup,
-      });
+      // نذرها در دفتر مستقل کمک‌های بلاعوض متفرقه ثبت می‌شوند، نه به‌عنوان عضو صندوق.
       var donationNet = 0;
       for (final raw in (package['donations'] as List<dynamic>)) {
         final r = raw as Map<String,dynamic>;
@@ -243,7 +235,7 @@ class LegacyFundImporter {
         if (amount==null || amount<=0 || date==null) continue;
         donationNet += amount;
         await tx.insert('transactions',{
-          'fund_id':fundId,'member_id':nazrId,'type':'donation','amount':amount*_multiplier,
+          'fund_id':fundId,'member_id':null,'type':'misc_donation','amount':amount*_multiplier,
           'date':date.value.toIso8601String(),'period':'nazr','method':'ورود از اکسل',
           'note':'نذر حضرت مهدی (عج)؛ اهداکننده: ${r['donor']??'نامشخص'}؛ تاریخ اصلی: ${r['date']}',
           'created_at':now.toIso8601String(),
@@ -261,6 +253,8 @@ class LegacyFundImporter {
         transactionCount++;
       }
 
+      final auxiliaryFundId = await tx.insert('auxiliary_funds',{'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':57500000,'active':1,'created_at':now.toIso8601String()});
+
       for (final raw in (package['guarantees'] as List<dynamic>)) {
         final g = raw as Map<String,dynamic>;
         final borrowerRaw = g['borrower']?.toString() ?? 'وام‌گیرنده نامشخص';
@@ -277,7 +271,8 @@ class LegacyFundImporter {
         final recordKind = sourceSheet.contains('حسین زاده') ? 'husseinzadeh' : 'legacy';
         await _insertLegacyLoan(tx,fundId,linkedMember,borrower,'وام ${sourceSheet}',
           principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-          g['date']?.toString()??'',sourceSheet,1,recordKind,schedule,guarantorName:guarantor);
+          g['date']?.toString()??'',sourceSheet,1,recordKind,schedule,guarantorName:guarantor,
+          auxiliaryFundId:recordKind=='husseinzadeh'?auxiliaryFundId:null);
         await tx.insert('imported_source_rows',{
           'batch_id':batchId,'sheet_name':g['sheet'],'row_number':0,'cells_json':jsonEncode(g),
         });
@@ -294,14 +289,14 @@ class LegacyFundImporter {
           'row_number':0,'cells_json':jsonEncode(grantHistory),
         });
       }
-      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':57500000},conflictAlgorithm:ConflictAlgorithm.ignore);
+      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       await tx.update('import_batches',{
-        'member_count':memberIds.length+1,
+        'member_count':memberIds.length,
         'source_row_count':memberIds.length+(package['guarantees'] as List).length+1,
       },where:'id=?',whereArgs:[batchId]);
       await tx.insert('app_settings',{'key':'legacy_import_summary','value':jsonEncode({
         'fundId':fundId,'members':memberIds.length,'transactions':transactionCount,
-        'legacyLoans':legacyLoanCount,'groups':groupIds.length+1,
+        'legacyLoans':legacyLoanCount,'groups':groupIds.length,
       })},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
@@ -309,12 +304,12 @@ class LegacyFundImporter {
   Future<void> _insertLegacyLoan(
     Transaction tx,int fundId,int? memberId,String borrower,String label,
     int? principal,int? remaining,String dateRaw,String sheet,int row,
-    String kind,List<dynamic> schedule,{String guarantorName=''}) async {
+    String kind,List<dynamic> schedule,{String guarantorName='',int? auxiliaryFundId}) async {
     await tx.insert('legacy_loan_records',{
       'fund_id':fundId,'member_id':memberId,'borrower_name':borrower,
       'guarantor_name':guarantorName,'loan_label':label,'principal':principal,
       'remaining':remaining,'issued_at_raw':dateRaw,'source_sheet':sheet,
-      'source_row':row,'record_kind':kind,'schedule_json':jsonEncode(schedule),
+      'source_row':row,'record_kind':kind,'schedule_json':jsonEncode(schedule),'auxiliary_fund_id':auxiliaryFundId,
     });
   }
 
