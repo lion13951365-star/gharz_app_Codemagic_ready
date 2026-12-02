@@ -72,14 +72,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
           final rows = allRows.where((row) {
             final date = DateTime.parse(row['date'] as String);
             return (from == null || !date.isBefore(from!)) &&
-                (to == null || !date.isAfter(to!.add(const Duration(days: 1)))) &&
+                (to == null || date.isBefore(to!.add(const Duration(days: 1)))) &&
                 (memberId == null || row['member_id'] == memberId) &&
                 (groupId == null || members.any((m) => m['id'] == row['member_id'] && m['group_id'] == groupId)) &&
                 (type == 'all' || row['type'] == type);
           }).toList();
-          final incoming = rows.where((row) => {'share', 'saving_in', 'grant', 'loan_payment', 'adjustment_in'}.contains(row['type']))
+          final incoming = rows.where((row) => {'share', 'opening_share', 'saving_in', 'opening_saving', 'grant', 'donation', 'loan_payment', 'adjustment_in'}.contains(row['type']))
               .fold<int>(0, (sum, row) => sum + (row['amount'] as int));
-          final outgoing = rows.where((row) => {'saving_out', 'loan_given', 'adjustment_out'}.contains(row['type']))
+          final outgoing = rows.where((row) => {'saving_out', 'share_out', 'grant_out', 'loan_given', 'adjustment_out'}.contains(row['type']))
               .fold<int>(0, (sum, row) => sum + (row['amount'] as int));
           return ListView(
             padding: const EdgeInsets.all(14),
@@ -100,6 +100,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         onSelectionChanged: (v) => setState(() {
                           calendar = v.first;
                           reportMonth = 1;
+                          reportYear = calendar == 'jalali' ? Gregorian.fromDateTime(DateTime.now()).toJalali().year : 1448;
                         }),
                       ),
                       Row(children: [
