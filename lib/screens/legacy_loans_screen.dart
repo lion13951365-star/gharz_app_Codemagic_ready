@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
@@ -47,12 +48,29 @@ class LegacyLoansScreen extends StatelessWidget {
 
   Future<Map<String,Object?>> _load()async{
     final db=await AppDatabase.instance.database;
-    final total=await AppDatabase.instance.totalLoansIssued(fundId);
-    final appRows=await db.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
-    final current=(appRows.first['total'] as num).toInt();
-    final ordinaryRows=await db.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
-    final ordinary=(ordinaryRows.first['total'] as num).toInt();
+    var memberTotal=0;
+    final batches=await db.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
+    if(batches.isNotEmpty){
+      final sourceRows=await db.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
+      for(final sourceRow in sourceRows){
+        try{
+          final payload=jsonDecode(sourceRow['cells_json'] as String);
+          if(payload is! Map || payload['summary'] is! Map) continue;
+          dynamic raw=(payload['summary'] as Map)['loanTotal'];
+          while(raw is Map) raw=raw['cached'];
+          final value=raw is num?raw.toInt():int.tryParse((raw?.toString()??'').replaceAll(',','').replaceAll('٬',''));
+          if(value!=null) memberTotal+=value*1000;
+        }catch(_){}
+      }
+    }else{
+      final total=await AppDatabase.instance.totalLoansIssued(fundId);
+      final appRows=await db.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
+      final current=(appRows.first['total'] as num).toInt();
+      final ordinaryRows=await db.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
+      final ordinary=(ordinaryRows.first['total'] as num).toInt();
+      memberTotal=total-current-ordinary;
+    }
     final rows=await db.query('legacy_loan_records',where:'fund_id=? AND auxiliary_fund_id IS NULL AND member_id IS NULL AND record_kind IN (?,?)',whereArgs:[fundId,'legacy','miscellaneous'],orderBy:'source_sheet,source_row');
-    return {'memberTotal':total-current-ordinary,'independent':rows};
+    return {'memberTotal':memberTotal,'independent':rows};
   }
 }
