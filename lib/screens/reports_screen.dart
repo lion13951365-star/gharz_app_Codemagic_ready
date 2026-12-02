@@ -77,7 +77,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 (groupId == null || members.any((m) => m['id'] == row['member_id'] && m['group_id'] == groupId)) &&
                 (type == 'all' || row['type'] == type);
           }).toList();
-          final incoming = rows.where((row) => {'share', 'opening_share', 'saving_in', 'opening_saving', 'grant', 'donation', 'loan_payment', 'adjustment_in'}.contains(row['type']))
+          final incoming = rows.where((row) => {'share', 'opening_share', 'saving_in', 'opening_saving', 'grant', 'donation', 'misc_donation', 'loan_payment', 'adjustment_in'}.contains(row['type']))
               .fold<int>(0, (sum, row) => sum + (row['amount'] as int));
           final outgoing = rows.where((row) => {'saving_out', 'share_out', 'grant_out', 'loan_given', 'adjustment_out'}.contains(row['type']))
               .fold<int>(0, (sum, row) => sum + (row['amount'] as int));
@@ -172,7 +172,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           DropdownMenuItem(value: 'opening_saving', child: Text('موجودی ابتدای دوره')),
                           DropdownMenuItem(value: 'saving_in', child: Text('واریز پس‌انداز')),
                           DropdownMenuItem(value: 'saving_out', child: Text('برداشت پس‌انداز')),
-                          DropdownMenuItem(value: 'grant', child: Text('بلاعوض')),
+                          DropdownMenuItem(value: 'grant', child: Text('بلاعوض اعضا')),
+                          DropdownMenuItem(value: 'misc_donation', child: Text('کمک / نذر متفرقه')),
                           DropdownMenuItem(value: 'loan_given', child: Text('پرداخت وام')),
                           DropdownMenuItem(value: 'loan_payment', child: Text('بازپرداخت وام')),
                         ],
