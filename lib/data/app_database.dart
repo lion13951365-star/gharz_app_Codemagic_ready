@@ -75,24 +75,16 @@ Future<void> payInstallment(int id,int amount,DateTime date,{int? accountId})asy
 
 Future<int> totalLoansIssued(int fundId)async{
  final d=await database;
- // Loans issued over the fund's lifetime in the main member fund only.
- // Auxiliary-fund lending is intentionally excluded.
- // Repayments are deliberately not subtracted from this lifetime figure.
  final appRows=await d.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
- var total=(appRows.first['total'] as num).toInt();
- final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND (auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous'))",[fundId]);
- total+=(ordinaryRows.first['total'] as num).toInt();
- // The ten Hussein Zadeh personal-fund ledgers were imported under their
- // own record_kind and were missing from the previous total.
- // Personal/auxiliary-fund loans are tracked in their own independent ledger.
- final batches=await d.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
- if(batches.isNotEmpty){
-  final rows=await d.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
-  final memberRows=await d.query('members',columns:['name'],where:'fund_id=?',whereArgs:[fundId]);
-  final names=memberRows.map((x)=>(x['name'] as String).replaceAll(' ','').replaceAll('‌','')).toSet();
-  for(final row in rows){try{final payload=jsonDecode(row['cells_json'] as String) as Map<String,dynamic>;final name=(payload['name']?.toString()??'').replaceAll(' ','').replaceAll('‌','');if(!names.contains(name))continue;final summary=payload['summary'] as Map<String,dynamic>?;dynamic raw=summary?['loanTotal'];while(raw is Map){raw=raw['cached'];}final value=raw is num?raw.toInt():int.tryParse((raw?.toString()??'').replaceAll(',','').replaceAll('٬',''));if(value!=null)total+=value*1000;}catch(_){}}
+ final current=(appRows.first['total'] as num).toInt();
+ final source=await d.query('app_settings',where:'key=?',whereArgs:['legacy_total_loans_issued_$fundId'],limit:1);
+ if(source.isNotEmpty){
+  final baseline=int.tryParse(source.first['value'] as String)??0;
+  if(baseline>0)return baseline+current;
  }
- return total;
+ // Fallback for funds that were not imported from the bundled workbook.
+ final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
+ return current+(ordinaryRows.first['total'] as num).toInt();
 }
 
 Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
