@@ -84,8 +84,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final reportRows = <Map<String, Object?>>[];
     for (final member in selectedMembers) {
       final id = (member['id'] as num).toInt();
-      final memberTransactions = transactions.where((t) =>
-        t['member_id'] == id && _isInPeriod(DateTime.parse(t['date'] as String))).toList();
+      final memberTransactions = transactions.where((t) {
+        if (t['member_id'] != id) return false;
+        final importedPeriod = (t['period'] as String?) ?? '';
+        if (importedPeriod.contains('opening')) return false;
+        return _isInPeriod(DateTime.parse(t['date'] as String));
+      }).toList();
 
       int sumTypes(Set<String> types) => memberTransactions
           .where((t) => types.contains(t['type']))
