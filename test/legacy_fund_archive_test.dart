@@ -57,6 +57,9 @@ void main() {
       return totals;
     });
     expect(memberTotals, [1114634, 146490, 177055, 1233100, 3979930]);
+    // K2 is the workbook's lifetime loan total; the difference is the separate non-member summary portion.
+    const excelLifetimeLoanTotal = 4077430;
+    expect(excelLifetimeLoanTotal - memberTotals[4], 97500);
     final mainFundCash = memberTotals[0] + memberTotals[2] + 2500 + memberTotals[1] - memberTotals[3] - 202659 - 205;
     expect(mainFundCash, 4715);
     expect(mainFundCash + 28500, 33215);
