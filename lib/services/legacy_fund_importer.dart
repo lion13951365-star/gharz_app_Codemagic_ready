@@ -113,11 +113,11 @@ class LegacyFundImporter {
         memberIds[sheet] = memberId;
         memberNameIds[cleanName.replaceAll(' ','').replaceAll('‌','')] = memberId;
 
-        Future<void> movement(String type,int amount,DateTime date,String note) async {
+        Future<void> movement(String type,int amount,DateTime date,String note,{String period='imported'}) async {
           if (amount<=0) return;
           await tx.insert('transactions',{
             'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,
-            'date':date.toIso8601String(),'period':'imported','method':'ورود از اکسل',
+            'date':date.toIso8601String(),'period':period,'method':'ورود از اکسل',
             'note':note,'created_at':now.toIso8601String(),
           });
           transactionCount++;
@@ -129,17 +129,17 @@ class LegacyFundImporter {
             'سابقه سهم از اکسل؛ تاریخ درج‌شده: ${r['raw']}${r['inferred']==true?' (سال با فرض ۱۴۰۵ تفسیر شده)':''}؛ ردیف ${r['row']}');
         }
         final shareResidual = totalShare-shareNet;
-        if (shareResidual>0) await movement('opening_share',shareResidual*_multiplier,now,'مانده تجمیعی سهم از اکسل؛ سوابق فاقد تاریخ در آرشیو منبع حفظ شده‌اند.');
-        if (shareResidual<0) await movement('share_out',(-shareResidual)*_multiplier,now,'تعدیل مانده سهم مطابق جمع نهایی فایل اکسل.');
+        if (shareResidual>0) await movement('opening_share',shareResidual*_multiplier,now,'مانده تجمیعی سهم از اکسل؛ سوابق فاقد تاریخ در آرشیو منبع حفظ شده‌اند.',period:'imported-opening');
+        if (shareResidual<0) await movement('share_out',(-shareResidual)*_multiplier,now,'تعدیل مانده سهم مطابق جمع نهایی فایل اکسل.',period:'imported-opening');
         for (final r in parsedSavings) {
           final amount = r['amount'] as int;
           await movement(amount<0?'saving_out':'saving_in',amount.abs()*_multiplier,r['date'] as DateTime,
             'سابقه پس‌انداز از اکسل؛ تاریخ درج‌شده: ${r['raw']}${r['inferred']==true?' (سال با فرض ۱۴۰۵ تفسیر شده)':''}؛ ردیف ${r['row']}');
         }
         final savingResidual = totalSaving-savingNet;
-        if (savingResidual>0) await movement('opening_saving',savingResidual*_multiplier,now,'مانده تجمیعی پس‌انداز از اکسل.');
-        if (savingResidual<0) await movement('saving_out',(-savingResidual)*_multiplier,now,'تعدیل مانده پس‌انداز مطابق جمع نهایی فایل اکسل.');
-        if (totalGrant>0 && cleanName.replaceAll(' ','').replaceAll('‌','')!='محمداستادحسینی') await movement('grant',totalGrant*_multiplier,now,'جمع بلاعوض ثبت‌شده در برگه اکسل؛ جزئیات خام در سوابق واردشده نگهداری شده است.');
+        if (savingResidual>0) await movement('opening_saving',savingResidual*_multiplier,now,'مانده تجمیعی پس‌انداز از اکسل.',period:'imported-opening');
+        if (savingResidual<0) await movement('saving_out',(-savingResidual)*_multiplier,now,'تعدیل مانده پس‌انداز مطابق جمع نهایی فایل اکسل.',period:'imported-opening');
+        if (totalGrant>0 && cleanName.replaceAll(' ','').replaceAll('‌','')!='محمداستادحسینی') await movement('grant',totalGrant*_multiplier,now,'جمع بلاعوض ثبت‌شده در برگه اکسل؛ جزئیات خام در سوابق واردشده نگهداری شده است.',period:'imported-opening');
         if (debt>0) await movement('opening_loan',debt*_multiplier,now,'مانده بدهی فعلی طبق خلاصه فایل اکسل؛ تاریخچه وام‌ها در سوابق قدیمی حفظ شده است.');
 
         final sourcePayload = jsonEncode(m);
@@ -207,13 +207,14 @@ class LegacyFundImporter {
           for (final raw in (grantHistory['rows'] as List<dynamic>)) {
             final row = raw as Map<String,dynamic>;
             final amount = _number(row['amount']);
-            final date = _date(row['date']);
-            if (amount == null || amount <= 0 || date == null) continue;
+            final parsedDate = _date(row['date']);
+            if (amount == null || amount <= 0) continue;
             datedGrantTotal += amount;
             await tx.insert('transactions',{
               'fund_id':fundId,'member_id':grantMemberId,'type':'grant','amount':amount*_multiplier,
-              'date':date.value.toIso8601String(),'period':'imported-grant','method':'ورود از اکسل',
-              'note':'سابقه بلاعوض از برگه ${grantHistory['sheet']}؛ تاریخ اصلی: ${row['date']}؛ ردیف ${row['row']}',
+              'date':(parsedDate?.value??now).toIso8601String(),
+              'period':parsedDate==null?'imported-grant-opening':'imported-grant','method':'ورود از اکسل',
+              'note':'سابقه بلاعوض از برگه ${grantHistory['sheet']}؛ تاریخ اصلی: ${row['date']}${parsedDate==null?' (تاریخ دقیق نامشخص)':''}؛ ردیف ${row['row']}',
               'created_at':now.toIso8601String(),
             });
             transactionCount++;
@@ -236,13 +237,14 @@ class LegacyFundImporter {
       for (final raw in (package['donations'] as List<dynamic>)) {
         final r = raw as Map<String,dynamic>;
         final amount = _number(r['amount']);
-        final date = _date(r['date']);
-        if (amount==null || amount<=0 || date==null) continue;
+        final parsedDate = _date(r['date']);
+        if (amount==null || amount<=0) continue;
         donationNet += amount;
         await tx.insert('transactions',{
           'fund_id':fundId,'member_id':null,'type':'misc_donation','amount':amount*_multiplier,
-          'date':date.value.toIso8601String(),'period':'nazr','method':'ورود از اکسل',
-          'note':'نذر حضرت مهدی (عج)؛ اهداکننده: ${r['donor']??'نامشخص'}؛ تاریخ اصلی: ${r['date']}',
+          'date':(parsedDate?.value??now).toIso8601String(),
+          'period':parsedDate==null?'nazr-opening':'nazr','method':'ورود از اکسل',
+          'note':'نذر حضرت مهدی (عج)؛ اهداکننده: ${r['donor']??'نامشخص'}؛ تاریخ اصلی: ${r['date']}${parsedDate==null?' (تاریخ دقیق نامشخص)':''}',
           'created_at':now.toIso8601String(),
         });
         transactionCount++;
