@@ -46,14 +46,49 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   Future<void> addAuxiliary()async{final name=TextEditingController();final opening=TextEditingController(text:'0');final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('صندوق متفرقه جدید'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام صندوق')),TextField(controller:opening,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه / موجودی اولیه (${currency})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ایجاد صندوق'))]));final amount=int.tryParse(opening.text.replaceAll(',','').replaceAll('٬',''))??0;if(ok==true&&name.text.trim().isNotEmpty){await AppDatabase.instance.addAuxiliaryFund(widget.fundId,name.text,openingBalance:amount);refresh();}name.dispose();opening.dispose();}
   Future<void> editAuxiliary(Map<String,Object?> f)async{final name=TextEditingController(text:f['name'] as String);final opening=TextEditingController(text:'${f['opening_balance']}');final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('ویرایش صندوق متفرقه'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام صندوق')),TextField(controller:opening,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه اولیه (${currency})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))]));final amount=int.tryParse(opening.text.replaceAll(',','').replaceAll('٬',''))??0;if(ok==true&&name.text.trim().isNotEmpty){await AppDatabase.instance.updateAuxiliaryFund(f['id'] as int,name:name.text,openingBalance:amount);refresh();}name.dispose();opening.dispose();}
   Future<void> archiveAuxiliary(Map<String,Object?> f)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('بایگانی صندوق'),content:Text('صندوق «${f['name']}» از فهرست فعال خارج شود؟ سوابق مالی آن حفظ می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('بایگانی'))]));if(ok==true){await AppDatabase.instance.archiveAuxiliaryFund(f['id'] as int);refresh();}}
-  Future<void> showAuxiliaryDetails(Map<String,Object?> f)async{final id=f['id'] as int;await showModalBottomSheet(context:context,isScrollControlled:true,showDragHandle:true,builder:(c)=>FutureBuilder<Map<String,int>>(future:AppDatabase.instance.auxiliaryFundBalance(id),builder:(c,s){if(!s.hasData)return const Padding(padding:EdgeInsets.all(30),child:CircularProgressIndicator());final b=s.data!;return Padding(padding:EdgeInsets.fromLTRB(18,8,18,MediaQuery.of(c).viewInsets.bottom+20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    Text(f['name'] as String,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
-    ListTile(title:const Text('سرمایه اولیه'),trailing:Text(money(b['opening']??0,currency))),
-    ListTile(title:const Text('وام‌های پرداخت‌شده'),trailing:Text(money(b['loanIssued']??0,currency))),
-    ListTile(title:const Text('مانده وام‌ها'),trailing:Text(money(b['loanOutstanding']??0,currency))),
-    ListTile(title:const Text('موجودی قابل استفاده'),trailing:Text(money(b['balance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
-    FilledButton.icon(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.add),label:const Text('بستن')),
-    OutlinedButton(onPressed:()=>addAuxiliaryEntry(f),child:const Text('ثبت دریافت / هزینه / وام / بازپرداخت')),
-  ]));}));}
+  Future<void> showAuxiliaryDetails(Map<String,Object?> f)async{
+    final id=f['id'] as int;
+    await showModalBottomSheet(context:context,isScrollControlled:true,showDragHandle:true,builder:(c)=>SizedBox(
+      height:MediaQuery.of(c).size.height*.78,
+      child:Padding(
+        padding:EdgeInsets.fromLTRB(18,8,18,MediaQuery.of(c).viewInsets.bottom+16),
+        child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text(f['name'] as String,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+          FutureBuilder<Map<String,int>>(future:AppDatabase.instance.auxiliaryFundBalance(id),builder:(c,s){
+            if(!s.hasData)return const LinearProgressIndicator();
+            final b=s.data!;
+            return Column(children:[
+              ListTile(dense:true,title:const Text('سرمایه اولیه'),trailing:Text(money(b['opening']??0,currency))),
+              ListTile(dense:true,title:const Text('وام‌های پرداخت‌شده'),trailing:Text(money(b['loanIssued']??0,currency))),
+              ListTile(dense:true,title:const Text('مانده وام‌ها'),trailing:Text(money(b['loanOutstanding']??0,currency))),
+              ListTile(dense:true,title:const Text('موجودی قابل استفاده'),trailing:Text(money(b['balance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
+            ]);
+          }),
+          Row(children:[
+            Expanded(child:OutlinedButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))),
+            const SizedBox(width:8),
+            Expanded(child:FilledButton.icon(onPressed:()async{Navigator.pop(c);await addAuxiliaryEntry(f);},icon:const Icon(Icons.add),label:const Text('ثبت گردش جدید'))),
+          ]),
+          const Divider(),
+          const Align(alignment:Alignment.centerRight,child:Text('گردش‌های مالی صندوق',style:TextStyle(fontWeight:FontWeight.bold))),
+          Expanded(child:FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.auxiliaryFundLedger(id),builder:(c,s){
+            if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+            final rows=s.data??[];
+            if(rows.isEmpty)return const Center(child:Text('هنوز گردش مالی ثبت نشده است.'));
+            return ListView.builder(itemCount:rows.length,itemBuilder:(c,i){
+              final r=rows[i];final type=r['type'] as String;
+              final label={'income':'دریافت','expense':'هزینه','loan_given':'پرداخت وام','loan_payment':'بازپرداخت وام','legacy_loan':'وام قدیمی'}[type]??type;
+              final rawDate=(r['date'] as String?)??'';
+              final parsed=DateTime.tryParse(rawDate);
+              final note=(r['note'] as String?)??'';
+              final negative={'expense','loan_given'}.contains(type);
+              return ListTile(dense:true,title:Text('$label${note.isEmpty?'':' • $note'}'),subtitle:Text(parsed==null?rawDate:jalali(parsed)),trailing:Text('${negative?'-':''}${money((r['amount'] as num?)?.toInt()??0,currency)}'));
+            });
+          })),
+        ]),
+      ),
+    ));
+    refresh();
+  }
   Future<void> addAuxiliaryEntry(Map<String,Object?> f)async{final amount=TextEditingController();final note=TextEditingController();String type='income';DateTime date=DateTime.now();final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(title:Text('ثبت در ${f['name']}'),content:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع گردش'),items:const [DropdownMenuItem(value:'income',child:Text('دریافت / کمک')),DropdownMenuItem(value:'expense',child:Text('هزینه')),DropdownMenuItem(value:'loan_given',child:Text('پرداخت وام')),DropdownMenuItem(value:'loan_payment',child:Text('بازپرداخت وام'))],onChanged:(v)=>setS(()=>type=v??type)),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ (${currency})')),TextField(controller:note,decoration:const InputDecoration(labelText:'شرح / طرف حساب')),TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))])));final value=int.tryParse(amount.text.replaceAll(',','').replaceAll('٬',''));if(ok==true&&value!=null&&value>0){await AppDatabase.instance.addAuxiliaryFundTransaction(fundId:widget.fundId,auxiliaryFundId:f['id'] as int,type:type,amount:value,date:date,note:note.text);refresh();}amount.dispose();note.dispose();}
 }
