@@ -22,12 +22,52 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     appBar:AppBar(title:const Text('بلاعوض‌ها و صندوق‌های متفرقه'),bottom:TabBar(controller:tabs,tabs:const [Tab(text:'بلاعوض متفرقه',icon:Icon(Icons.volunteer_activism)),Tab(text:'صندوق‌های متفرقه',icon:Icon(Icons.account_balance))])),
     body:TabBarView(controller:tabs,children:[donationsTab(),auxiliaryTab()]),
   );
-  Widget donationsTab()=>FutureBuilder<List<Map<String,Object?>>>(
-    key:ValueKey('donations-$revision'),future:AppDatabase.instance.transactions(widget.fundId),
-    builder:(context,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());final rows=(s.data??[]).where((r)=>{'misc_donation','misc_donation_out'}.contains(r['type'])).toList();final total=rows.fold<int>(0,(v,r)=>v+((r['type']=='misc_donation')?1:-1)*(r['amount'] as int));return Column(children:[
-      Card(margin:const EdgeInsets.all(12),child:Column(children:[ListTile(leading:const Icon(Icons.volunteer_activism,color:Colors.teal),title:const Text('مجموع کمک‌های بلاعوض متفرقه'),trailing:Text(money(total,currency),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),Padding(padding:const EdgeInsets.fromLTRB(12,0,12,12),child:SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:addDonation,icon:const Icon(Icons.add),label:const Text('ثبت کمک بلاعوض جدید'))))])),
-      Expanded(child:rows.isEmpty?const Center(child:Text('هنوز کمک بلاعوض متفرقه‌ای ثبت نشده است.')):ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final r=rows[i];return Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.favorite_border)),title:Text((r['note'] as String?)?.split(' | ').first??'کمک بلاعوض'),subtitle:Text('${jalali(DateTime.parse(r['date'] as String))} • ${r['method']??''}'),trailing:Text(money(r['amount'] as int,currency))));})),
-    ]);},
+  bool _isNazr(Map<String,Object?> row){
+    final period=(row['period'] as String?)??'';
+    final note=(row['note'] as String?)??'';
+    return period.startsWith('nazr')||note.contains('نذر حضرت مهدی');
+  }
+  Widget donationsTab()=>FutureBuilder<List<Map<String,Object?>>(
+    key:ValueKey('donations-$revision'),
+    future:AppDatabase.instance.transactions(widget.fundId),
+    builder:(context,s){
+      if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+      if(s.hasError)return Center(child:Text('خطا در دریافت دفتر بلاعوض: ${s.error}'));
+      final rows=(s.data??[]).where((r)=>{'misc_donation','misc_donation_out'}.contains(r['type'])).toList();
+      final nazrRows=rows.where(_isNazr).toList();
+      final generalRows=rows.where((r)=>!_isNazr(r)).toList();
+      int balanceOf(List<Map<String,Object?>> list)=>list.fold<int>(0,(sum,r)=>sum+((r['type']=='misc_donation')?1:-1)*(r['amount'] as int));
+      final nazrBalance=balanceOf(nazrRows);
+      final generalBalance=balanceOf(generalRows);
+      final total=nazrBalance+generalBalance;
+      return Column(children:[
+        Card(margin:const EdgeInsets.all(12),child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
+          ListTile(dense:true,leading:const Icon(Icons.volunteer_activism,color:Colors.teal),title:const Text('نذر حضرت مهدی (عج)'),trailing:Text(money(nazrBalance,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
+          const Divider(height:1),
+          ListTile(dense:true,leading:const Icon(Icons.favorite_border),title:const Text('سایر وجوه بلاعوض متفرقه'),trailing:Text(money(generalBalance,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
+          const Divider(height:1),
+          ListTile(dense:true,title:const Text('جمع کل دفتر بلاعوض'),trailing:Text(money(total,currency),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16,color:Colors.teal))),
+          SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:addDonation,icon:const Icon(Icons.add),label:const Text('ثبت دریافت یا هزینه جدید'))),
+        ]))),
+        Expanded(child:rows.isEmpty?const Center(child:Text('هنوز گردش بلاعوضی ثبت نشده است.')):ListView.builder(
+          itemCount:rows.length,
+          itemBuilder:(c,i){
+            final r=rows[i];
+            final nazr=_isNazr(r);
+            final note=(r['note'] as String?)??'';
+            final title=nazr?'نذر حضرت مهدی (عج)':(note.split(' | ').first.isEmpty?'کمک بلاعوض متفرقه':note.split(' | ').first);
+            final date=DateTime.parse(r['date'] as String);
+            final outgoing=r['type']=='misc_donation_out';
+            return Card(child:ListTile(
+              leading:CircleAvatar(child:Icon(nazr?Icons.volunteer_activism:Icons.favorite_border)),
+              title:Text(title),
+              subtitle:Text('${nazr?'دفتر نذر':'بلاعوض متفرقه'} • ${jalali(date)}${note.isEmpty?'':' • $note'}'),
+              trailing:Text('${outgoing?'-':''}${money(r['amount'] as int,currency)}'),
+            ));
+          },
+        )),
+      ]);
+    },
   );
   Widget auxiliaryTab()=>FutureBuilder<List<Map<String,Object?>>>(
     key:ValueKey('aux-$revision'),future:AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true),
@@ -42,7 +82,66 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       ));});})),
     ]);},
   );
-  Future<void> addDonation()async{final amount=TextEditingController();final donor=TextEditingController();final title=TextEditingController(text:'کمک بلاعوض متفرقه');String type='misc_donation';DateTime date=DateTime.now();final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(title:const Text('ثبت کمک بلاعوض متفرقه'),content:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع ثبت'),items:const [DropdownMenuItem(value:'misc_donation',child:Text('دریافت نذر / کمک')),DropdownMenuItem(value:'misc_donation_out',child:Text('هزینه از محل کمک‌ها'))],onChanged:(v)=>setS(()=>type=v??type)),TextField(controller:title,decoration:const InputDecoration(labelText:'عنوان کمک / نذر یا هزینه')),TextField(controller:donor,decoration:const InputDecoration(labelText:'نام پرداخت‌کننده / دریافت‌کننده (اختیاری)')),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ (${currency})')),TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))])));final value=int.tryParse(amount.text.replaceAll(',','').replaceAll('٬',''));if(ok==true&&value!=null&&value>0){if(type=='misc_donation_out'){final existing=await AppDatabase.instance.transactions(widget.fundId);final available=existing.where((r)=>{'misc_donation','misc_donation_out'}.contains(r['type'])).fold<int>(0,(sum,r)=>sum+((r['type']=='misc_donation')?1:-1)*(r['amount'] as int));if(value>available){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ هزینه از موجودی کمک‌های بلاعوض بیشتر است.')));amount.dispose();donor.dispose();title.dispose();return;}}final note='${title.text.trim()} | طرف حساب: ${donor.text.trim().isEmpty?'ثبت نشده':donor.text.trim()}';await AppDatabase.instance.addTransaction(fundId:widget.fundId,type:type,amount:value,date:date,note:note,method:'نقدی');refresh();}amount.dispose();donor.dispose();title.dispose();}
+  Future<void> addDonation()async{
+    final amount=TextEditingController();
+    final donor=TextEditingController();
+    final title=TextEditingController(text:'کمک بلاعوض متفرقه');
+    String type='misc_donation';
+    String category='general';
+    DateTime date=DateTime.now();
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(
+      title:const Text('ثبت در دفتر وجوه بلاعوض'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(
+          value:category,decoration:const InputDecoration(labelText:'دفتر مربوط'),
+          items:const [
+            DropdownMenuItem(value:'general',child:Text('سایر وجوه بلاعوض متفرقه')),
+            DropdownMenuItem(value:'nazr',child:Text('نذر حضرت مهدی (عج)')),
+          ],
+          onChanged:(v)=>setS(()=>category=v??category),
+        ),
+        DropdownButtonFormField<String>(
+          value:type,decoration:const InputDecoration(labelText:'نوع ثبت'),
+          items:const [
+            DropdownMenuItem(value:'misc_donation',child:Text('دریافت وجه')),
+            DropdownMenuItem(value:'misc_donation_out',child:Text('هزینه از محل وجوه')),
+          ],
+          onChanged:(v)=>setS(()=>type=v??type),
+        ),
+        TextField(controller:title,decoration:const InputDecoration(labelText:'شرح دریافت یا هزینه')),
+        TextField(controller:donor,decoration:const InputDecoration(labelText:'نام پرداخت‌کننده / دریافت‌کننده (اختیاری)')),
+        TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ (${currency})')),
+        TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ: ${jalali(date)}')),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت')),
+      ],
+    )));
+    final value=int.tryParse(amount.text.replaceAll(',','').replaceAll('٬',''));
+    if(ok==true&&value!=null&&value>0){
+      if(type=='misc_donation_out'){
+        final existing=await AppDatabase.instance.transactions(widget.fundId);
+        final scoped=existing.where((r)=>{
+          if(!{'misc_donation','misc_donation_out'}.contains(r['type']))return false;
+          final p=(r['period'] as String?)??'';
+          final note=(r['note'] as String?)??'';
+          final isNazr=p.startsWith('nazr')||note.contains('نذر حضرت مهدی');
+          return category=='nazr'?isNazr:!isNazr;
+        }).toList();
+        final available=scoped.fold<int>(0,(sum,r)=>sum+((r['type']=='misc_donation')?1:-1)*(r['amount'] as int));
+        if(value>available){
+          if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موجودی دفتر انتخاب‌شده برای این هزینه کافی نیست.')));
+          amount.dispose();donor.dispose();title.dispose();return;
+        }
+      }
+      final note='${title.text.trim()} | طرف حساب: ${donor.text.trim().isEmpty?'ثبت نشده':donor.text.trim()}';
+      final period=type=='misc_donation_out'?'$category-out':category;
+      await AppDatabase.instance.addTransaction(fundId:widget.fundId,type:type,amount:value,date:date,period:period,note:note,method:'نقدی');
+      refresh();
+    }
+    amount.dispose();donor.dispose();title.dispose();
+  }
   Future<void> addAuxiliary()async{final name=TextEditingController();final opening=TextEditingController(text:'0');final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('صندوق متفرقه جدید'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام صندوق')),TextField(controller:opening,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه / موجودی اولیه (${currency})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ایجاد صندوق'))]));final amount=int.tryParse(opening.text.replaceAll(',','').replaceAll('٬',''))??0;if(ok==true&&name.text.trim().isNotEmpty){await AppDatabase.instance.addAuxiliaryFund(widget.fundId,name.text,openingBalance:amount);refresh();}name.dispose();opening.dispose();}
   Future<void> editAuxiliary(Map<String,Object?> f)async{final name=TextEditingController(text:f['name'] as String);final opening=TextEditingController(text:'${f['opening_balance']}');final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('ویرایش صندوق متفرقه'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام صندوق')),TextField(controller:opening,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه اولیه (${currency})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))]));final amount=int.tryParse(opening.text.replaceAll(',','').replaceAll('٬',''))??0;if(ok==true&&name.text.trim().isNotEmpty){await AppDatabase.instance.updateAuxiliaryFund(f['id'] as int,name:name.text,openingBalance:amount);refresh();}name.dispose();opening.dispose();}
   Future<void> archiveAuxiliary(Map<String,Object?> f)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('بایگانی صندوق'),content:Text('صندوق «${f['name']}» از فهرست فعال خارج شود؟ سوابق مالی آن حفظ می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('بایگانی'))]));if(ok==true){await AppDatabase.instance.archiveAuxiliaryFund(f['id'] as int);refresh();}}
