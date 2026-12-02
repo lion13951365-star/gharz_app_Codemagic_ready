@@ -75,6 +75,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
       'SELECT i.*,l.member_id,l.id AS parent_loan_id FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=? ORDER BY i.due_date,i.id',
       [widget.fundId],
     );
+    String normalizeMemberName(String value) => value.replaceAll(' ', '').replaceAll('‌', '');
+    final sourceLoanTotals = <String, int>{};
+    final importBatches = await db.query('import_batches', where: 'source_key=?', whereArgs: ['fund-imam-hasan-1405-v1'], limit: 1);
+    if (importBatches.isNotEmpty) {
+      final sourceRows = await db.query('imported_source_rows', where: 'batch_id=? AND row_number=0', whereArgs: [importBatches.first['id']]);
+      for (final sourceRow in sourceRows) {
+        try {
+          final payload = jsonDecode(sourceRow['cells_json'] as String);
+          if (payload is! Map || payload['name'] == null || payload['summary'] is! Map) continue;
+          dynamic raw = (payload['summary'] as Map)['loanTotal'];
+          while (raw is Map) raw = raw['cached'];
+          final value = raw is num ? raw.toInt() : int.tryParse((raw?.toString() ?? '').replaceAll(',', '').replaceAll('٬', ''));
+          if (value != null) sourceLoanTotals[normalizeMemberName(payload['name'].toString())] = value * 1000;
+        } catch (_) {}
+      }
+    }
 
     final selectedMembers = allMembers.where((m) => groupId == null || m['group_id'] == groupId).toList();
     final groupName = groupId == null
@@ -105,8 +121,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final latestCurrent = candidateCurrent.isEmpty ? null : candidateCurrent.first;
       final memberLegacyLoans = legacyLoans.where((l) => l['member_id'] == id).toList();
 
-      var totalLoan = memberCurrentLoans.fold<int>(0, (s, l) => s + ((l['principal'] as num?)?.toInt() ?? 0));
-      totalLoan += memberLegacyLoans.fold<int>(0, (s, l) => s + ((l['principal'] as num?)?.toInt() ?? 0));
+      final sourceMemberLoanTotal = sourceLoanTotals[normalizeMemberName(member['name'] as String)];
+      var totalLoan = sourceMemberLoanTotal ??
+          memberLegacyLoans.fold<int>(0, (s, l) => s + ((l['principal'] as num?)?.toInt() ?? 0));
+      totalLoan += memberCurrentLoans.fold<int>(0, (s, l) => s + ((l['principal'] as num?)?.toInt() ?? 0));
 
       String loanDate = '—';
       String loanAmount = '—';
