@@ -27,7 +27,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final note=(row['note'] as String?)??'';
     return period.startsWith('nazr')||note.contains('نذر حضرت مهدی');
   }
-  Widget donationsTab()=>FutureBuilder<List<Map<String,Object?>>(
+  Widget donationsTab()=>FutureBuilder<List<Map<String,Object?>>>(
     key:ValueKey('donations-$revision'),
     future:AppDatabase.instance.transactions(widget.fundId),
     builder:(context,s){
