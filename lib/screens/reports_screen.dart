@@ -1,13 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:screenshot/screenshot.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 import '../data/app_database.dart';
 import '../services/pdf_report_service.dart';
 import '../utils/formatters.dart';
 import '../utils/report_period.dart';
-import 'package:shamsi_date/shamsi_date.dart';
 
 class ReportsScreen extends StatefulWidget {
   final int fundId;
@@ -18,35 +19,32 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   final capture = ScreenshotController();
-  DateTime? from;
-  DateTime? to;
-  int? memberId;
-  String type = 'all';
   String currency = 'تومان';
   String calendar = 'jalali';
-  int reportYear = Gregorian.fromDateTime(DateTime.now()).toJalali().year;
-  int reportMonth = Gregorian.fromDateTime(DateTime.now()).toJalali().month;
-  String periodLabel = 'همه دوره‌ها';
+  late int reportYear;
+  late int reportMonth;
+  DateTime? from;
+  DateTime? to;
   int? groupId;
-  List<Map<String, Object?>> members = [];
-  List<Map<String, Object?>> groups = [];
+  String periodLabel = '';
 
   @override
   void initState() {
     super.initState();
-    loadMembers();
+    final now = Gregorian.fromDateTime(DateTime.now()).toJalali();
+    reportYear = now.year;
+    reportMonth = now.month;
+    final period = jalaliReportPeriod(reportYear, reportMonth);
+    from = period.start;
+    to = period.endExclusive.subtract(const Duration(days: 1));
+    periodLabel = period.label;
+    _loadCurrency();
   }
 
-  Future<void> loadMembers() async {
+  Future<void> _loadCurrency() async {
     final db = await AppDatabase.instance.database;
-    final fund = (await db.query('funds', where: 'id=?', whereArgs: [widget.fundId])).first;
-    final rows = await AppDatabase.instance.members(widget.fundId);
-    final groupRows = await AppDatabase.instance.groups(widget.fundId);
-    if (mounted) setState(() {
-      currency = fund['currency'] as String;
-      members = rows;
-      groups = groupRows;
-    });
+    final rows = await db.query('funds', columns: ['currency'], where: 'id=?', whereArgs: [widget.fundId], limit: 1);
+    if (mounted && rows.isNotEmpty) setState(() => currency = rows.first['currency'] as String);
   }
 
   void applySelectedPeriod() {
@@ -60,180 +58,366 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('گزارش‌های مالی')),
-      body: FutureBuilder<List<Map<String, Object?>>>(
-        future: AppDatabase.instance.transactions(widget.fundId),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-          final allRows = snapshot.data ?? [];
-          final rows = allRows.where((row) {
-            final date = DateTime.parse(row['date'] as String);
-            return (from == null || !date.isBefore(from!)) &&
-                (to == null || date.isBefore(to!.add(const Duration(days: 1)))) &&
-                (memberId == null || row['member_id'] == memberId) &&
-                (groupId == null || members.any((m) => m['id'] == row['member_id'] && m['group_id'] == groupId)) &&
-                (type == 'all' || row['type'] == type);
-          }).toList();
-          final incoming = rows.where((row) => {'share', 'opening_share', 'saving_in', 'opening_saving', 'grant', 'donation', 'misc_donation', 'loan_payment', 'adjustment_in'}.contains(row['type']))
-              .fold<int>(0, (sum, row) => sum + (row['amount'] as int));
-          final outgoing = rows.where((row) => {'saving_out', 'share_out', 'grant_out', 'misc_donation_out', 'loan_given', 'adjustment_out'}.contains(row['type']))
-              .fold<int>(0, (sum, row) => sum + (row['amount'] as int));
-          return ListView(
-            padding: const EdgeInsets.all(14),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    children: [
-                      const Align(alignment: Alignment.centerRight, child: Text('گزارش ماهانه', style: TextStyle(fontWeight: FontWeight.bold))),
-                      const SizedBox(height: 8),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'jalali', label: Text('شمسی')),
-                          ButtonSegment(value: 'hijri', label: Text('قمری')),
-                        ],
-                        selected: {calendar},
-                        onSelectionChanged: (v) => setState(() {
-                          calendar = v.first;
-                          reportMonth = 1;
-                          reportYear = calendar == 'jalali' ? Gregorian.fromDateTime(DateTime.now()).toJalali().year : 1448;
-                        }),
-                      ),
-                      Row(children: [
-                        Expanded(child: DropdownButtonFormField<int>(
-                          value: reportMonth,
-                          decoration: const InputDecoration(labelText: 'ماه'),
-                          items: (calendar == 'jalali' ? jalaliMonths : hijriMonths).asMap().entries
-                              .map((e) => DropdownMenuItem(value: e.key + 1, child: Text(e.value))).toList(),
-                          onChanged: (v) => setState(() => reportMonth = v ?? reportMonth),
-                        )),
-                        const SizedBox(width: 8),
-                        Expanded(child: DropdownButtonFormField<int>(
-                          value: reportYear,
-                          decoration: const InputDecoration(labelText: 'سال'),
-                          items: List.generate(31, (i) => (calendar == 'jalali' ? 1395 : 1435) + i)
-                              .map((y) => DropdownMenuItem(value: y, child: Text(faDigits('$y')))).toList(),
-                          onChanged: (v) => setState(() => reportYear = v ?? reportYear),
-                        )),
-                      ]),
-                      FilledButton.icon(
-                        onPressed: applySelectedPeriod,
-                        icon: const Icon(Icons.calendar_month),
-                        label: const Text('اعمال ماه انتخاب‌شده'),
-                      ),
-                      Align(alignment: Alignment.centerRight, child: Text('دوره گزارش: $periodLabel')),
-                      Row(
-                        children: [
-                          Expanded(child: OutlinedButton(
-                            onPressed: () async {
-                              final picked = await showDatePicker(context: context, initialDate: from ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-                              if (picked != null) setState(() { from = picked; periodLabel = 'از ' + jalali(picked) + ' تا ' + (to == null ? 'انتهای دوره' : jalali(to!)); });
-                            },
-                            child: Text(from == null ? 'از تاریخ' : jalali(from!)),
-                          )),
-                          const SizedBox(width: 8),
-                          Expanded(child: OutlinedButton(
-                            onPressed: () async {
-                              final picked = await showDatePicker(context: context, initialDate: to ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-                              if (picked != null) setState(() { to = picked; periodLabel = 'از ' + (from == null ? 'ابتدای دوره' : jalali(from!)) + ' تا ' + jalali(picked); });
-                            },
-                            child: Text(to == null ? 'تا تاریخ' : jalali(to!)),
-                          )),
-                        ],
-                      ),
-                      DropdownButtonFormField<int?>(
-                        initialValue: groupId,
-                        decoration: const InputDecoration(labelText: 'گروه اعضا'),
-                        items: [
-                          const DropdownMenuItem<int?>(value: null, child: Text('همه گروه‌ها')),
-                          ...groups.map((g) => DropdownMenuItem<int?>(value: g['id'] as int, child: Text(g['name'] as String))),
-                        ],
-                        onChanged: (value) => setState(() { groupId = value; memberId = null; }),
-                      ),
-                      DropdownButtonFormField<int?>(
-                        initialValue: memberId,
-                        decoration: const InputDecoration(labelText: 'عضو'),
-                        items: [
-                          const DropdownMenuItem<int?>(value: null, child: Text('همه اعضا')),
-                          ...members.where((m) => groupId == null || m['group_id'] == groupId).map((m) => DropdownMenuItem<int?>(value: m['id'] as int, child: Text(m['name'] as String))),
-                        ],
-                        onChanged: (value) => setState(() => memberId = value),
-                      ),
-                      DropdownButtonFormField<String>(
-                        initialValue: type,
-                        decoration: const InputDecoration(labelText: 'نوع تراکنش'),
-                        items: const [
-                          DropdownMenuItem(value: 'all', child: Text('همه انواع')),
-                          DropdownMenuItem(value: 'share', child: Text('سهم ماهانه')),
-                          DropdownMenuItem(value: 'opening_saving', child: Text('موجودی ابتدای دوره')),
-                          DropdownMenuItem(value: 'saving_in', child: Text('واریز پس‌انداز')),
-                          DropdownMenuItem(value: 'saving_out', child: Text('برداشت پس‌انداز')),
-                          DropdownMenuItem(value: 'grant', child: Text('بلاعوض اعضا')),
-                          DropdownMenuItem(value: 'misc_donation', child: Text('دریافت بلاعوض متفرقه')),
-                          DropdownMenuItem(value: 'misc_donation_out', child: Text('هزینه بلاعوض متفرقه')),
-                          DropdownMenuItem(value: 'loan_given', child: Text('پرداخت وام')),
-                          DropdownMenuItem(value: 'loan_payment', child: Text('بازپرداخت وام')),
-                        ],
-                        onChanged: (value) => setState(() => type = value ?? 'all'),
-                      ),
-                    ],
+  bool _isInPeriod(DateTime date) =>
+      (from == null || !date.isBefore(from!)) &&
+      (to == null || !date.isAfter(to!));
+
+  Future<Map<String, Object?>> _loadReportData() async {
+    final db = await AppDatabase.instance.database;
+    final fundRows = await db.query('funds', where: 'id=?', whereArgs: [widget.fundId], limit: 1);
+    if (fundRows.isNotEmpty) currency = fundRows.first['currency'] as String;
+    final allMembers = await AppDatabase.instance.members(widget.fundId);
+    final allGroups = await AppDatabase.instance.groups(widget.fundId);
+    final transactions = await AppDatabase.instance.transactions(widget.fundId);
+    final currentLoans = await db.query('loans', where: 'fund_id=?', whereArgs: [widget.fundId], orderBy: 'issued_at DESC,id DESC');
+    final legacyLoans = await db.query('legacy_loan_records', where: 'fund_id=? AND auxiliary_fund_id IS NULL', whereArgs: [widget.fundId], orderBy: 'id DESC');
+    final installmentRows = await db.rawQuery(
+      'SELECT i.*,l.member_id,l.id AS parent_loan_id FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=? ORDER BY i.due_date,i.id',
+      [widget.fundId],
+    );
+
+    final selectedMembers = allMembers.where((m) => groupId == null || m['group_id'] == groupId).toList();
+    final groupName = groupId == null
+        ? 'همه گروه‌ها'
+        : (allGroups.firstWhere((g) => g['id'] == groupId, orElse: () => {'name': 'گروه انتخاب‌شده'})['name'] as String);
+
+    final reportRows = <Map<String, Object?>>[];
+    for (final member in selectedMembers) {
+      final id = (member['id'] as num).toInt();
+      final memberTransactions = transactions.where((t) =>
+        t['member_id'] == id && _isInPeriod(DateTime.parse(t['date'] as String))).toList();
+
+      int sumTypes(Set<String> types) => memberTransactions
+          .where((t) => types.contains(t['type']))
+          .fold<int>(0, (sum, t) => sum + (t['amount'] as num).toInt());
+
+      final share = sumTypes({'share', 'opening_share'}) - sumTypes({'share_out'});
+      final saving = sumTypes({'saving_in', 'opening_saving'}) - sumTypes({'saving_out'});
+      final grant = sumTypes({'grant'}) - sumTypes({'grant_out'});
+
+      final memberCurrentLoans = currentLoans.where((l) => l['member_id'] == id).toList();
+      final activeCurrentLoans = memberCurrentLoans.where((l) => l['status'] == 'active').toList();
+      final candidateCurrent = activeCurrentLoans.isNotEmpty ? activeCurrentLoans : memberCurrentLoans;
+      final latestCurrent = candidateCurrent.isEmpty ? null : candidateCurrent.first;
+      final memberLegacyLoans = legacyLoans.where((l) => l['member_id'] == id).toList();
+
+      var totalLoan = memberCurrentLoans.fold<int>(0, (s, l) => s + ((l['principal'] as num?)?.toInt() ?? 0));
+      totalLoan += memberLegacyLoans.fold<int>(0, (s, l) => s + ((l['principal'] as num?)?.toInt() ?? 0));
+
+      String loanDate = '—';
+      String loanAmount = '—';
+      String installment = '—';
+      if (latestCurrent != null) {
+        final rawDate = latestCurrent['issued_at'] as String;
+        final parsed = DateTime.tryParse(rawDate);
+        loanDate = parsed == null ? rawDate : jalali(parsed);
+        loanAmount = money((latestCurrent['principal'] as num).toInt(), currency);
+        final loanId = latestCurrent['id'];
+        final installments = installmentRows.where((r) => r['parent_loan_id'] == loanId).toList();
+        if (installments.isNotEmpty) {
+          final unpaid = installments.where((r) => (r['paid_amount'] as num).toInt() < (r['amount'] as num).toInt()).toList();
+          final chosen = unpaid.isNotEmpty ? unpaid.first : installments.first;
+          installment = money((chosen['amount'] as num).toInt(), currency);
+        }
+      } else if (memberLegacyLoans.isNotEmpty) {
+        final latest = memberLegacyLoans.first;
+        final rawDate = (latest['issued_at_raw'] as String?) ?? '';
+        loanDate = rawDate.isEmpty ? '—' : rawDate;
+        final principal = (latest['principal'] as num?)?.toInt();
+        loanAmount = principal == null ? '—' : money(principal, currency);
+        final rawSchedule = (latest['schedule_json'] as String?) ?? '[]';
+        try {
+          final schedule = jsonDecode(rawSchedule);
+          if (schedule is List && schedule.isNotEmpty && schedule.first is Map) {
+            final amount = num.tryParse('\${schedule.first['amount']}');
+            if (amount != null && amount > 0) installment = money((amount * 1000).round(), currency);
+          }
+        } catch (_) {}
+      }
+
+      reportRows.add({
+        'memberId': id,
+        'memberName': member['name'] as String,
+        'shareValue': share,
+        'savingValue': saving,
+        'grantValue': grant,
+        'loanDate': loanDate,
+        'loanAmount': loanAmount,
+        'installment': installment,
+        'loanTotalValue': totalLoan,
+        'share': money(share, currency),
+        'saving': money(saving, currency),
+        'grant': money(grant, currency),
+        'loanTotal': money(totalLoan, currency),
+      });
+    }
+
+    final shareTotal = reportRows.fold<int>(0, (s, r) => s + (r['shareValue'] as int));
+    final savingTotal = reportRows.fold<int>(0, (s, r) => s + (r['savingValue'] as int));
+    final grantTotal = reportRows.fold<int>(0, (s, r) => s + (r['grantValue'] as int));
+    final loanTotal = reportRows.fold<int>(0, (s, r) => s + (r['loanTotalValue'] as int));
+    return {
+      'groupName': groupName,
+      'groups': allGroups,
+      'rows': reportRows,
+      'totals': {
+        'share': shareTotal, 'saving': savingTotal, 'grant': grantTotal, 'loanTotal': loanTotal,
+        'shareText': money(shareTotal, currency),
+        'savingText': money(savingTotal, currency),
+        'grantText': money(grantTotal, currency),
+        'loanTotalText': money(loanTotal, currency),
+      },
+    };
+  }
+
+  Widget _summaryCard(String title, String value) => Expanded(
+    child: Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13), side: const BorderSide(color: Color(0xFFD8E2EC))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 12)),
+          const SizedBox(height: 8),
+          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 15)),
+        ]),
+      ),
+    ),
+  );
+
+  Widget _tableCell(String value, {bool header = false, bool bold = false, Color? color}) => Container(
+    alignment: Alignment.center,
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+    decoration: BoxDecoration(
+      color: color ?? (header ? const Color(0xFFEAF2F6) : Colors.white),
+      border: const Border(
+        left: BorderSide(color: Color(0xFFD8E2EC), width: .6),
+        bottom: BorderSide(color: Color(0xFFD8E2EC), width: .6),
+      ),
+    ),
+    child: Text(value, textAlign: TextAlign.center, style: TextStyle(
+      fontSize: header ? 11 : 10,
+      fontWeight: header || bold ? FontWeight.bold : FontWeight.normal,
+      color: const Color(0xFF192F50),
+    )),
+  );
+
+  Widget _reportPreview(Map<String, Object?> data) {
+    final rows = data['rows'] as List<Map<String, Object?>>;
+    final totals = data['totals'] as Map<String, Object?>;
+    final groupName = data['groupName'] as String;
+    final tableRows = <TableRow>[
+      TableRow(children: [
+        _tableCell('ردیف', header: true), _tableCell('نام عضو', header: true),
+        _tableCell('سهم واریزی', header: true), _tableCell('پس‌انداز', header: true),
+        _tableCell('بلاعوض', header: true), _tableCell('تاریخ دریافت وام', header: true),
+        _tableCell('مبلغ وام', header: true), _tableCell('قسط ماهانه', header: true),
+        _tableCell('جمع وام دریافتی', header: true),
+      ]),
+      ...rows.asMap().entries.map((entry) {
+        final r = entry.value;
+        final bg = entry.key.isEven ? Colors.white : const Color(0xFFF5F7FB);
+        return TableRow(children: [
+          _tableCell(faDigits('\${entry.key + 1}'), color: bg),
+          _tableCell(r['memberName'] as String, bold: true, color: bg),
+          _tableCell(r['share'] as String, color: bg),
+          _tableCell(r['saving'] as String, color: bg),
+          _tableCell(r['grant'] as String, color: bg),
+          _tableCell(r['loanDate'] as String, color: bg),
+          _tableCell(r['loanAmount'] as String, color: bg),
+          _tableCell(r['installment'] as String, color: bg),
+          _tableCell(r['loanTotal'] as String, color: bg),
+        ]);
+      }),
+      TableRow(children: [
+        _tableCell(''), _tableCell('جمع کل گروه', bold: true, color: const Color(0xFFE8F4F3)),
+        _tableCell(totals['shareText'] as String, bold: true, color: const Color(0xFFE8F4F3)),
+        _tableCell(totals['savingText'] as String, bold: true, color: const Color(0xFFE8F4F3)),
+        _tableCell(totals['grantText'] as String, bold: true, color: const Color(0xFFE8F4F3)),
+        _tableCell(''), _tableCell(''), _tableCell(''),
+        _tableCell(totals['loanTotalText'] as String, bold: true, color: const Color(0xFFE8F4F3)),
+      ]),
+    ];
+
+    return Screenshot(
+      controller: capture,
+      child: SizedBox(
+        width: 1180,
+        child: Container(
+          color: const Color(0xFFF5F7FB),
+          padding: const EdgeInsets.all(22),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+                decoration: BoxDecoration(color: const Color(0xFF192F50), borderRadius: BorderRadius.circular(18)),
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    decoration: BoxDecoration(color: const Color(0xFF27496D), borderRadius: BorderRadius.circular(12)),
+                    child: const Text('گزارش دوره‌ای', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
-                ),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 15)),
+                    Text('دوره گزارش: $periodLabel', style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 12)),
+                  ]),
+                ]),
               ),
-              Screenshot(
-                controller: capture,
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text('گزارش مالی ${groupId == null ? 'همه گروه‌ها' : (groups.firstWhere((g) => g['id'] == groupId, orElse: () => {'name':'گروه'})['name'] as String)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                        Text('دوره گزارش: $periodLabel', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text('تعداد تراکنش‌ها: ${faDigits(rows.length.toString())}'),
-                        Text('ورودی‌ها: ${money(incoming, currency)}'),
-                        Text('خروجی‌ها: ${money(outgoing, currency)}'),
-                        Text('خالص: ${money(incoming - outgoing, currency)}'),
-                        const Divider(),
-                        ...rows.take(100).map((row) => ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(labels[row['type']] ?? row['type'] as String),
-                          subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${jalali(DateTime.parse(row['date'] as String))}'),
-                          trailing: Text(money(row['amount'] as int, currency)),
-                        )),
-                      ],
-                    ),
-                  ),
-                ),
+              const SizedBox(height: 14),
+              Row(children: [
+                _summaryCard('تعداد اعضا', '\${faDigits(rows.length.toString())} نفر'),
+                _summaryCard('مجموع سهم واریزی', totals['shareText'] as String),
+                _summaryCard('مجموع پس‌انداز', totals['savingText'] as String),
+                _summaryCard('مجموع وام دریافتی', totals['loanTotalText'] as String),
+              ]),
+              const SizedBox(height: 12),
+              Table(
+                columnWidths: const {
+                  0: FlexColumnWidth(.45), 1: FlexColumnWidth(2.1),
+                  2: FlexColumnWidth(1.25), 3: FlexColumnWidth(1.15),
+                  4: FlexColumnWidth(1.1), 5: FlexColumnWidth(1.25),
+                  6: FlexColumnWidth(1.1), 7: FlexColumnWidth(1.1),
+                  8: FlexColumnWidth(1.3),
+                },
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                children: tableRows,
               ),
               const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () => PdfReportService().printTransactions(widget.fundId, from: from, to: to, memberId: memberId, groupId: groupId, type: type == 'all' ? null : type, periodLabel: periodLabel),
-                icon: const Icon(Icons.picture_as_pdf),
-                label: const Text('خروجی PDF'),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                decoration: BoxDecoration(color: const Color(0xFFE8F4F3), border: Border.all(color: const Color(0xFFC8E5E3)), borderRadius: BorderRadius.circular(12)),
+                child: const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold)),
+                  Text('مبالغ بر اساس سوابق ثبت‌شده در برنامه محاسبه شده‌اند.', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                ]),
               ),
-              OutlinedButton.icon(
-                onPressed: exportPng,
-                icon: const Icon(Icons.image),
-                label: const Text('خروجی PNG'),
-              ),
-            ],
-          );
-        },
+            ]),
+          ),
+        ),
       ),
     );
   }
 
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('گزارش‌های مالی')),
+    body: FutureBuilder<Map<String, Object?>>(
+      future: _loadReportData(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+        if (snapshot.hasError) return Center(child: Text('خطا در آماده‌سازی گزارش: \${snapshot.error}'));
+        final data = snapshot.data!;
+        final rows = data['rows'] as List<Map<String, Object?>>;
+        final totals = data['totals'] as Map<String, Object?>;
+        final groups = data['groups'] as List<Map<String, Object?>>;
+        return ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(children: [
+                  const Align(alignment: Alignment.centerRight, child: Text('تنظیم گزارش دوره‌ای', style: TextStyle(fontWeight: FontWeight.bold))),
+                  const SizedBox(height: 8),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'jalali', label: Text('شمسی')),
+                      ButtonSegment(value: 'hijri', label: Text('قمری')),
+                    ],
+                    selected: {calendar},
+                    onSelectionChanged: (v) => setState(() {
+                      calendar = v.first;
+                      reportMonth = 1;
+                      reportYear = calendar == 'jalali' ? Gregorian.fromDateTime(DateTime.now()).toJalali().year : 1448;
+                    }),
+                  ),
+                  Row(children: [
+                    Expanded(child: DropdownButtonFormField<int>(
+                      value: reportMonth,
+                      decoration: const InputDecoration(labelText: 'ماه'),
+                      items: (calendar == 'jalali' ? jalaliMonths : hijriMonths).asMap().entries
+                          .map((e) => DropdownMenuItem(value: e.key + 1, child: Text(e.value))).toList(),
+                      onChanged: (v) => setState(() => reportMonth = v ?? reportMonth),
+                    )),
+                    const SizedBox(width: 8),
+                    Expanded(child: DropdownButtonFormField<int>(
+                      value: reportYear,
+                      decoration: const InputDecoration(labelText: 'سال'),
+                      items: List.generate(31, (i) => (calendar == 'jalali' ? 1395 : 1435) + i)
+                          .map((y) => DropdownMenuItem(value: y, child: Text(faDigits('$y')))).toList(),
+                      onChanged: (v) => setState(() => reportYear = v ?? reportYear),
+                    )),
+                  ]),
+                  FilledButton.icon(onPressed: applySelectedPeriod, icon: const Icon(Icons.calendar_month), label: const Text('اعمال ماه انتخاب‌شده')),
+                  Align(alignment: Alignment.centerRight, child: Text('دوره گزارش: $periodLabel')),
+                  DropdownButtonFormField<int?>(
+                    value: groupId,
+                    decoration: const InputDecoration(labelText: 'گروه اعضا'),
+                    items: [
+                      const DropdownMenuItem<int?>(value: null, child: Text('همه گروه‌ها')),
+                      ...groups.map((g) => DropdownMenuItem<int?>(value: g['id'] as int, child: Text(g['name'] as String))),
+                    ],
+                    onChanged: (value) => setState(() => groupId = value),
+                  ),
+                  Row(children: [
+                    Expanded(child: OutlinedButton(
+                      onPressed: () async {
+                        final picked = await showDatePicker(context: context, initialDate: from ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+                        if (picked != null) setState(() { from = picked; periodLabel = 'از \${jalali(picked)} تا \${to == null ? 'انتهای دوره' : jalali(to!)}'; });
+                      },
+                      child: Text(from == null ? 'از تاریخ' : jalali(from!)),
+                    )),
+                    const SizedBox(width: 8),
+                    Expanded(child: OutlinedButton(
+                      onPressed: () async {
+                        final picked = await showDatePicker(context: context, initialDate: to ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+                        if (picked != null) setState(() { to = picked; periodLabel = 'از \${from == null ? 'ابتدای دوره' : jalali(from!)} تا \${jalali(picked)}'; });
+                      },
+                      child: Text(to == null ? 'تا تاریخ' : jalali(to!)),
+                    )),
+                  ]),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(scrollDirection: Axis.horizontal, child: _reportPreview(data)),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => PdfReportService().printGroupReport(
+                fundId: widget.fundId,
+                groupName: data['groupName'] as String,
+                periodLabel: periodLabel,
+                currency: currency,
+                members: rows,
+                totals: {
+                  'shareText': totals['shareText'] as String,
+                  'savingText': totals['savingText'] as String,
+                  'grantText': totals['grantText'] as String,
+                  'loanTotalText': totals['loanTotalText'] as String,
+                },
+              ),
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('دریافت گزارش PDF'),
+            ),
+            OutlinedButton.icon(
+              onPressed: exportPng,
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('اشتراک‌گذاری گزارش تصویری PNG'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
   Future<void> exportPng() async {
-    final bytes = await capture.capture();
+    final bytes = await capture.capture(pixelRatio: 2);
     if (bytes == null) return;
     final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/sandogh_yar_report.png');
+    final file = File('\${directory.path}/sandogh_yar_group_report.png');
     await file.writeAsBytes(bytes, flush: true);
     await Share.shareXFiles([XFile(file.path)]);
   }
