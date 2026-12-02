@@ -1,0 +1,55 @@
+import 'package:flutter/material.dart';
+import '../data/app_database.dart';
+import '../utils/formatters.dart';
+
+class MiscellaneousFundsScreen extends StatefulWidget {
+  final int fundId;
+  final String currency;
+  final VoidCallback onChanged;
+  const MiscellaneousFundsScreen({super.key,required this.fundId,required this.currency,required this.onChanged});
+  @override State<MiscellaneousFundsScreen> createState()=>_MiscellaneousFundsScreenState();
+}
+
+class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> with SingleTickerProviderStateMixin {
+  late final TabController tabs=TabController(length:2,vsync:this);
+  int revision=0;
+  @override void dispose(){tabs.dispose();super.dispose();}
+  void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
+  @override Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('بلاعوض‌ها و صندوق‌های متفرقه'),bottom:TabBar(controller:tabs,tabs:const [Tab(text:'بلاعوض متفرقه',icon:Icon(Icons.volunteer_activism)),Tab(text:'صندوق‌های متفرقه',icon:Icon(Icons.account_balance))])),
+    body:TabBarView(controller:tabs,children:[donationsTab(),auxiliaryTab()]),
+  );
+  Widget donationsTab()=>FutureBuilder<List<Map<String,Object?>>>(
+    key:ValueKey('donations-$revision'),future:AppDatabase.instance.transactions(widget.fundId),
+    builder:(context,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());final rows=(s.data??[]).where((r)=>r['type']=='misc_donation').toList();final total=rows.fold<int>(0,(v,r)=>v+(r['amount'] as int));return Column(children:[
+      Card(margin:const EdgeInsets.all(12),child:ListTile(leading:const Icon(Icons.volunteer_activism,color:Colors.teal),title:const Text('مجموع کمک‌های بلاعوض متفرقه'),trailing:Text(money(total,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)))),
+      Expanded(child:rows.isEmpty?const Center(child:Text('هنوز کمک بلاعوض متفرقه‌ای ثبت نشده است.')):ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final r=rows[i];return Card(child:ListTile(leading:const CircleAvatar(child:Icon(Icons.favorite_border)),title:Text((r['note'] as String?)?.split(' | ').first??'کمک بلاعوض'),subtitle:Text('${jalali(DateTime.parse(r['date'] as String))} • ${r['method']??''}'),trailing:Text(money(r['amount'] as int,widget.currency))));})),
+    ]);},
+  );
+  Widget auxiliaryTab()=>FutureBuilder<List<Map<String,Object?>>>(
+    key:ValueKey('aux-$revision'),future:AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true),
+    builder:(context,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());final funds=s.data??[];return Column(children:[
+      Padding(padding:const EdgeInsets.all(12),child:FilledButton.icon(onPressed:addAuxiliary,icon:const Icon(Icons.add),label:const Text('تعریف صندوق متفرقه جدید'))),
+      Expanded(child:funds.isEmpty?const Center(child:Text('صندوق متفرقه‌ای تعریف نشده است.')):ListView.builder(itemCount:funds.length,itemBuilder:(c,i){final f=funds[i];return FutureBuilder<Map<String,int>>(future:AppDatabase.instance.auxiliaryFundBalance(f['id'] as int),builder:(c,b){final balance=b.data??{};return Card(child:ListTile(
+        leading:CircleAvatar(child:Icon((f['active'] as int)==1?Icons.account_balance:Icons.archive_outlined)),
+        title:Text(f['name'] as String),
+        subtitle:Text((f['active'] as int)==1?'موجودی قابل استفاده: ${money(balance['balance']??0,widget.currency)}':'بایگانی‌شده'),
+        trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')editAuxiliary(f);if(v=='archive')archiveAuxiliary(f);},itemBuilder:(c)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش نام و سرمایه اولیه')),PopupMenuItem(value:'archive',child:Text('بایگانی'))]),
+        onTap:()=>showAuxiliaryDetails(f),
+      ));});})),
+    ]);},
+  );
+  Future<void> addAuxiliary()async{final name=TextEditingController();final opening=TextEditingController(text:'0');final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('صندوق متفرقه جدید'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام صندوق')),TextField(controller:opening,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه / موجودی اولیه (${widget.currency})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ایجاد صندوق'))]));final amount=int.tryParse(opening.text.replaceAll(',','').replaceAll('٬',''))??0;if(ok==true&&name.text.trim().isNotEmpty){await AppDatabase.instance.addAuxiliaryFund(widget.fundId,name.text,openingBalance:amount);refresh();}name.dispose();opening.dispose();}
+  Future<void> editAuxiliary(Map<String,Object?> f)async{final name=TextEditingController(text:f['name'] as String);final opening=TextEditingController(text:'${f['opening_balance']}');final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('ویرایش صندوق متفرقه'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام صندوق')),TextField(controller:opening,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'سرمایه اولیه (${widget.currency})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))]));final amount=int.tryParse(opening.text.replaceAll(',','').replaceAll('٬',''))??0;if(ok==true&&name.text.trim().isNotEmpty){await AppDatabase.instance.updateAuxiliaryFund(f['id'] as int,name:name.text,openingBalance:amount);refresh();}name.dispose();opening.dispose();}
+  Future<void> archiveAuxiliary(Map<String,Object?> f)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('بایگانی صندوق'),content:Text('صندوق «${f['name']}» از فهرست فعال خارج شود؟ سوابق مالی آن حفظ می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('بایگانی'))]));if(ok==true){await AppDatabase.instance.archiveAuxiliaryFund(f['id'] as int);refresh();}}
+  Future<void> showAuxiliaryDetails(Map<String,Object?> f)async{final id=f['id'] as int;await showModalBottomSheet(context:context,isScrollControlled:true,showDragHandle:true,builder:(c)=>FutureBuilder<Map<String,int>>(future:AppDatabase.instance.auxiliaryFundBalance(id),builder:(c,s){if(!s.hasData)return const Padding(padding:EdgeInsets.all(30),child:CircularProgressIndicator());final b=s.data!;return Padding(padding:EdgeInsets.fromLTRB(18,8,18,MediaQuery.of(c).viewInsets.bottom+20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Text(f['name'] as String,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold)),
+    ListTile(title:const Text('سرمایه اولیه'),trailing:Text(money(b['opening']??0,widget.currency))),
+    ListTile(title:const Text('وام‌های پرداخت‌شده'),trailing:Text(money(b['loanIssued']??0,widget.currency))),
+    ListTile(title:const Text('مانده وام‌ها'),trailing:Text(money(b['loanOutstanding']??0,widget.currency))),
+    ListTile(title:const Text('موجودی قابل استفاده'),trailing:Text(money(b['balance']??0,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold))),
+    FilledButton.icon(onPressed:()=>Navigator.pop(c),icon:const Icon(Icons.add),label:const Text('ثبت دریافت / هزینه / وام / بازپرداخت')),
+    OutlinedButton(onPressed:()=>addAuxiliaryEntry(f),child:const Text('ثبت گردش مالی')),
+  ]));}));}
+  Future<void> addAuxiliaryEntry(Map<String,Object?> f)async{final amount=TextEditingController();final note=TextEditingController();String type='income';DateTime date=DateTime.now();final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(title:Text('ثبت در ${f['name']}'),content:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع گردش'),items:const [DropdownMenuItem(value:'income',child:Text('دریافت / کمک')),DropdownMenuItem(value:'expense',child:Text('هزینه')),DropdownMenuItem(value:'loan_given',child:Text('پرداخت وام')),DropdownMenuItem(value:'loan_payment',child:Text('بازپرداخت وام'))],onChanged:(v)=>setS(()=>type=v??type)),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ (${widget.currency})')),TextField(controller:note,decoration:const InputDecoration(labelText:'شرح / طرف حساب')),TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))])));final value=int.tryParse(amount.text.replaceAll(',','').replaceAll('٬',''));if(ok==true&&value!=null&&value>0){await AppDatabase.instance.addAuxiliaryFundTransaction(fundId:widget.fundId,auxiliaryFundId:f['id'] as int,type:type,amount:value,date:date,note:note.text);refresh();}amount.dispose();note.dispose();}
+}
