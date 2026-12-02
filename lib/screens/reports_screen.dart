@@ -210,7 +210,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               const SizedBox(height: 12),
               FilledButton.icon(
-                onPressed: () => PdfReportService().printTransactions(widget.fundId, from: from, to: to, memberId: memberId, type: type == 'all' ? null : type),
+                onPressed: () => PdfReportService().printTransactions(widget.fundId, from: from, to: to, memberId: memberId, groupId: groupId, type: type == 'all' ? null : type, periodLabel: periodLabel),
                 icon: const Icon(Icons.picture_as_pdf),
                 label: const Text('خروجی PDF'),
               ),
