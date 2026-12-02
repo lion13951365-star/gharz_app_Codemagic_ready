@@ -6,6 +6,8 @@ import 'package:screenshot/screenshot.dart';
 import '../data/app_database.dart';
 import '../services/pdf_report_service.dart';
 import '../utils/formatters.dart';
+import '../utils/report_period.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 class ReportsScreen extends StatefulWidget {
   final int fundId;
@@ -21,7 +23,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
   int? memberId;
   String type = 'all';
   String currency = 'تومان';
+  String calendar = 'jalali';
+  int reportYear = Gregorian.fromDateTime(DateTime.now()).toJalali().year;
+  int reportMonth = Gregorian.fromDateTime(DateTime.now()).toJalali().month;
+  String periodLabel = 'همه دوره‌ها';
+  int? groupId;
   List<Map<String, Object?>> members = [];
+  List<Map<String, Object?>> groups = [];
 
   @override
   void initState() {
@@ -33,9 +41,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final db = await AppDatabase.instance.database;
     final fund = (await db.query('funds', where: 'id=?', whereArgs: [widget.fundId])).first;
     final rows = await AppDatabase.instance.members(widget.fundId);
+    final groupRows = await AppDatabase.instance.groups(widget.fundId);
     if (mounted) setState(() {
       currency = fund['currency'] as String;
       members = rows;
+      groups = groupRows;
+    });
+  }
+
+  void applySelectedPeriod() {
+    final period = calendar == 'jalali'
+        ? jalaliReportPeriod(reportYear, reportMonth)
+        : hijriReportPeriod(reportYear, reportMonth);
+    setState(() {
+      from = period.start;
+      to = period.endExclusive.subtract(const Duration(days: 1));
+      periodLabel = period.label;
     });
   }
 
@@ -53,6 +74,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             return (from == null || !date.isBefore(from!)) &&
                 (to == null || !date.isAfter(to!.add(const Duration(days: 1)))) &&
                 (memberId == null || row['member_id'] == memberId) &&
+                (groupId == null || members.any((m) => m['id'] == row['member_id'] && m['group_id'] == groupId)) &&
                 (type == 'all' || row['type'] == type);
           }).toList();
           final incoming = rows.where((row) => {'share', 'saving_in', 'grant', 'loan_payment', 'adjustment_in'}.contains(row['type']))
@@ -67,6 +89,42 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   padding: const EdgeInsets.all(12),
                   child: Column(
                     children: [
+                      const Align(alignment: Alignment.centerRight, child: Text('گزارش ماهانه', style: TextStyle(fontWeight: FontWeight.bold))),
+                      const SizedBox(height: 8),
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'jalali', label: Text('شمسی')),
+                          ButtonSegment(value: 'hijri', label: Text('قمری')),
+                        ],
+                        selected: {calendar},
+                        onSelectionChanged: (v) => setState(() {
+                          calendar = v.first;
+                          reportMonth = 1;
+                        }),
+                      ),
+                      Row(children: [
+                        Expanded(child: DropdownButtonFormField<int>(
+                          value: reportMonth,
+                          decoration: const InputDecoration(labelText: 'ماه'),
+                          items: (calendar == 'jalali' ? jalaliMonths : hijriMonths).asMap().entries
+                              .map((e) => DropdownMenuItem(value: e.key + 1, child: Text(e.value))).toList(),
+                          onChanged: (v) => setState(() => reportMonth = v ?? reportMonth),
+                        )),
+                        const SizedBox(width: 8),
+                        Expanded(child: DropdownButtonFormField<int>(
+                          value: reportYear,
+                          decoration: const InputDecoration(labelText: 'سال'),
+                          items: List.generate(31, (i) => (calendar == 'jalali' ? 1395 : 1435) + i)
+                              .map((y) => DropdownMenuItem(value: y, child: Text(faDigits('$y')))).toList(),
+                          onChanged: (v) => setState(() => reportYear = v ?? reportYear),
+                        )),
+                      ]),
+                      FilledButton.icon(
+                        onPressed: applySelectedPeriod,
+                        icon: const Icon(Icons.calendar_month),
+                        label: const Text('اعمال ماه انتخاب‌شده'),
+                      ),
+                      Align(alignment: Alignment.centerRight, child: Text('دوره گزارش: $periodLabel')),
                       Row(
                         children: [
                           Expanded(child: OutlinedButton(
@@ -87,11 +145,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         ],
                       ),
                       DropdownButtonFormField<int?>(
+                        initialValue: groupId,
+                        decoration: const InputDecoration(labelText: 'گروه اعضا'),
+                        items: [
+                          const DropdownMenuItem<int?>(value: null, child: Text('همه گروه‌ها')),
+                          ...groups.map((g) => DropdownMenuItem<int?>(value: g['id'] as int, child: Text(g['name'] as String))),
+                        ],
+                        onChanged: (value) => setState(() { groupId = value; memberId = null; }),
+                      ),
+                      DropdownButtonFormField<int?>(
                         initialValue: memberId,
                         decoration: const InputDecoration(labelText: 'عضو'),
                         items: [
                           const DropdownMenuItem<int?>(value: null, child: Text('همه اعضا')),
-                          ...members.map((m) => DropdownMenuItem<int?>(value: m['id'] as int, child: Text(m['name'] as String))),
+                          ...members.where((m) => groupId == null || m['group_id'] == groupId).map((m) => DropdownMenuItem<int?>(value: m['id'] as int, child: Text(m['name'] as String))),
                         ],
                         onChanged: (value) => setState(() => memberId = value),
                       ),
@@ -122,7 +189,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text('خلاصه گزارش صندوق', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        Text('گزارش مالی ${groupId == null ? 'همه گروه‌ها' : (groups.firstWhere((g) => g['id'] == groupId, orElse: () => {'name':'گروه'})['name'] as String)}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        Text('دوره گزارش: $periodLabel', style: const TextStyle(fontWeight: FontWeight.bold)),
                         Text('تعداد تراکنش‌ها: ${faDigits(rows.length.toString())}'),
                         Text('ورودی‌ها: ${money(incoming, currency)}'),
                         Text('خروجی‌ها: ${money(outgoing, currency)}'),
