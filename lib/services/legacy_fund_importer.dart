@@ -433,6 +433,11 @@ class LegacyFundImporter {
       await tx.update('legacy_loan_records',{'auxiliary_fund_id':auxiliaryFundId},
         where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
       await tx.update('transactions',{'type':'misc_donation','member_id':null},where:"fund_id=? AND (type='donation' OR member_id IN (SELECT id FROM members WHERE code='XL-NAZR'))",whereArgs:[fundId]);
+      await tx.update('transactions',{
+        'period':'nazr-opening',
+        'note':'نذر حضرت مهدی (عج)؛ اهداکننده: علی‌پور؛ تاریخ اصلی: قبلا (تاریخ دقیق نامشخص)',
+      },where:"fund_id=? AND type='misc_donation' AND note LIKE '%مانده قبلی نذر%'",
+        whereArgs:[fundId]);
       await tx.delete('members',where:"fund_id=? AND code='XL-NAZR'",whereArgs:[fundId]);
       await tx.delete('member_groups',where:"fund_id=? AND name='نذر و امور خیر' AND id NOT IN (SELECT DISTINCT group_id FROM members WHERE group_id IS NOT NULL)",whereArgs:[fundId]);
       final controls=await tx.query('fund_control_settings',where:'fund_id=?',whereArgs:[fundId],limit:1);
