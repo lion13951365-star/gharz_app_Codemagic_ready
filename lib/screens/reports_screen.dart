@@ -129,7 +129,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         try {
           final schedule = jsonDecode(rawSchedule);
           if (schedule is List && schedule.isNotEmpty && schedule.first is Map) {
-            final amount = num.tryParse('\${schedule.first['amount']}');
+            final amount = num.tryParse('${schedule.first['amount']}');
             if (amount != null && amount > 0) installment = money((amount * 1000).round(), currency);
           }
         } catch (_) {}
@@ -218,7 +218,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final r = entry.value;
         final bg = entry.key.isEven ? Colors.white : const Color(0xFFF5F7FB);
         return TableRow(children: [
-          _tableCell(faDigits('\${entry.key + 1}'), color: bg),
+          _tableCell(faDigits('${entry.key + 1}'), color: bg),
           _tableCell(r['memberName'] as String, bold: true, color: bg),
           _tableCell(r['share'] as String, color: bg),
           _tableCell(r['saving'] as String, color: bg),
@@ -268,7 +268,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               const SizedBox(height: 14),
               Row(children: [
-                _summaryCard('تعداد اعضا', '\${faDigits(rows.length.toString())} نفر'),
+                _summaryCard('تعداد اعضا', '${faDigits(rows.length.toString())} نفر'),
                 _summaryCard('مجموع سهم واریزی', totals['shareText'] as String),
                 _summaryCard('مجموع پس‌انداز', totals['savingText'] as String),
                 _summaryCard('مجموع وام دریافتی', totals['loanTotalText'] as String),
@@ -308,7 +308,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       future: _loadReportData(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError) return Center(child: Text('خطا در آماده‌سازی گزارش: \${snapshot.error}'));
+        if (snapshot.hasError) return Center(child: Text('خطا در آماده‌سازی گزارش: ${snapshot.error}'));
         final data = snapshot.data!;
         final rows = data['rows'] as List<Map<String, Object?>>;
         final totals = data['totals'] as Map<String, Object?>;
@@ -366,7 +366,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     Expanded(child: OutlinedButton(
                       onPressed: () async {
                         final picked = await showDatePicker(context: context, initialDate: from ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-                        if (picked != null) setState(() { from = picked; periodLabel = 'از \${jalali(picked)} تا \${to == null ? 'انتهای دوره' : jalali(to!)}'; });
+                        if (picked != null) setState(() { from = picked; periodLabel = 'از ${jalali(picked)} تا ${to == null ? 'انتهای دوره' : jalali(to!)}'; });
                       },
                       child: Text(from == null ? 'از تاریخ' : jalali(from!)),
                     )),
@@ -374,7 +374,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     Expanded(child: OutlinedButton(
                       onPressed: () async {
                         final picked = await showDatePicker(context: context, initialDate: to ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-                        if (picked != null) setState(() { to = picked; periodLabel = 'از \${from == null ? 'ابتدای دوره' : jalali(from!)} تا \${jalali(picked)}'; });
+                        if (picked != null) setState(() { to = picked; periodLabel = 'از ${from == null ? 'ابتدای دوره' : jalali(from!)} تا ${jalali(picked)}'; });
                       },
                       child: Text(to == null ? 'تا تاریخ' : jalali(to!)),
                     )),
@@ -417,7 +417,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final bytes = await capture.capture(pixelRatio: 2);
     if (bytes == null) return;
     final directory = await getTemporaryDirectory();
-    final file = File('\${directory.path}/sandogh_yar_group_report.png');
+    final file = File('${directory.path}/sandogh_yar_group_report.png');
     await file.writeAsBytes(bytes, flush: true);
     await Share.shareXFiles([XFile(file.path)]);
   }
