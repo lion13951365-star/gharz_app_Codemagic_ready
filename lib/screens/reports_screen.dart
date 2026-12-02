@@ -79,7 +79,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           }).toList();
           final incoming = rows.where((row) => {'share', 'opening_share', 'saving_in', 'opening_saving', 'grant', 'donation', 'misc_donation', 'loan_payment', 'adjustment_in'}.contains(row['type']))
               .fold<int>(0, (sum, row) => sum + (row['amount'] as int));
-          final outgoing = rows.where((row) => {'saving_out', 'share_out', 'grant_out', 'loan_given', 'adjustment_out'}.contains(row['type']))
+          final outgoing = rows.where((row) => {'saving_out', 'share_out', 'grant_out', 'misc_donation_out', 'loan_given', 'adjustment_out'}.contains(row['type']))
               .fold<int>(0, (sum, row) => sum + (row['amount'] as int));
           return ListView(
             padding: const EdgeInsets.all(14),
@@ -173,7 +173,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           DropdownMenuItem(value: 'saving_in', child: Text('واریز پس‌انداز')),
                           DropdownMenuItem(value: 'saving_out', child: Text('برداشت پس‌انداز')),
                           DropdownMenuItem(value: 'grant', child: Text('بلاعوض اعضا')),
-                          DropdownMenuItem(value: 'misc_donation', child: Text('کمک / نذر متفرقه')),
+                          DropdownMenuItem(value: 'misc_donation', child: Text('دریافت بلاعوض متفرقه')),
+                          DropdownMenuItem(value: 'misc_donation_out', child: Text('هزینه بلاعوض متفرقه')),
                           DropdownMenuItem(value: 'loan_given', child: Text('پرداخت وام')),
                           DropdownMenuItem(value: 'loan_payment', child: Text('بازپرداخت وام')),
                         ],
