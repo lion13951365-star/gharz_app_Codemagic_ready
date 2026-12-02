@@ -8,6 +8,8 @@ import '../data/app_database.dart';
 class LegacyFundImporter {
   static const _sourceKey = 'fund-imam-hasan-1405-v1';
   static const _multiplier = 1000;
+  // Cell K2 in the source workbook (4,077,430 thousand toman).
+  static const _excelLifetimeLoanTotal = 4077430000;
   static const _months = <String,int>{
     'فروردین':1,'اردیبهشت':2,'خرداد':3,'تیر':4,'مرداد':5,'شهریور':6,
     'مهر':7,'آبان':8,'آذر':9,'دی':10,'بهمن':11,'اسفند':12,
@@ -297,6 +299,7 @@ class LegacyFundImporter {
         });
       }
       await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':4715000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+      await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
       final defaultAccount = await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
       if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':4715000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
       await tx.update('import_batches',{
@@ -433,6 +436,7 @@ class LegacyFundImporter {
       await tx.delete('members',where:"fund_id=? AND code='XL-NAZR'",whereArgs:[fundId]);
       await tx.delete('member_groups',where:"fund_id=? AND name='نذر و امور خیر' AND id NOT IN (SELECT DISTINCT group_id FROM members WHERE group_id IS NOT NULL)",whereArgs:[fundId]);
       final controls=await tx.query('fund_control_settings',where:'fund_id=?',whereArgs:[fundId],limit:1);
+      await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
       if (controls.isEmpty) {
         await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':4715000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       } else {
