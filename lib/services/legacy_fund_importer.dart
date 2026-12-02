@@ -39,6 +39,11 @@ class LegacyFundImporter {
       }, where:'id=?', whereArgs:[fundId]);
     }
 
+    final defaultAccounts = await db.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
+    if(defaultAccounts.isEmpty){
+      await db.insert('fund_accounts',{'fund_id':fundId,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':now.toIso8601String()});
+    }
+
     await db.transaction((tx) async {
       final batchId = await tx.insert('import_batches', {
         'source_key':_sourceKey,
@@ -290,6 +295,8 @@ class LegacyFundImporter {
         });
       }
       await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+      final defaultAccount = await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
+      if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':33215000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
       await tx.update('import_batches',{
         'member_count':memberIds.length,
         'source_row_count':memberIds.length+(package['guarantees'] as List).length+1,
