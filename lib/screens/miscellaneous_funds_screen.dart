@@ -122,7 +122,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     if(ok==true&&value!=null&&value>0){
       if(type=='misc_donation_out'){
         final existing=await AppDatabase.instance.transactions(widget.fundId);
-        final scoped=existing.where((r)=>{
+        final scoped=existing.where((r){
           if(!{'misc_donation','misc_donation_out'}.contains(r['type']))return false;
           final p=(r['period'] as String?)??'';
           final note=(r['note'] as String?)??'';
