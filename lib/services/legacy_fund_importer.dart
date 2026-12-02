@@ -294,9 +294,9 @@ class LegacyFundImporter {
           'row_number':0,'cells_json':jsonEncode(grantHistory),
         });
       }
-      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':4715000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       final defaultAccount = await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
-      if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':33215000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
+      if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':4715000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
       await tx.update('import_batches',{
         'member_count':memberIds.length,
         'source_row_count':memberIds.length+(package['guarantees'] as List).length+1,
@@ -432,7 +432,22 @@ class LegacyFundImporter {
       await tx.delete('member_groups',where:"fund_id=? AND name='نذر و امور خیر' AND id NOT IN (SELECT DISTINCT group_id FROM members WHERE group_id IS NOT NULL)",whereArgs:[fundId]);
       final controls=await tx.query('fund_control_settings',where:'fund_id=?',whereArgs:[fundId],limit:1);
       if (controls.isEmpty) {
-        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':4715000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+      } else {
+        final recordedBank=(controls.first['bank_balance'] as num).toInt();
+        if(recordedBank==0 || recordedBank==33215000){
+          await tx.update('fund_control_settings',{'bank_balance':4715000},
+            where:'fund_id=?',whereArgs:[fundId]);
+        }
+      }
+      final defaultAccounts=await tx.query('fund_accounts',
+        where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
+      if(defaultAccounts.isNotEmpty){
+        final opening=(defaultAccounts.first['opening_balance'] as num).toInt();
+        if(opening==0 || opening==33215000){
+          await tx.update('fund_accounts',{'opening_balance':4715000},
+            where:'id=?',whereArgs:[defaultAccounts.first['id']]);
+        }
       }
       final rows=await tx.query('transactions',where:'fund_id=?',whereArgs:[fundId]);
       for (final row in rows) {
