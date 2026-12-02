@@ -10,7 +10,7 @@ class PdfReportService {
     required String periodLabel,
     required String currency,
     required List<Map<String, Object?>> members,
-    required Map<String, int> totals,
+    required Map<String, String> totals,
   }) async {
     final fontData = await rootBundle.load('assets/fonts/NotoNaskhArabicUI.ttf');
     final font = pw.Font.ttf(fontData);
