@@ -70,13 +70,13 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
         ),
         Card(
           child:ExpansionTile(
-            leading:const Icon(Icons.account_balance_outlined,color:Colors.blue),
-            title:const Text('صندوق‌های متفرقه'),
-            subtitle:Text('موجودی صندوق‌های جداگانه: ${money(r['auxiliaryBalance']??0,currency)}'),
+            leading:const Icon(Icons.account_balance_wallet_outlined,color:Colors.blue),
+            title:const Text('وام‌های متفرقه'),
+            subtitle:Text('مانده وام‌های حسین‌زاده و سایر گروه‌ها: ${money(r['auxiliaryLoanOutstanding']??0,currency)}'),
             children:[
-              ListTile(title:const Text('موجودی صندوق‌های متفرقه'),trailing:Text(money(r['auxiliaryBalance']??0,currency))),
-              ListTile(title:const Text('موجودی کل صندوق اصلی و متفرقه'),trailing:Text(money(r['combinedBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
-              ListTile(title:const Text('تعداد صندوق‌های متفرقه فعال'),trailing:Text('${r['auxiliaryFundCount']??0}')),
+              ListTile(title:const Text('مانده وام‌های متفرقه'),trailing:Text(money(r['auxiliaryLoanOutstanding']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
+              ListTile(title:const Text('تعداد گروه‌های وام متفرقه'),trailing:Text('${r['auxiliaryFundCount']??0}')),
+              ListTile(title:const Text('موجودی یکپارچه حساب بانکی صندوق'),trailing:Text(money(r['bankBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
             ],
           ),
         ),
