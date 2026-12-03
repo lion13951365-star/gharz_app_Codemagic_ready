@@ -32,6 +32,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     {'key':'saving','label':'پس‌انداز'},
     {'key':'grant','label':'بلاعوض'},
     {'key':'loanOutstanding','label':'مانده بدهی وام'},
+    {'key':'lateInstallments','label':'تعداد اقساط معوق'},
     {'key':'loanDate','label':'تاریخ دریافت وام'},
     {'key':'loanAmount','label':'مبلغ وام'},
     {'key':'installment','label':'مبلغ قسط'},
@@ -145,6 +146,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
               (((row['amount'] as num).toInt()) - ((row['paid_amount'] as num).toInt())).clamp(0, 1 << 60).toInt());
       });
       final loanOutstanding = currentOutstanding + (legacyOutstandingByMember[id] ?? 0);
+      final currentLateCount = installmentRows.where((r) => memberCurrentLoans.any((l)=>l['id']==r['parent_loan_id']) && (r['paid_amount'] as num).toInt() < (r['amount'] as num).toInt() && (DateTime.tryParse(r['due_date'] as String)?.isBefore(cutoffExclusive)??false)).length;
+      var legacyLateCount=0;
+      for(final oldLoan in memberLegacyLoans){try{for(final item in jsonDecode((oldLoan['schedule_json'] as String?)??'[]') as List){if(item is! Map||item['due']==null||(item['paid']?.toString().trim().isNotEmpty??false))continue;final due=parseLegacyDate(item['due'].toString());if(due!=null&&due.isBefore(cutoffExclusive))legacyLateCount++;}}catch(_){}}
+      final lateInstallments=currentLateCount+legacyLateCount;
 
       final sourceMemberLoanTotal = sourceLoanTotals[normalizeMemberName(member['name'] as String)];
       var totalLoan = sourceMemberLoanTotal ??
@@ -189,6 +194,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         'savingValue': saving,
         'grantValue': grant,
         'loanOutstandingValue': loanOutstanding,
+        'lateInstallmentsValue': lateInstallments,
         'loanDate': loanDate,
         'loanAmount': loanAmount,
         'installment': installment,
@@ -197,6 +203,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         'saving': money(saving, currency),
         'grant': money(grant, currency),
         'loanOutstanding': money(loanOutstanding, currency),
+        'lateInstallments': faDigits(lateInstallments.toString()),
         'loanTotal': money(totalLoan, currency),
       });
     }
@@ -206,6 +213,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       'saving': reportRows.fold<int>(0, (s, r) => s + (r['savingValue'] as int)),
       'grant': reportRows.fold<int>(0, (s, r) => s + (r['grantValue'] as int)),
       'loanOutstanding': reportRows.fold<int>(0, (s, r) => s + (r['loanOutstandingValue'] as int)),
+      'lateInstallments': reportRows.fold<int>(0, (s, r) => s + (r['lateInstallmentsValue'] as int)),
       'loanTotal': reportRows.fold<int>(0, (s, r) => s + (r['loanTotalValue'] as int)),
     };
     final totals = <String,Object?>{};
@@ -228,9 +236,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 12)),
+          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 14)),
           const SizedBox(height: 8),
-          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 15)),
+          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 17)),
         ]),
       ),
     ),
@@ -238,7 +246,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _tableCell(String value, {bool header = false, bool bold = false, Color? color}) => Container(
     alignment: Alignment.center,
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 12),
     decoration: BoxDecoration(
       color: color ?? (header ? const Color(0xFFEAF2F6) : Colors.white),
       border: const Border(
@@ -247,7 +255,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     ),
     child: Text(value, textAlign: TextAlign.center, style: TextStyle(
-      fontSize: header ? 11 : 10,
+      fontSize: header ? 14 : 13,
       fontWeight: header || bold ? FontWeight.bold : FontWeight.normal,
       color: const Color(0xFF192F50),
     )),
@@ -290,10 +298,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return Screenshot(
       controller: capture,
       child: SizedBox(
-        width: 1180,
+        width: 1400,
         child: Container(
           color: const Color(0xFFF5F7FB),
-          padding: const EdgeInsets.all(22),
+          padding: const EdgeInsets.all(14),
           child: Directionality(
             textDirection: TextDirection.rtl,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -307,7 +315,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: const Text('گزارش تا تاریخ انتخاب‌شده', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+                    const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
                     Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 15)),
                     Text(periodLabel, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 12)),
