@@ -278,6 +278,7 @@ class LegacyFundImporter {
         linkedMember = memberNameIds[normalizedBorrower];
         final sourceSheet = g['sheet'] as String;
         final recordKind = sourceSheet.contains('حسین زاده') ? 'husseinzadeh' : 'legacy';
+        if(recordKind=='legacy') linkedMember=null; // این پنج وام متعلق به غیرعضوهای صندوق اصلی‌اند.
         await _insertLegacyLoan(tx,fundId,linkedMember,borrower,'وام ${sourceSheet}',
           principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
           g['date']?.toString()??'',sourceSheet,1,recordKind,schedule,guarantorName:guarantor,
