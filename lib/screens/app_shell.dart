@@ -98,7 +98,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           title:const Text('وام‌های متفرقه'),
           subtitle:Text('مشاهده، ثبت و ویرایش وام‌ها • مانده: ${money(r['auxiliaryLoanOutstanding']??0,currency)}'),
           trailing:const Icon(Icons.chevron_left),
-          onTap:()=>openMisc(initialTab:1),
+          onTap:()=>openMisc(initialTab:1,showAllLoans:true),
         )),
         Card(child:ListTile(
           leading:const Icon(Icons.volunteer_activism,color:Colors.teal),
@@ -184,10 +184,10 @@ Future<void> _editFundControl()async{
   }
   bank.dispose();unclaimed.dispose();
 }
-Future<void> openMisc({int initialTab=0,int? auxiliaryFundId})async{
+Future<void> openMisc({int initialTab=0,int? auxiliaryFundId,bool showAllLoans=false})async{
   await Navigator.push(context,MaterialPageRoute(builder:(_)=>MiscellaneousFundsScreen(
     fundId:fundId!,currency:currency,onChanged:reload,
-    initialTab:initialTab,initialAuxiliaryFundId:auxiliaryFundId,
+    initialTab:initialTab,initialAuxiliaryFundId:auxiliaryFundId,initialShowAllLoans:showAllLoans,
   )));
   await reload();
 }
