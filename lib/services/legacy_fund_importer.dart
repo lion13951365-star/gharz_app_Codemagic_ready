@@ -438,7 +438,7 @@ class LegacyFundImporter {
         final recordedBank=(controls.first['bank_balance'] as num).toInt();
         final recordedPersonalCapital=(controls.first['personal_capital'] as num).toInt();
         final controlChanges=<String,Object?>{};
-        if(recordedBank==0 || recordedBank==33215000) controlChanges['bank_balance']=4715000;
+        if(recordedBank==0 || recordedBank==4715000) controlChanges['bank_balance']=33215000;
         if(recordedPersonalCapital==57500000) controlChanges['personal_capital']=0;
         if(controlChanges.isNotEmpty){
           await tx.update('fund_control_settings',controlChanges,
@@ -482,6 +482,28 @@ class LegacyFundImporter {
                 whereArgs:[fundId,'%وام برگه $sheet%','%ردیف $rowNumber%']);
             }
           }
+        }
+      }
+      final defaultAccount=await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
+      if(defaultAccount.isNotEmpty){
+        final opening=(defaultAccount.first['opening_balance'] as num).toInt();
+        if(opening==0 || opening==4715000){
+          await tx.update('fund_accounts',{'opening_balance':33215000},where:'id=?',whereArgs:[defaultAccount.first['id']]);
+        }
+        final oldAuxRows=await tx.query('auxiliary_fund_transactions',where:'fund_id=?',whereArgs:[fundId]);
+        for(final auxTx in oldAuxRows){
+          final auxId=(auxTx['id'] as num).toInt();
+          final existing=await tx.query('transactions',where:'fund_id=? AND period=?',whereArgs:[fundId,'aux-migration:$auxId'],limit:1);
+          if(existing.isNotEmpty)continue;
+          final oldType=auxTx['type'] as String;
+          final mapped={'income':'adjustment_in','expense':'adjustment_out','loan_given':'loan_given','loan_payment':'loan_payment'}[oldType];
+          if(mapped==null)continue;
+          await tx.insert('transactions',{
+            'fund_id':fundId,'member_id':null,'type':mapped,'amount':auxTx['amount'],
+            'date':auxTx['date'],'period':'aux-migration:$auxId','method':'نقدی',
+            'note':'انتقال سابقه وام/گردش متفرقه به حساب یکپارچه: ${auxTx['note']??''}',
+            'account_id':defaultAccount.first['id'],'created_at':DateTime.now().toIso8601String(),
+          });
         }
       }
       await tx.insert('app_settings',{'key':'legacy_import_repair_v4','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
