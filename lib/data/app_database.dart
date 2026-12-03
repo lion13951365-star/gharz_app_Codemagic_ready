@@ -192,7 +192,7 @@ Future<int> addManagedLegacyLoan({required int fundId,required String borrowerNa
    'loan_label':kind=='husseinzadeh'?'وام صندوق حسین‌زاده':'وام متفرقه صندوق',
    'principal':principal,'remaining':remaining,'issued_at_raw':issuedAt.trim(),
    'source_sheet':kind=='husseinzadeh'?'صندوق شخصی حسین‌زاده':'وام متفرقه',
-   'source_row':DateTime.now().microsecondsSinceEpoch,'record_kind':kind,'schedule_json':'[]',
+   'source_row':DateTime.now().microsecondsSinceEpoch,'record_kind':kind,
    'auxiliary_fund_id':auxiliaryFundId,'schedule_json':scheduleJson,
   });
   if(remaining>0){
