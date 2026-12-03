@@ -399,11 +399,13 @@ class LegacyFundImporter {
     if (summaryRows.isEmpty) return;
     final summary=jsonDecode(summaryRows.first['value'] as String) as Map<String,dynamic>;
     final fundId=(summary['fundId'] as num).toInt();
-    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v4'],limit:1);
+    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v5'],limit:1);
     if (marker.isNotEmpty) return;
     await db.transaction((tx) async {
       await tx.update('legacy_loan_records',{'record_kind':'husseinzadeh'},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
       await tx.update('legacy_loan_records',{'record_kind':'legacy'},where:"fund_id=? AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%'",whereArgs:[fundId]);
+      // شماره‌های غیرعضو صندوق اصلی در فهرست مستقل وام‌های غیرعضو مدیریت می‌شوند.
+      await tx.update('legacy_loan_records',{'member_id':null},where:"fund_id=? AND record_kind='legacy' AND source_sheet LIKE 'شماره%' AND auxiliary_fund_id IS NULL",whereArgs:[fundId]);
       var auxiliaryRows=await tx.query('auxiliary_funds',
         where:'fund_id=? AND (name=? OR name=?)',
         whereArgs:[fundId,'صندوق حسین‌زاده','صندوق حسین زاده'],
