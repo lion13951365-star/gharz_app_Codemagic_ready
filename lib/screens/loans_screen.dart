@@ -100,7 +100,10 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     }
     final old=await db.query('legacy_loan_records',where:'fund_id=? AND record_kind IN (?,?,?)',whereArgs:[widget.fundId,'legacy','husseinzadeh','miscellaneous']);
     final memberLegacy=await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId);
-    for(final l in [...memberLegacy,...old.where((x)=>x['member_id']==null)]){
+    final rawMemberLegacy=await db.rawQuery("SELECT l.*,m.name member_name FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id WHERE l.fund_id=? AND l.member_id IS NOT NULL AND l.record_kind='legacy'",[widget.fundId]);
+    final knownLegacyIds=memberLegacy.where((x)=>x['id']!=null).map((x)=>(x['id'] as num).toInt()).toSet();
+    final legacyForArrears=<Map<String,Object?>>[...memberLegacy,...old.where((x)=>x['member_id']==null),...rawMemberLegacy.where((x)=>!knownLegacyIds.contains((x['id'] as num).toInt()))];
+    for(final l in legacyForArrears){
       DateTime? next;
       final lateRows=<Map<String,Object?>>[];
       final hasIssueDate=_date(l['issued_at_raw'] as String?)!=null;
