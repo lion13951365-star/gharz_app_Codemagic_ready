@@ -104,16 +104,30 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
       DateTime? next;
       final lateRows=<Map<String,Object?>>[];
       try{
-        for(final x in jsonDecode((l['schedule_json'] as String?)??'[]') as List){
+        final schedule=jsonDecode((l['schedule_json'] as String?)??'[]') as List;
+        final overdueCandidates=<Map<String,Object?>>[];
+        var explicitPaidCount=0;
+        for(final x in schedule){
           if(x is! Map||x['due']==null)continue;
           final d=_date(x['due'].toString());
           final paid=x['paid']?.toString()??'';
-          if(d!=null&&paid.trim().isEmpty&&(next==null||d.isBefore(next)))next=d;
-          if(d!=null&&paid.trim().isEmpty&&d.isBefore(DateTime.now())){
+          if(paid.trim().isNotEmpty){explicitPaidCount++;continue;}
+          if(d!=null&&(next==null||d.isBefore(next)))next=d;
+          if(d!=null&&d.isBefore(DateTime.now())){
             final amount=(x['amount'] as num?)?.toInt()??0;
-            if(amount>0)lateRows.add({'due_date':d.toIso8601String(),'unpaid':amount*(x['unit']=='toman'?1:1000)});
+            if(amount>0)overdueCandidates.add({'due_date':d.toIso8601String(),'unpaid':amount*(x['unit']=='toman'?1:1000)});
           }
         }
+        overdueCandidates.sort((a,b)=>DateTime.parse(a['due_date'] as String).compareTo(DateTime.parse(b['due_date'] as String)));
+        var additionalPaid=0;
+        if(schedule.any((x)=>x is Map&&x['unit']=='toman')){
+          final principal=(l['principal'] as num?)?.toInt()??0;
+          final remaining=(l['remaining'] as num?)?.toInt()??principal;
+          final first=schedule.cast<dynamic>().whereType<Map>().map((x)=>(x['amount'] as num?)?.toInt()??0).firstWhere((x)=>x>0,orElse:()=>0);
+          if(first>0&&principal>remaining){final implied=((principal-remaining)/first).floor();additionalPaid=(implied-explicitPaidCount).clamp(0,overdueCandidates.length).toInt();}
+        }
+        if(additionalPaid>0)overdueCandidates.removeRange(0,additionalPaid);
+        lateRows.addAll(overdueCandidates);
       }catch(_){}
       next??=_date(l['issued_at_raw'] as String?);
       out.add({...l,'member_name':l['borrower_name'],'installments':<Map<String,Object?>>[],'legacy_overdue':lateRows,'remaining':(l['remaining'] as num?)?.toInt()??0,'next_due':next?.toIso8601String(),'is_legacy':true});
