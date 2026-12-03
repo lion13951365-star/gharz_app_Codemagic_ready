@@ -102,6 +102,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               _metric('بلاعوض', (totals['grant'] ?? 0) - (totals['grant_out'] ?? 0)),
               _metric('کل وام‌های دریافت‌شده', cumulativeLoanTotal),
               _metric('اقساط پرداختی', totals['loan_payment'] ?? 0),
+              _metric('تعداد اقساط معوق', data['lateInstallments'] as int? ?? 0),
               const SizedBox(height: 14),
               const Text(
                 'وام‌های دارای مانده',
@@ -239,6 +240,10 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
 
     final outstandingLegacyLoans =
         await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId, memberId: widget.memberId);
+    var lateInstallments=0;
+    final now=DateTime.now();
+    for(final loan in loans){for(final installment in (loan['installments'] as List<Map<String,Object?>>)){final due=DateTime.tryParse(installment['due_date'] as String);if(due!=null&&due.isBefore(now)&&(installment['paid_amount'] as num)<(installment['amount'] as num))lateInstallments++;}}
+    for(final loan in legacyLoans){try{for(final item in jsonDecode((loan['schedule_json'] as String?)??'[]') as List){if(item is! Map||item['due']==null||(item['paid']?.toString().trim().isNotEmpty??false))continue;final due=parseLegacyDate(item['due'].toString());if(due!=null&&due.isBefore(now))lateInstallments++;}}catch(_){}}
 
     return {
       'member': member,
@@ -248,6 +253,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       'totals': totals,
       'loans': loans,
       'legacyLoans': legacyLoans,
+      'lateInstallments': lateInstallments,
     };
   }
 
