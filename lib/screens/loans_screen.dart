@@ -103,6 +103,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     for(final l in [...memberLegacy,...old.where((x)=>x['member_id']==null)]){
       DateTime? next;
       final lateRows=<Map<String,Object?>>[];
+      final hasIssueDate=_date(l['issued_at_raw'] as String?)!=null;
       try{
         final schedule=jsonDecode((l['schedule_json'] as String?)??'[]') as List;
         final overdueCandidates=<Map<String,Object?>>[];
@@ -113,7 +114,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
           final paid=x['paid']?.toString()??'';
           if(paid.trim().isNotEmpty){explicitPaidCount++;continue;}
           if(d!=null&&(next==null||d.isBefore(next)))next=d;
-          if(d!=null&&d.isBefore(DateTime.now())){
+          if(hasIssueDate&&d!=null&&d.isBefore(DateTime.now())){
             final amount=(x['amount'] as num?)?.toInt()??0;
             if(amount>0)overdueCandidates.add({'due_date':d.toIso8601String(),'unpaid':amount*(x['unit']=='toman'?1:1000)});
           }
