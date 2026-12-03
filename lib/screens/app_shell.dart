@@ -95,10 +95,10 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
         ),
         Card(child:ListTile(
           leading:const Icon(Icons.receipt_long_outlined,color:Colors.blue),
-          title:const Text('وام‌های متفرقه'),
-          subtitle:Text('مشاهده، ثبت و ویرایش وام‌ها • مانده: ${money(r['auxiliaryLoanOutstanding']??0,currency)}'),
+          title:const Text('وام‌های غیرعضو صندوق اصلی'),
+          subtitle:const Text('مدیریت وام‌های افراد غیرعضو؛ شامل سوابق قبلی و ثبت وام جدید'),
           trailing:const Icon(Icons.chevron_left),
-          onTap:()=>openMisc(initialTab:1,showAllLoans:true),
+          onTap:()=>setState(()=>tab=3),
         )),
         Card(child:ListTile(
           leading:const Icon(Icons.volunteer_activism,color:Colors.teal),
@@ -136,7 +136,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
             stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
             stat('مانده وام صندوق اصلی',r['ordinaryLoanDebt']??0,Icons.account_balance),
-            stat('مانده وام‌های متفرقه',r['auxiliaryLoanOutstanding']??0,Icons.account_balance_wallet,onTap:()=>openMisc(initialTab:1)),
+            stat('مانده وام‌های صندوق حسین‌زاده',r['auxiliaryLoanOutstanding']??0,Icons.account_balance_wallet,onTap:()=>openMisc(initialTab:1)),
           ],
         ),
       ],
