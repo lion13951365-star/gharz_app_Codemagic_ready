@@ -48,7 +48,7 @@ class PdfReportService {
       ),
     );
 
-    final smallText = columns.length > 7 ? 9 : 10;
+    final smallText = columns.length > 7 ? 9.0 : 10.0;
     final tableRows = <pw.TableRow>[
       pw.TableRow(children: [
         headerCell('ردیف'),
