@@ -178,7 +178,7 @@ Future<List<Map<String,Object?>>> managedLegacyLoans(int fundId,String kind)asyn
  if(kind=='husseinzadeh') return d.query('legacy_loan_records',where:'fund_id=? AND record_kind=?',whereArgs:[fundId,kind],orderBy:'source_row');
  return d.rawQuery("SELECT * FROM legacy_loan_records WHERE fund_id=? AND member_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous') ORDER BY source_row",[fundId]);
 }
-Future<int> addManagedLegacyLoan({required int fundId,required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,required String kind})async{
+Future<int> addManagedLegacyLoan({required int fundId,required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,required String kind,String scheduleJson='[]'})async{
  final d=await database;
  return d.transaction((tx)async{
   int? auxiliaryFundId;
@@ -193,7 +193,7 @@ Future<int> addManagedLegacyLoan({required int fundId,required String borrowerNa
    'principal':principal,'remaining':remaining,'issued_at_raw':issuedAt.trim(),
    'source_sheet':kind=='husseinzadeh'?'صندوق شخصی حسین‌زاده':'وام متفرقه',
    'source_row':DateTime.now().microsecondsSinceEpoch,'record_kind':kind,'schedule_json':'[]',
-   'auxiliary_fund_id':auxiliaryFundId,
+   'auxiliary_fund_id':auxiliaryFundId,'schedule_json':scheduleJson,
   });
   if(remaining>0){
    final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
@@ -203,7 +203,7 @@ Future<int> addManagedLegacyLoan({required int fundId,required String borrowerNa
   return loanId;
  });
 }
-Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note})async{
+Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,String? scheduleJson})async{
  final d=await database;
  await d.transaction((tx)async{
   final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
@@ -211,7 +211,7 @@ Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,requir
   final oldRemaining=(rows.first['remaining'] as num?)?.toInt()??0;
   await tx.update('legacy_loan_records',{
    'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,
-   'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim()
+   'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim(),if(scheduleJson!=null)'schedule_json':scheduleJson
   },where:'id=?',whereArgs:[id]);
   final delta=oldRemaining-remaining;
   if(delta!=0){
