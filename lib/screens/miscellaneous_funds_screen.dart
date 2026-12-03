@@ -8,7 +8,8 @@ class MiscellaneousFundsScreen extends StatefulWidget {
   final VoidCallback onChanged;
   final int initialTab;
   final int? initialAuxiliaryFundId;
-  const MiscellaneousFundsScreen({super.key,required this.fundId,required this.currency,required this.onChanged,this.initialTab=0,this.initialAuxiliaryFundId});
+  final bool initialShowAllLoans;
+  const MiscellaneousFundsScreen({super.key,required this.fundId,required this.currency,required this.onChanged,this.initialTab=0,this.initialAuxiliaryFundId,this.initialShowAllLoans=false});
   @override State<MiscellaneousFundsScreen> createState()=>_MiscellaneousFundsScreenState();
 }
 
@@ -16,9 +17,11 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   late final TabController tabs;
   int revision=0;
   late String currency=widget.currency;
+  final TextEditingController auxiliarySearch=TextEditingController();
+  String auxiliaryQuery='';
   @override void initState(){super.initState();tabs=TabController(length:2,vsync:this,initialIndex:widget.initialTab.clamp(0,1).toInt());loadCurrency();if(widget.initialAuxiliaryFundId!=null){WidgetsBinding.instance.addPostFrameCallback((_)async{final funds=await AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true);final found=funds.where((f)=>f['id']==widget.initialAuxiliaryFundId).toList();if(mounted&&found.isNotEmpty)showAuxiliaryDetails(found.first);});}}
   Future<void> loadCurrency()async{final db=await AppDatabase.instance.database;final rows=await db.query('funds',columns:['currency'],where:'id=?',whereArgs:[widget.fundId],limit:1);if(mounted&&rows.isNotEmpty)setState(()=>currency=rows.first['currency'] as String);}
-  @override void dispose(){tabs.dispose();super.dispose();}
+  @override void dispose(){tabs.dispose();auxiliarySearch.dispose();super.dispose();}
   void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
   @override Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('بلاعوض‌ها و وام‌های متفرقه'),bottom:TabBar(controller:tabs,tabs:const [Tab(text:'بلاعوض متفرقه',icon:Icon(Icons.volunteer_activism)),Tab(text:'وام‌های متفرقه',icon:Icon(Icons.account_balance_wallet))])),
@@ -78,7 +81,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       ]);
     },
   );
-  Widget auxiliaryTab()=>FutureBuilder<List<Map<String,Object?>>>(
+  Widget auxiliaryTab()=>widget.initialShowAllLoans?allAuxiliaryLoansTab():FutureBuilder<List<Map<String,Object?>>>(
     key:ValueKey('aux-$revision'),future:AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true),
     builder:(context,s){if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());final funds=s.data??[];return Column(children:[
       Padding(padding:const EdgeInsets.all(12),child:FilledButton.icon(onPressed:addAuxiliary,icon:const Icon(Icons.add),label:const Text('تعریف گروه وام متفرقه'))),
@@ -90,6 +93,75 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         onTap:()=>showAuxiliaryDetails(f),
       ));});})),
     ]);},
+  );
+  Widget allAuxiliaryLoansTab()=>FutureBuilder<List<Map<String,Object?>>>(
+    key:ValueKey('all-aux-loans-$revision'),
+    future:AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true),
+    builder:(context,s){
+      if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+      if(s.hasError)return Center(child:Text('خطا در دریافت وام‌های متفرقه: ${s.error}'));
+      final funds=s.data??[];
+      return Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(12,12,12,4),child:TextField(
+          controller:auxiliarySearch,
+          decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی نام وام‌گیرنده، تاریخ یا مبلغ',suffixIcon:auxiliaryQuery.isEmpty?null:IconButton(onPressed:(){auxiliarySearch.clear();setState(()=>auxiliaryQuery='');},icon:const Icon(Icons.close))),
+          onChanged:(v)=>setState(()=>auxiliaryQuery=v.trim()),
+        )),
+        Expanded(child:ListView(children:funds.map((f)=>FutureBuilder<List<Map<String,Object?>>>(
+          future:AppDatabase.instance.auxiliaryFundLedger(f['id'] as int),
+          builder:(context,ledger){
+            if(ledger.connectionState==ConnectionState.waiting)return const LinearProgressIndicator();
+            final all=ledger.data??[];
+            final rows=all.where((row){
+              if(auxiliaryQuery.isEmpty)return true;
+              final q=auxiliaryQuery.replaceAll(' ','').replaceAll('‌','');
+              final values=['note','borrower_name','date','principal','amount','type'].map((k)=>(row[k]??'').toString().replaceAll(' ','').replaceAll('‌',''));
+              return values.any((v)=>v.contains(q));
+            }).toList();
+            if(rows.isEmpty&&auxiliaryQuery.isNotEmpty)return const SizedBox.shrink();
+            final loans=rows.where((x)=>x['type']=='legacy_loan').length;
+            return Card(child:ExpansionTile(
+              initiallyExpanded:auxiliaryQuery.isNotEmpty,
+              leading:const Icon(Icons.account_balance_wallet_outlined),
+              title:Text(f['name'] as String),
+              subtitle:Text('$loans وام ثبت‌شده'),
+              children:[
+                ListTile(
+                  leading:const Icon(Icons.add_circle_outline),
+                  title:const Text('ثبت وام جدید در این صندوق'),
+                  onTap:()=>addAuxiliaryLoan(f),
+                ),
+                ...rows.map((r){
+                  final type=(r['type'] as String?)??'';
+                  final legacy=type=='legacy_loan';
+                  final note=(r['note'] as String?)??'';
+                  final rawDate=(r['date'] as String?)??'';
+                  final parsed=DateTime.tryParse(rawDate);
+                  final amount=(r['amount'] as num?)?.toInt()??0;
+                  final principal=(r['principal'] as num?)?.toInt()??0;
+                  return ListTile(
+                    dense:true,
+                    leading:Icon(legacy?Icons.person_outline:type=='loan_payment'?Icons.payments_outlined:Icons.receipt_long),
+                    title:Text(legacy?'$note • مانده: ${money(amount,currency)}':(type=='loan_payment'?'بازپرداخت وام':'پرداخت وام')),
+                    subtitle:Text('${parsed==null?rawDate:jalali(parsed)}${legacy?' • اصل: ${money(principal,currency)}':''}'),
+                    trailing:legacy?PopupMenuButton<String>(
+                      onSelected:(v){if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);},
+                      itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
+                    ):Text(money(amount,currency)),
+                    onTap:legacy?()=>editAuxiliaryLoan(r):null,
+                  );
+                }),
+                ListTile(
+                  leading:const Icon(Icons.open_in_new),
+                  title:const Text('جزئیات و گردش مالی این صندوق'),
+                  onTap:()=>showAuxiliaryDetails(f),
+                ),
+              ],
+            ));
+          },
+        )).toList())),
+      ]);
+    },
   );
   Future<void> addDonation({Map<String,Object?>? transaction})async{
     final oldNote=(transaction?['note'] as String?)??'';
