@@ -343,7 +343,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         refresh();
       }
     }
-    name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();count.dispose();count.dispose();
+    name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();count.dispose();
   }
   Future<void> editAuxiliaryLoan(Map<String,Object?> loan)async{
     final name=TextEditingController(text:(loan['borrower_name'] as String?)??'');
@@ -352,7 +352,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final date=TextEditingController(text:(loan['issued_at_raw'] as String?)??'');
     final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');
     List<dynamic> existingSchedule=[];try{existingSchedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;}catch(_){}
-    final count=TextEditingController(text:existingSchedule.isNotEmpty?'\${existingSchedule.length}':'12');
+    final count=TextEditingController(text:existingSchedule.isNotEmpty?'${existingSchedule.length}':'12');
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:const Text('ویرایش وام متفرقه'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -376,7 +376,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         refresh();
       }
     }
-    name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();
+    name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();count.dispose();
   }
   Future<void> deleteAuxiliaryLoan(Map<String,Object?> loan)async{
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
