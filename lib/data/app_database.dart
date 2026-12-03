@@ -44,12 +44,17 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final ordinaryDebt=ordinary.toInt();
  final capitalRows=await d.query('app_settings',where:'key=?',whereArgs:['legacy_hz_capital_$id'],limit:1);
  final personalCapital=capitalRows.isEmpty?0:(int.tryParse(capitalRows.first['value'] as String)??0);
- final hzRows=(await d.rawQuery("SELECT COALESCE(SUM(remaining),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IN (SELECT id FROM auxiliary_funds WHERE fund_id=? AND name LIKE '%حسین%')",[id,id])).first['total'] as num;
- final personalOutstanding=hzRows.toInt();
+ final auxiliaryRowsForDebt=await auxiliaryFunds(id);
+ var personalOutstanding=0;
+ for(final auxiliary in auxiliaryRowsForDebt){
+  final balance=await auxiliaryFundBalance((auxiliary['id'] as num).toInt());
+  personalOutstanding+=balance['loanOutstanding']??0;
+ }
  final personalAvailable=personalCapital-personalOutstanding;
  final unclaimed=control['unclaimed_adjustment']??0;
  final miscDonation=(t['misc_donation']??t['donation']??0)-(t['misc_donation_out']??0);
- final calculated=shareGrant+saving+miscDonation-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
+ final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
+ final calculated=shareGrant+saving+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
  final bank=await totalAccountBalance(id);
  final auxiliaryRows=await auxiliaryFunds(id);
  var auxiliaryLoanOutstanding=0;
@@ -69,7 +74,6 @@ Future<List<Map<String,Object?>>> auxiliaryFundLedger(int id)async{final d=await
 Future<Map<String,int>> auxiliaryFundBalance(int id)async{
  final d=await database;
  final f=(await d.query('auxiliary_funds',where:'id=?',whereArgs:[id])).first;
- final tx=(await d.rawQuery("SELECT COALESCE(SUM(CASE WHEN type IN ('income','loan_payment') THEN amount WHEN type IN ('expense','loan_given') THEN -amount ELSE 0 END),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=?",[id])).first['total'] as num;
  final legacyRows=(await d.rawQuery('SELECT COALESCE(SUM(principal),0) principal,COALESCE(SUM(remaining),0) remaining FROM legacy_loan_records WHERE auxiliary_fund_id=?',[id])).first;
  final legacyPrincipal=(legacyRows['principal'] as num).toInt();
  final legacyOutstanding=(legacyRows['remaining'] as num).toInt();
@@ -116,7 +120,7 @@ Future<int> totalLoansIssued(int fundId)async{
  final source=await d.query('app_settings',where:'key=?',whereArgs:['legacy_total_loans_issued_$fundId'],limit:1);
  if(source.isNotEmpty){
   final baseline=int.tryParse(source.first['value'] as String)??0;
-  if(baseline>0)return baseline+current;
+  if(baseline>0){final extra=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE fund_id=? AND type='loan_given'",[fundId])).first['total'] as num;return baseline+current+extra.toInt();}
  }
  // Fallback for funds that were not imported from the bundled workbook.
  final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
