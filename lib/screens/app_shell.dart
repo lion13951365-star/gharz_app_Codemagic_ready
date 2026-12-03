@@ -70,17 +70,43 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
         ),
         Card(
           child:ExpansionTile(
-            leading:const Icon(Icons.account_balance_wallet_outlined,color:Colors.blue),
-            title:const Text('وام‌های متفرقه'),
-            subtitle:Text('مانده وام‌های حسین‌زاده و سایر گروه‌ها: ${money(r['auxiliaryLoanOutstanding']??0,currency)}'),
+            initiallyExpanded:true,
+            leading:const Icon(Icons.account_balance_outlined,color:Colors.blue),
+            title:const Text('صندوق‌های متفرقه'),
+            subtitle:Text('مانده وام‌های متفرقه: ${money(r['auxiliaryLoanOutstanding']??0,currency)}'),
             children:[
-              ListTile(title:const Text('مانده وام‌های متفرقه'),trailing:Text(money(r['auxiliaryLoanOutstanding']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
-              ListTile(title:const Text('تعداد گروه‌های وام متفرقه'),trailing:Text('${r['auxiliaryFundCount']??0}')),
-              ListTile(title:const Text('موجودی یکپارچه حساب بانکی صندوق'),trailing:Text(money(r['bankBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
-              ListTile(leading:const Icon(Icons.open_in_new),title:const Text('مدیریت وام‌های متفرقه و حسین‌زاده'),onTap:()=>setState(()=>tab=3)),
+              FutureBuilder<List<Map<String,Object?>>>(
+                future:AppDatabase.instance.auxiliaryFunds(fundId!,includeInactive:true),
+                builder:(context,fs){
+                  final funds=fs.data??[];
+                  if(fs.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(16),child:LinearProgressIndicator());
+                  if(funds.isEmpty)return const ListTile(title:Text('صندوق متفرقه‌ای تعریف نشده است.'));
+                  return Column(children:funds.map((f)=>ListTile(
+                    leading:const Icon(Icons.account_balance_wallet_outlined),
+                    title:Text(f['name'] as String),
+                    subtitle:Text((f['active'] as int)==1?'برای مشاهده و مدیریت جزئیات صندوق انتخاب کنید':'بایگانی‌شده'),
+                    trailing:const Icon(Icons.chevron_left),
+                    onTap:()=>openMisc(initialTab:1,auxiliaryFundId:f['id'] as int),
+                  )).toList());
+                },
+              ),
             ],
           ),
         ),
+        Card(child:ListTile(
+          leading:const Icon(Icons.receipt_long_outlined,color:Colors.blue),
+          title:const Text('وام‌های متفرقه'),
+          subtitle:Text('مشاهده، ثبت و ویرایش وام‌ها • مانده: ${money(r['auxiliaryLoanOutstanding']??0,currency)}'),
+          trailing:const Icon(Icons.chevron_left),
+          onTap:()=>openMisc(initialTab:1),
+        )),
+        Card(child:ListTile(
+          leading:const Icon(Icons.volunteer_activism,color:Colors.teal),
+          title:const Text('بلاعوض‌های متفرقه'),
+          subtitle:Text('شامل نذر حضرت مهدی (عج) • جمع: ${money(r['miscDonations']??0,currency)}'),
+          trailing:const Icon(Icons.chevron_left),
+          onTap:()=>openMisc(initialTab:0),
+        )),
         Card(
           child:ExpansionTile(
             title:const Text('جزئیات فرمول محاسبه موجودی'),
@@ -105,12 +131,12 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           children:[
             stat('سهم اعضا',(r['shareGrant']??0)-(r['grantTotal']??0),Icons.calendar_month),
             stat('بلاعوض اعضا',r['grantTotal']??0,Icons.volunteer_activism,onTap:()=>showMemberBalances('grant')),
-            stat('وجوه بلاعوض و نذر متفرقه',r['miscDonations']??0,Icons.favorite_border,onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>MiscellaneousFundsScreen(fundId:fundId!,currency:currency,onChanged:reload)))),
+            stat('وجوه بلاعوض و نذر متفرقه',r['miscDonations']??0,Icons.favorite_border,onTap:()=>openMisc(initialTab:0)),
             stat('پس‌انداز خالص',r['saving']??0,Icons.savings,onTap:()=>showMemberBalances('saving')),
             stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
             stat('مانده وام صندوق اصلی',r['ordinaryLoanDebt']??0,Icons.account_balance),
-            stat('مانده وام‌های متفرقه',r['auxiliaryLoanOutstanding']??0,Icons.account_balance_wallet,onTap:()=>setState(()=>tab=3)),
+            stat('مانده وام‌های متفرقه',r['auxiliaryLoanOutstanding']??0,Icons.account_balance_wallet,onTap:()=>openMisc(initialTab:1)),
           ],
         ),
       ],
@@ -157,6 +183,13 @@ Future<void> _editFundControl()async{
     }
   }
   bank.dispose();unclaimed.dispose();
+}
+Future<void> openMisc({int initialTab=0,int? auxiliaryFundId})async{
+  await Navigator.push(context,MaterialPageRoute(builder:(_)=>MiscellaneousFundsScreen(
+    fundId:fundId!,currency:currency,onChanged:reload,
+    initialTab:initialTab,initialAuxiliaryFundId:auxiliaryFundId,
+  )));
+  await reload();
 }
 Widget stat(String label,int value,IconData icon,{VoidCallback? onTap})=>Card(child:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:Theme.of(context).colorScheme.primary),Text(money(value,currency),style:const TextStyle(fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),Row(children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.grey,fontSize:12))),if(onTap!=null)const Icon(Icons.chevron_left,size:17,color:Colors.grey)])]))));
 Future<void> showMemberBalances(String type)async{
