@@ -69,10 +69,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
-  bool _isInPeriod(DateTime date) =>
-      (from == null || !date.isBefore(from!)) &&
-      (to == null || !date.isAfter(to!));
-
   Future<Map<String, Object?>> _loadReportData() async {
     final db = await AppDatabase.instance.database;
     final fundRows = await db.query('funds', where: 'id=?', whereArgs: [widget.fundId], limit: 1);
@@ -146,7 +142,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final loanId = loan['id'];
         return sum + installmentRows.where((r) => r['parent_loan_id'] == loanId)
             .fold<int>(0, (subtotal, row) => subtotal +
-              (((row['amount'] as num).toInt()) - ((row['paid_amount'] as num).toInt())).clamp(0, 1 << 60));
+              (((row['amount'] as num).toInt()) - ((row['paid_amount'] as num).toInt())).clamp(0, 1 << 60).toInt());
       });
       final loanOutstanding = currentOutstanding + (legacyOutstandingByMember[id] ?? 0);
 
@@ -407,29 +403,35 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ],
                     onChanged: (value) => setState(() => groupId = value),
                   ),
-                  Row(children: [
-                    Expanded(child: OutlinedButton(
-                      onPressed: () async {
-                        final picked = await showDatePicker(context: context, initialDate: from ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-                        if (picked != null) {
-                          final endLabel = to == null ? 'انتهای دوره' : jalali(to!);
-                          setState(() { from = picked; periodLabel = 'از ${jalali(picked)} تا $endLabel'; });
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await showDatePicker(context: context, initialDate: to ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+                      if (picked != null) setState(() {
+                        to = picked;
+                        periodLabel = 'از ابتدای عضویت تا ${jalali(picked)}';
+                      });
+                    },
+                    icon: const Icon(Icons.event),
+                    label: Text('تاریخ گزارش: ${to==null?'انتخاب نشده':jalali(to!)}'),
+                  ),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('انتخاب ستون‌های گزارش'),
+                    subtitle: const Text('نام عضو همیشه نمایش داده می‌شود؛ بقیه ستون‌ها قابل انتخاب‌اند.'),
+                    children: columnOptions.map((column) => CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(column['label']!),
+                      value: selectedColumns.contains(column['key']),
+                      onChanged: (checked) => setState(() {
+                        if (checked == true) {
+                          selectedColumns.add(column['key']!);
+                        } else {
+                          selectedColumns.remove(column['key']);
                         }
-                      },
-                      child: Text(from == null ? 'از تاریخ' : jalali(from!)),
-                    )),
-                    const SizedBox(width: 8),
-                    Expanded(child: OutlinedButton(
-                      onPressed: () async {
-                        final picked = await showDatePicker(context: context, initialDate: to ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
-                        if (picked != null) {
-                          final startLabel = from == null ? 'ابتدای دوره' : jalali(from!);
-                          setState(() { to = picked; periodLabel = 'از $startLabel تا ${jalali(picked)}'; });
-                        }
-                      },
-                      child: Text(to == null ? 'تا تاریخ' : jalali(to!)),
-                    )),
-                  ]),
+                      }),
+                    )).toList(),
+                  ),
                 ]),
               ),
             ),
@@ -443,11 +445,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 periodLabel: periodLabel,
                 currency: currency,
                 members: rows,
+                columns: visibleColumns,
                 totals: {
                   'shareText': totals['shareText'] as String,
                   'savingText': totals['savingText'] as String,
-                  'grantText': totals['grantText'] as String,
-                  'loanTotalText': totals['loanTotalText'] as String,
+                  for (final column in visibleColumns.skip(1))
+                    if (totals['${column['key']}Text'] != null)
+                      '${column['key']}Text': totals['${column['key']}Text'] as String,
                 },
               ),
               icon: const Icon(Icons.picture_as_pdf),
