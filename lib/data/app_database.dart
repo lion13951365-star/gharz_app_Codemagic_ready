@@ -117,15 +117,16 @@ Future<int> totalLoansIssued(int fundId)async{
  final d=await database;
  final appRows=await d.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
  final current=(appRows.first['total'] as num).toInt();
- final manuallyEntered=(await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND source_sheet IN ('صندوق شخصی حسین‌زاده','وام متفرقه')",[fundId])).first['total'] as num;
+ final manualHussein=(await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND source_sheet='صندوق شخصی حسین‌زاده'",[fundId])).first['total'] as num;
+ final manualMisc=(await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND source_sheet='وام متفرقه'",[fundId])).first['total'] as num;
  final source=await d.query('app_settings',where:'key=?',whereArgs:['legacy_total_loans_issued_$fundId'],limit:1);
  if(source.isNotEmpty){
   final baseline=int.tryParse(source.first['value'] as String)??0;
-  if(baseline>0){final extra=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE fund_id=? AND type='loan_given'",[fundId])).first['total'] as num;return baseline+current+extra.toInt()+manuallyEntered.toInt();}
+  if(baseline>0){final extra=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE fund_id=? AND type='loan_given'",[fundId])).first['total'] as num;return baseline+current+extra.toInt()+manualHussein.toInt()+manualMisc.toInt();}
  }
  // Fallback for funds that were not imported from the bundled workbook.
  final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
- return current+(ordinaryRows.first['total'] as num).toInt()+manuallyEntered.toInt();
+ return current+(ordinaryRows.first['total'] as num).toInt()+manualHussein.toInt();
 }
 
 Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
