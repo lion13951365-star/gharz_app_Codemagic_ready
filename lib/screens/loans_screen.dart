@@ -40,7 +40,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
         final lateByMember=<String,List<Map<String,Object?>>>{};
         for(final x in late){final name=(x['member_name']??'عضو نامشخص').toString();lateByMember.putIfAbsent('$name • ${x['loan_label']??'وام شماره ${x['loan_id']}'}',()=>[]).add(x);}
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
-        final misc=legacy.where((x)=>x['member_id']==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
+        final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
         final searchMatches=all.where(_matchesLoan).toList();
         final debtConflicts=legacy.where((x)=>x['detail_mismatch']==true).toList();
