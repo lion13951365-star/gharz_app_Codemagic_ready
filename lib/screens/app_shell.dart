@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';
+import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';
 class AppShell extends StatefulWidget{const AppShell({super.key});@override State<AppShell> createState()=>_AppShellState();}
 class _AppShellState extends State<AppShell>{int tab=0,revision=0;int? fundId;String currency='تومان';Future<void> reload()async{final f=await AppDatabase.instance.funds();if(!mounted)return;setState((){if(f.isNotEmpty){fundId??=f.first['id'] as int;final selected=f.firstWhere((x)=>x['id']==fundId,orElse:()=>f.first);currency=selected['currency'] as String;}revision++;});}@override void initState(){super.initState();reload();}
 @override Widget build(BuildContext context){if(fundId==null)return const Scaffold(body:Center(child:CircularProgressIndicator()));final pages=[dashboard(),MembersScreen(fundId:fundId!,currency:currency,onChanged:reload),TransactionsScreen(fundId:fundId!,currency:currency,onChanged:reload),LoansScreen(fundId:fundId!,currency:currency,onChanged:reload),ToolsScreen(fundId:fundId!,onChanged:reload)];return Scaffold(appBar:AppBar(title:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('صندوق‌یار',style:TextStyle(fontWeight:FontWeight.w900,fontSize:21)),Text('مدیریت شفاف صندوق‌های شما',style:TextStyle(fontSize:11,color:Colors.grey))]),actions:[IconButton(onPressed:reload,icon:const Icon(Icons.refresh))]),body:IndexedStack(index:tab,children:pages),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const[NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'اعضا'),NavigationDestination(icon:Icon(Icons.receipt_long_outlined),label:'تراکنش'),NavigationDestination(icon:Icon(Icons.account_balance_outlined),label:'وام‌ها'),NavigationDestination(icon:Icon(Icons.settings_outlined),label:'ابزارها')]));}
@@ -25,7 +25,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           child:Column(
             crossAxisAlignment:CrossAxisAlignment.start,
             children:[
-              const Text('موجودی نقدی صندوق اصلی',style:TextStyle(color:Colors.white70)),
+              const Text('موجودی نقدی صندوق',style:TextStyle(color:Colors.white70)),
               const SizedBox(height:8),
               Text(money(r['bankBalance']??0,currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),
               const Text('جمع موجودی حساب‌های فعال صندوق اصلی',style:TextStyle(color:Colors.white70,fontSize:12)),
@@ -47,7 +47,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
                 ListTile(
                   dense:true,
                   contentPadding:EdgeInsets.zero,
-                  title:const Text('موجودی حساب‌های صندوق اصلی'),
+                  title:const Text('موجودی حساب‌های صندوق'),
                   trailing:Text(money(r['bankBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
                 ),
                 ListTile(
@@ -77,6 +77,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
               ListTile(title:const Text('مانده وام‌های متفرقه'),trailing:Text(money(r['auxiliaryLoanOutstanding']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
               ListTile(title:const Text('تعداد گروه‌های وام متفرقه'),trailing:Text('${r['auxiliaryFundCount']??0}')),
               ListTile(title:const Text('موجودی یکپارچه حساب بانکی صندوق'),trailing:Text(money(r['bankBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
+              ListTile(leading:const Icon(Icons.open_in_new),title:const Text('مدیریت وام‌های متفرقه و حسین‌زاده'),onTap:()=>setState(()=>tab=3)),
             ],
           ),
         ),
@@ -104,13 +105,12 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           children:[
             stat('سهم اعضا',(r['shareGrant']??0)-(r['grantTotal']??0),Icons.calendar_month),
             stat('بلاعوض اعضا',r['grantTotal']??0,Icons.volunteer_activism,onTap:()=>showMemberBalances('grant')),
-            stat('وجوه بلاعوض و نذر متفرقه',r['miscDonations']??0,Icons.favorite_border),
+            stat('وجوه بلاعوض و نذر متفرقه',r['miscDonations']??0,Icons.favorite_border,onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>MiscellaneousFundsScreen(fundId:fundId!,currency:currency,onChanged:reload)))),
             stat('پس‌انداز خالص',r['saving']??0,Icons.savings,onTap:()=>showMemberBalances('saving')),
             stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
             stat('مانده وام صندوق اصلی',r['ordinaryLoanDebt']??0,Icons.account_balance),
-            stat('موجودی صندوق‌های متفرقه',r['auxiliaryBalance']??0,Icons.account_balance_wallet),
-            stat('مجموع موجودی اصلی و متفرقه',r['combinedBalance']??0,Icons.savings),
+            stat('مانده وام‌های متفرقه',r['auxiliaryLoanOutstanding']??0,Icons.account_balance_wallet,onTap:()=>setState(()=>tab=3)),
           ],
         ),
       ],
