@@ -262,7 +262,7 @@ class LegacyFundImporter {
         transactionCount++;
       }
 
-      final auxiliaryFundId = await tx.insert('auxiliary_funds',{'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':57500000,'active':1,'created_at':now.toIso8601String()});
+      final auxiliaryFundId = await tx.insert('auxiliary_funds',{'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':0,'active':1,'created_at':now.toIso8601String()});
 
       for (final raw in (package['guarantees'] as List<dynamic>)) {
         final g = raw as Map<String,dynamic>;
@@ -298,10 +298,11 @@ class LegacyFundImporter {
           'row_number':0,'cells_json':jsonEncode(grantHistory),
         });
       }
-      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':4715000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('app_settings',{'key':'legacy_hz_capital_$fundId','value':'57500000'},conflictAlgorithm:ConflictAlgorithm.replace);
       final defaultAccount = await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
-      if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':4715000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
+      if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':33215000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
       await tx.update('import_batches',{
         'member_count':memberIds.length,
         'source_row_count':memberIds.length+(package['guarantees'] as List).length+1,
@@ -398,7 +399,7 @@ class LegacyFundImporter {
     if (summaryRows.isEmpty) return;
     final summary=jsonDecode(summaryRows.first['value'] as String) as Map<String,dynamic>;
     final fundId=(summary['fundId'] as num).toInt();
-    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v3'],limit:1);
+    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v4'],limit:1);
     if (marker.isNotEmpty) return;
     await db.transaction((tx) async {
       await tx.update('legacy_loan_records',{'record_kind':'husseinzadeh'},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
@@ -410,25 +411,13 @@ class LegacyFundImporter {
       late final int auxiliaryFundId;
       if(auxiliaryRows.isEmpty){
         auxiliaryFundId=await tx.insert('auxiliary_funds',{
-          'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':57500000,
+          'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':0,
           'active':1,'created_at':DateTime.now().toIso8601String(),
         });
       }else{
         auxiliaryFundId=(auxiliaryRows.first['id'] as num).toInt();
-        final opening=(auxiliaryRows.first['opening_balance'] as num?)?.toInt()??0;
-        final ledgerCount=(await tx.rawQuery(
-          'SELECT COUNT(*) AS n FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=?',
-          [auxiliaryFundId],
-        )).first['n'] as int;
-        // The source workbook explicitly records 57,500,000 toman as the
-        // Hussein-Zadeh personal fund opening capital. Repair only a zero
-        // opening with no manual ledger activity; never overwrite user edits.
-        if(opening==0 && ledgerCount==0){
-          await tx.update('auxiliary_funds',{'opening_balance':57500000,'active':1},
-            where:'id=?',whereArgs:[auxiliaryFundId]);
-        }else{
-          await tx.update('auxiliary_funds',{'active':1},where:'id=?',whereArgs:[auxiliaryFundId]);
-        }
+        await tx.update('auxiliary_funds',{'opening_balance':0,'active':1},
+          where:'id=?',whereArgs:[auxiliaryFundId]);
       }
       await tx.update('legacy_loan_records',{'auxiliary_fund_id':auxiliaryFundId},
         where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
@@ -440,10 +429,11 @@ class LegacyFundImporter {
         whereArgs:[fundId]);
       await tx.delete('members',where:"fund_id=? AND code='XL-NAZR'",whereArgs:[fundId]);
       await tx.delete('member_groups',where:"fund_id=? AND name='نذر و امور خیر' AND id NOT IN (SELECT DISTINCT group_id FROM members WHERE group_id IS NOT NULL)",whereArgs:[fundId]);
+      await tx.insert('app_settings',{'key':'legacy_hz_capital_$fundId','value':'57500000'},conflictAlgorithm:ConflictAlgorithm.replace);
       final controls=await tx.query('fund_control_settings',where:'fund_id=?',whereArgs:[fundId],limit:1);
       await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
       if (controls.isEmpty) {
-        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':4715000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       } else {
         final recordedBank=(controls.first['bank_balance'] as num).toInt();
         final recordedPersonalCapital=(controls.first['personal_capital'] as num).toInt();
@@ -459,8 +449,8 @@ class LegacyFundImporter {
         where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
       if(defaultAccounts.isNotEmpty){
         final opening=(defaultAccounts.first['opening_balance'] as num).toInt();
-        if(opening==0 || opening==33215000){
-          await tx.update('fund_accounts',{'opening_balance':4715000},
+        if(opening==0 || opening==4715000){
+          await tx.update('fund_accounts',{'opening_balance':33215000},
             where:'id=?',whereArgs:[defaultAccounts.first['id']]);
         }
       }
@@ -494,7 +484,7 @@ class LegacyFundImporter {
           }
         }
       }
-      await tx.insert('app_settings',{'key':'legacy_import_repair_v3','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('app_settings',{'key':'legacy_import_repair_v4','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
 
