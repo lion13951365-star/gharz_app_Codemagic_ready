@@ -7,6 +7,8 @@ import 'member_detail_screen.dart';
 
 class LoansScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;const LoansScreen({super.key,required this.fundId,required this.currency,required this.onChanged});@override State<LoansScreen> createState()=>_LoansScreenState();}
 class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=TextEditingController();String query='';
+  String _normalizeSearch(String value){var v=value.toLowerCase().replaceAll(' ','').replaceAll('‌','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return v;}
+  bool _matchesLoan(Map<String,Object?> loan){final q=_normalizeSearch(query);if(q.isEmpty)return true;final values=['member_name','borrower_name','loan_label','source_sheet','issued_at','issued_at_raw','note','guarantor_name','record_kind','id','principal','remaining'].map((k)=>(loan[k]??'').toString());return values.any((v)=>_normalizeSearch(v).contains(q));}
   @override void dispose(){search.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>Scaffold(
@@ -40,10 +42,11 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
         final misc=legacy.where((x)=>x['member_id']==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
+        final searchMatches=all.where(_matchesLoan).toList();
         final debtConflicts=legacy.where((x)=>x['detail_mismatch']==true).toList();
         int sum(List<Map<String,Object?>> a)=>a.fold<int>(0,(n,x)=>n+((x['remaining'] as num?)?.toInt()??0));
         return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
-          TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی عضو برای مشاهده پرونده و پرداخت اقساط',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
+          TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی وام‌گیرنده، تاریخ، مبلغ، مانده یا عضو',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
           if(debtConflicts.isNotEmpty)Card(child:ExpansionTile(leading:const Icon(Icons.warning_amber_rounded,color:Colors.deepOrange),title:Text('مغایرت در مانده وام ${debtConflicts.length} عضو'),subtitle:const Text('مانده خلاصه اکسل با جمع ریز سوابق یکسان نیست؛ رقم خلاصه مبنای محاسبه صندوق است.'),children:debtConflicts.map((x)=>ListTile(title:Text((x['member_name']??'عضو').toString()),subtitle:Text('مانده خلاصه: ${money((x['remaining'] as num?)?.toInt()??0,widget.currency)} • جمع ریز: ${money((x['detail_balance'] as num?)?.toInt()??0,widget.currency)}'))).toList())),
           if(query.isNotEmpty)FutureBuilder<List<Map<String,Object?>>>(
             future:AppDatabase.instance.members(widget.fundId,includeInactive:true),
@@ -53,6 +56,17 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
               return Card(child:ExpansionTile(initiallyExpanded:true,title:Text('نتایج جستجو: ${found.length} عضو'),children:found.isEmpty?[const ListTile(title:Text('عضوی پیدا نشد.'))]:found.map((m)=>ListTile(leading:const Icon(Icons.person_search),title:Text(m['name'] as String),subtitle:Text(m['active']==1?'فعال':'غیرفعال'),trailing:const Icon(Icons.chevron_left),onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberDetailScreen(fundId:widget.fundId,memberId:m['id'] as int,currency:widget.currency)));if(mounted){setState(()=>revision++);widget.onChanged();}})).toList()));
             },
           ),
+          if(query.isNotEmpty)Card(child:ExpansionTile(
+            initiallyExpanded:true,
+            leading:const Icon(Icons.search),
+            title:Text('نتایج جستجو در وام‌ها: ${faDigits(searchMatches.length.toString())}'),
+            children:searchMatches.isEmpty?[const ListTile(title:Text('وامی با این مشخصات پیدا نشد.'))]:searchMatches.map((x){
+              if(x['is_legacy']!=true)return currentLoanCard(x);
+              if(x['member_id']!=null)return activeLegacyCard(x);
+              return managedCard(x,x['record_kind']=='husseinzadeh');
+            }).toList(),
+          )),
+          if(query.isEmpty)...[
           Card(child:ExpansionTile(leading:Icon(Icons.warning_amber_rounded,color:late.isEmpty?Colors.green:Colors.deepOrange),title:Text('اعضای دارای تأخیر: ${faDigits(lateByMember.length.toString())}'),subtitle:Text('مجموع معوق: ${money(lateTotal,widget.currency)}'),children:lateByMember.isEmpty?[const ListTile(title:Text('قسط معوقی وجود ندارد.'))]:lateByMember.entries.map((entry)=>ExpansionTile(title:Text(entry.key,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(entry.value.length.toString())} قسط معوق'),trailing:Text(money(entry.value.fold<int>(0,(n,x)=>n+(x['unpaid'] as int)),widget.currency)),children:entry.value.map((x)=>ListTile(dense:true,title:Text(x['loan_id']=='اکسل'?'قسط وام قدیمی اکسل':'وام شماره ${x['loan_id']}'),subtitle:Text('سررسید ${jalali(DateTime.parse(x['due_date'] as String))}'),trailing:Text(money(x['unpaid'] as int,widget.currency)))).toList())).toList())),
           Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:Text('وام فعال اعضا: ${faDigits(active.length.toString())}'),subtitle:Text('مانده کل: ${money(sum(active),widget.currency)}'))),
           Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('۸۵٪ سرمایه مؤثر و مدت نگهداری، ۱۵٪ خوش‌حسابی'),trailing:const Icon(Icons.chevron_left),onTap:assessMember)),
@@ -69,6 +83,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
           Text('جمع مانده: ${money(sum(personal),widget.currency)}',style:const TextStyle(fontSize:12,color:Colors.grey)),
           if(personal.isEmpty)const ListTile(title:Text('وامی ثبت نشده است.')),
           ...personal.map((x)=>managedCard(x,true)),
+          ],
         ]);
       },
     ),
