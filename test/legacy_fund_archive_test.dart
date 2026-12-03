@@ -60,9 +60,12 @@ void main() {
     // K2 is the workbook's lifetime loan total; the difference is the separate non-member summary portion.
     const excelLifetimeLoanTotal = 4077430;
     expect(excelLifetimeLoanTotal - memberTotals[4], 97500);
-    final mainFundCash = memberTotals[0] + memberTotals[2] + 2500 + memberTotals[1] - memberTotals[3] - 202659 - 205;
-    expect(mainFundCash, 4715);
-    expect(mainFundCash + 28500, 33215);
+    final baseFundCash = memberTotals[0] + memberTotals[2] + 2500 + memberTotals[1] - memberTotals[3] - 202659 - 205;
+    expect(baseFundCash, 4715);
+    const husseinCapital = 57500;
+    const husseinOutstanding = 29000;
+    final unifiedBankCash = baseFundCash + husseinCapital - husseinOutstanding;
+    expect(unifiedBankCash, 33215);
 
     final personalLoans = (package['guarantees'] as List)
         .where((row) => (row[0] as String).contains('حسین زاده')).toList();
