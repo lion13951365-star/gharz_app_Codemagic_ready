@@ -16,7 +16,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   late final TabController tabs;
   int revision=0;
   late String currency=widget.currency;
-  @override void initState(){super.initState();tabs=TabController(length:2,vsync:this,initialIndex:widget.initialTab.clamp(0,1));loadCurrency();if(widget.initialAuxiliaryFundId!=null){WidgetsBinding.instance.addPostFrameCallback((_)async{final funds=await AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true);final found=funds.where((f)=>f['id']==widget.initialAuxiliaryFundId).toList();if(mounted&&found.isNotEmpty)showAuxiliaryDetails(found.first);});}}
+  @override void initState(){super.initState();tabs=TabController(length:2,vsync:this,initialIndex:widget.initialTab.clamp(0,1).toInt());loadCurrency();if(widget.initialAuxiliaryFundId!=null){WidgetsBinding.instance.addPostFrameCallback((_)async{final funds=await AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true);final found=funds.where((f)=>f['id']==widget.initialAuxiliaryFundId).toList();if(mounted&&found.isNotEmpty)showAuxiliaryDetails(found.first);});}}
   Future<void> loadCurrency()async{final db=await AppDatabase.instance.database;final rows=await db.query('funds',columns:['currency'],where:'id=?',whereArgs:[widget.fundId],limit:1);if(mounted&&rows.isNotEmpty)setState(()=>currency=rows.first['currency'] as String);}
   @override void dispose(){tabs.dispose();super.dispose();}
   void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
@@ -135,6 +135,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         final existing=await AppDatabase.instance.transactions(widget.fundId);
         final scoped=existing.where((r){
           if(!{'misc_donation','misc_donation_out'}.contains(r['type']))return false;
+          if(transaction!=null&&r['id']==transaction['id'])return false;
           final p=(r['period'] as String?)??'';
           final note=(r['note'] as String?)??'';
           final isNazr=p.startsWith('nazr')||note.contains('نذر حضرت مهدی');
