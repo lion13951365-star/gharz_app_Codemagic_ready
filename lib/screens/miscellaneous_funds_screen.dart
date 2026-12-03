@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
@@ -31,6 +32,12 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final period=(row['period'] as String?)??'';
     final note=(row['note'] as String?)??'';
     return period.startsWith('nazr')||note.contains('نذر حضرت مهدی');
+  }
+  List<Map<String,Object?>> monthlySchedule(int principal,String dateText,int count){
+    final issue=parseLegacyDate(dateText);if(issue==null||count<1)return [];
+    final base=principal~/count,rem=principal%count;final rows=<Map<String,Object?>>[];
+    for(var i=0;i<count;i++){final m=DateTime(issue.year,issue.month+i+1,1);final last=DateTime(m.year,m.month+1,0).day;final due=DateTime(m.year,m.month,issue.day>last?last:issue.day);rows.add({'label':'قسط ${i+1}','amount':base+(i==count-1?rem:0),'due':due.toIso8601String(),'paid':'','unit':'toman'});}
+    return rows;
   }
   Widget donationsTab()=>FutureBuilder<List<Map<String,Object?>>>(
     key:ValueKey('donations-$revision'),
@@ -298,22 +305,23 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     refresh();
   }
   Future<void> addAuxiliaryLoan(Map<String,Object?> f)async{
-    final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController();
+    final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'12');
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:Text('ثبت وام جدید در ${f['name']}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
         TextField(controller:principal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
-        TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت')),
+        TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت (برای محاسبه تأخیر)')),
+        TextField(controller:count,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد اقساط ماهانه')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت وام'))],
     ));
     int? parse(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
-    final p=parse(principal.text),rem=parse(remaining.text);
+    final p=parse(principal.text),rem=parse(remaining.text),installmentCount=parse(count.text);
     if(ok==true){
-      if(name.text.trim().isEmpty||p==null||rem==null||p<=0||rem<0||rem>p){
+      if(name.text.trim().isEmpty||p==null||rem==null||installmentCount==null||installmentCount<1||p<=0||rem<0||rem>p){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ وام را بررسی کنید؛ مانده باید بین صفر و اصل وام باشد.')));
       }else if(rem>await AppDatabase.instance.totalAccountBalance(widget.fundId)){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موجودی حساب بانکی صندوق برای پرداخت این وام کافی نیست.')));
@@ -324,7 +332,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
             'fund_id':widget.fundId,'member_id':null,'borrower_name':name.text.trim(),'guarantor_name':note.text.trim(),
             'loan_label':'وام ${f['name']}','principal':p,'remaining':rem,'issued_at_raw':date.text.trim(),
             'source_sheet':'صندوق متفرقه: ${f['name']}','source_row':DateTime.now().microsecondsSinceEpoch,
-            'record_kind':'miscellaneous','schedule_json':'[]','auxiliary_fund_id':f['id'],
+            'record_kind':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,installmentCount)),'auxiliary_fund_id':f['id'],
           });
           if(rem>0){
             final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[widget.fundId],orderBy:'is_default DESC,id',limit:1);
@@ -335,7 +343,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         refresh();
       }
     }
-    name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();
+    name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();count.dispose();count.dispose();
   }
   Future<void> editAuxiliaryLoan(Map<String,Object?> loan)async{
     final name=TextEditingController(text:(loan['borrower_name'] as String?)??'');
@@ -343,6 +351,8 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final remaining=TextEditingController(text:((loan['remaining'] as num?)?.toInt()??0).toString());
     final date=TextEditingController(text:(loan['issued_at_raw'] as String?)??'');
     final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');
+    List<dynamic> existingSchedule=[];try{existingSchedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;}catch(_){}
+    final count=TextEditingController(text:existingSchedule.isNotEmpty?'\${existingSchedule.length}':'12');
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:const Text('ویرایش وام متفرقه'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -350,17 +360,19 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         TextField(controller:principal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
         TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت')),
+        TextField(controller:count,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد اقساط ماهانه')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))],
     ));
     int? parse(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
-    final p=parse(principal.text),rem=parse(remaining.text);
+    final p=parse(principal.text),rem=parse(remaining.text),installmentCount=parse(count.text);
     if(ok==true){
-      if(name.text.trim().isEmpty||p==null||rem==null||p<0||rem<0||rem>p){
+      if(name.text.trim().isEmpty||p==null||rem==null||installmentCount==null||installmentCount<1||p<0||rem<0||rem>p){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ وام را بررسی کنید.')));
       }else{
-        await AppDatabase.instance.updateManagedLegacyLoan(loan['id'] as int,borrowerName:name.text,principal:p,remaining:rem,issuedAt:date.text,note:note.text);
+        final scheduleJson=existingSchedule.isEmpty?jsonEncode(monthlySchedule(p,date.text,installmentCount)):null;
+        await AppDatabase.instance.updateManagedLegacyLoan(loan['id'] as int,borrowerName:name.text,principal:p,remaining:rem,issuedAt:date.text,note:note.text,scheduleJson:scheduleJson);
         refresh();
       }
     }
