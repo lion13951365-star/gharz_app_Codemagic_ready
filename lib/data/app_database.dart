@@ -117,14 +117,15 @@ Future<int> totalLoansIssued(int fundId)async{
  final d=await database;
  final appRows=await d.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
  final current=(appRows.first['total'] as num).toInt();
+ final manuallyEntered=(await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND source_sheet IN ('صندوق شخصی حسین‌زاده','وام متفرقه')",[fundId])).first['total'] as num;
  final source=await d.query('app_settings',where:'key=?',whereArgs:['legacy_total_loans_issued_$fundId'],limit:1);
  if(source.isNotEmpty){
   final baseline=int.tryParse(source.first['value'] as String)??0;
-  if(baseline>0){final extra=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE fund_id=? AND type='loan_given'",[fundId])).first['total'] as num;return baseline+current+extra.toInt();}
+  if(baseline>0){final extra=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE fund_id=? AND type='loan_given'",[fundId])).first['total'] as num;return baseline+current+extra.toInt()+manuallyEntered.toInt();}
  }
  // Fallback for funds that were not imported from the bundled workbook.
  final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
- return current+(ordinaryRows.first['total'] as num).toInt();
+ return current+(ordinaryRows.first['total'] as num).toInt()+manuallyEntered.toInt();
 }
 
 Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
@@ -178,20 +179,47 @@ Future<List<Map<String,Object?>>> managedLegacyLoans(int fundId,String kind)asyn
 }
 Future<int> addManagedLegacyLoan({required int fundId,required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,required String kind})async{
  final d=await database;
- return d.insert('legacy_loan_records',{
-  'fund_id':fundId,'member_id':null,'borrower_name':borrowerName.trim(),'guarantor_name':note.trim(),
-  'loan_label':kind=='husseinzadeh'?'وام صندوق شخصی':'وام متفرقه صندوق',
-  'principal':principal,'remaining':remaining,'issued_at_raw':issuedAt.trim(),
-  'source_sheet':kind=='husseinzadeh'?'صندوق شخصی حسین‌زاده':'وام متفرقه',
-  'source_row':DateTime.now().microsecondsSinceEpoch,'record_kind':kind,'schedule_json':'[]'
+ return d.transaction((tx)async{
+  int? auxiliaryFundId;
+  if(kind=='husseinzadeh'){
+   final groups=await tx.query('auxiliary_funds',where:'fund_id=? AND name LIKE ?',whereArgs:[fundId,'%حسین%'],orderBy:'id',limit:1);
+   if(groups.isNotEmpty){auxiliaryFundId=(groups.first['id'] as num).toInt();}
+   else{auxiliaryFundId=await tx.insert('auxiliary_funds',{'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':0,'active':1,'created_at':DateTime.now().toIso8601String()});}
+  }
+  final loanId=await tx.insert('legacy_loan_records',{
+   'fund_id':fundId,'member_id':null,'borrower_name':borrowerName.trim(),'guarantor_name':note.trim(),
+   'loan_label':kind=='husseinzadeh'?'وام صندوق حسین‌زاده':'وام متفرقه صندوق',
+   'principal':principal,'remaining':remaining,'issued_at_raw':issuedAt.trim(),
+   'source_sheet':kind=='husseinzadeh'?'صندوق شخصی حسین‌زاده':'وام متفرقه',
+   'source_row':DateTime.now().microsecondsSinceEpoch,'record_kind':kind,'schedule_json':'[]',
+   'auxiliary_fund_id':auxiliaryFundId,
+  });
+  if(remaining>0){
+   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
+   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+   await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':'loan_given','amount':remaining,'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan:$loanId','method':'نقدی','note':'پرداخت وام متفرقه: ${borrowerName.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  }
+  return loanId;
  });
 }
 Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note})async{
  final d=await database;
- await d.update('legacy_loan_records',{
-  'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,
-  'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim()
- },where:'id=? AND member_id IS NULL',whereArgs:[id]);
+ await d.transaction((tx)async{
+  final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
+  if(rows.isEmpty)return;
+  final oldRemaining=(rows.first['remaining'] as num?)?.toInt()??0;
+  await tx.update('legacy_loan_records',{
+   'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,
+   'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim()
+  },where:'id=?',whereArgs:[id]);
+  final delta=oldRemaining-remaining;
+  if(delta!=0){
+   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[rows.first['fund_id']],orderBy:'is_default DESC,id',limit:1);
+   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+   final payment=delta>0;
+   await tx.insert('transactions',{'fund_id':rows.first['fund_id'],'member_id':null,'type':payment?'loan_payment':'loan_given','amount':delta.abs(),'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan-adjustment:$id:${DateTime.now().microsecondsSinceEpoch}','method':'نقدی','note':'${payment?'ثبت بازپرداخت با اصلاح مانده':'اصلاح افزایش مانده وام'}: ${borrowerName.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  }
+ });
 }
 Future<void> deleteManagedLegacyLoan(int id)async{
  final d=await database;
