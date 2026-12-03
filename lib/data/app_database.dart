@@ -44,7 +44,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final ordinaryDebt=ordinary.toInt();
  final capitalRows=await d.query('app_settings',where:'key=?',whereArgs:['legacy_hz_capital_$id'],limit:1);
  final personalCapital=capitalRows.isEmpty?0:(int.tryParse(capitalRows.first['value'] as String)??0);
- final auxiliaryRowsForDebt=await auxiliaryFunds(id);
+ final auxiliaryRowsForDebt=await auxiliaryFunds(id,includeInactive:true);
  var personalOutstanding=0;
  for(final auxiliary in auxiliaryRowsForDebt){
   final balance=await auxiliaryFundBalance((auxiliary['id'] as num).toInt());
@@ -56,7 +56,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
  final calculated=shareGrant+saving+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
  final bank=await totalAccountBalance(id);
- final auxiliaryRows=await auxiliaryFunds(id);
+ final auxiliaryRows=await auxiliaryFunds(id,includeInactive:true);
  var auxiliaryLoanOutstanding=0;
  for(final auxiliary in auxiliaryRows){
   final balance=await auxiliaryFundBalance((auxiliary['id'] as num).toInt());
