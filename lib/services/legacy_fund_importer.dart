@@ -508,7 +508,7 @@ class LegacyFundImporter {
           });
         }
       }
-      await tx.insert('app_settings',{'key':'legacy_import_repair_v4','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('app_settings',{'key':'legacy_import_repair_v5','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
 
