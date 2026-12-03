@@ -23,10 +23,24 @@ class _ReportsScreenState extends State<ReportsScreen> {
   String calendar = 'jalali';
   late int reportYear;
   late int reportMonth;
-  DateTime? from;
   DateTime? to;
   int? groupId;
   String periodLabel = '';
+  final Set<String> selectedColumns = {'share','saving','grant','loanOutstanding'};
+  static const List<Map<String,String>> columnOptions = [
+    {'key':'share','label':'سهم واریزی'},
+    {'key':'saving','label':'پس‌انداز'},
+    {'key':'grant','label':'بلاعوض'},
+    {'key':'loanOutstanding','label':'مانده بدهی وام'},
+    {'key':'loanDate','label':'تاریخ دریافت وام'},
+    {'key':'loanAmount','label':'مبلغ وام'},
+    {'key':'installment','label':'مبلغ قسط'},
+    {'key':'loanTotal','label':'جمع کل وام‌های دریافتی'},
+  ];
+  List<Map<String,String>> get visibleColumns => [
+    {'key':'memberName','label':'نام عضو'},
+    ...columnOptions.where((column)=>selectedColumns.contains(column['key'])).toList(),
+  ];
 
   @override
   void initState() {
@@ -34,10 +48,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final now = Gregorian.fromDateTime(DateTime.now()).toJalali();
     reportYear = now.year;
     reportMonth = now.month;
-    final period = jalaliReportPeriod(reportYear, reportMonth);
-    from = period.start;
-    to = period.endExclusive.subtract(const Duration(days: 1));
-    periodLabel = period.label;
+    to = DateTime.now();
+    periodLabel = 'از ابتدای عضویت تا ${jalali(to!)}';
     _loadCurrency();
   }
 
@@ -52,9 +64,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ? jalaliReportPeriod(reportYear, reportMonth)
         : hijriReportPeriod(reportYear, reportMonth);
     setState(() {
-      from = period.start;
       to = period.endExclusive.subtract(const Duration(days: 1));
-      periodLabel = period.label;
+      periodLabel = 'از ابتدای عضویت تا ${jalali(to!)} (${period.label})';
     });
   }
 
@@ -75,6 +86,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
       'SELECT i.*,l.member_id,l.id AS parent_loan_id FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=? ORDER BY i.due_date,i.id',
       [widget.fundId],
     );
+    final legacyOutstandingRows = await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId);
+    final legacyOutstandingByMember = <int,int>{};
+    for (final row in legacyOutstandingRows) {
+      final memberId = (row['member_id'] as num?)?.toInt();
+      if (memberId == null) continue;
+      legacyOutstandingByMember[memberId] = (legacyOutstandingByMember[memberId] ?? 0) +
+          ((row['remaining'] as num?)?.toInt() ?? 0);
+    }
     String normalizeMemberName(String value) => value.replaceAll(' ', '').replaceAll('‌', '');
     final sourceLoanTotals = <String, int>{};
     final importBatches = await db.query('import_batches', where: 'source_key=?', whereArgs: ['fund-imam-hasan-1405-v1'], limit: 1);
@@ -96,15 +115,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final groupName = groupId == null
         ? 'همه گروه‌ها'
         : (allGroups.firstWhere((g) => g['id'] == groupId, orElse: () => {'name': 'گروه انتخاب‌شده'})['name'] as String);
+    final cutoff = to ?? DateTime.now();
+    final cutoffExclusive = DateTime(cutoff.year, cutoff.month, cutoff.day + 1);
 
     final reportRows = <Map<String, Object?>>[];
     for (final member in selectedMembers) {
       final id = (member['id'] as num).toInt();
+      final joinedAt = DateTime.tryParse((member['joined_at'] as String?) ?? '') ?? DateTime(1900);
       final memberTransactions = transactions.where((t) {
         if (t['member_id'] != id) return false;
-        final importedPeriod = (t['period'] as String?) ?? '';
-        if (importedPeriod.contains('opening')) return false;
-        return _isInPeriod(DateTime.parse(t['date'] as String));
+        final date = DateTime.tryParse(t['date'] as String);
+        if (date == null || date.isBefore(joinedAt) || !date.isBefore(cutoffExclusive)) return false;
+        return true;
       }).toList();
 
       int sumTypes(Set<String> types) => memberTransactions
@@ -120,6 +142,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final candidateCurrent = activeCurrentLoans.isNotEmpty ? activeCurrentLoans : memberCurrentLoans;
       final latestCurrent = candidateCurrent.isEmpty ? null : candidateCurrent.first;
       final memberLegacyLoans = legacyLoans.where((l) => l['member_id'] == id).toList();
+      final currentOutstanding = memberCurrentLoans.fold<int>(0, (sum, loan) {
+        final loanId = loan['id'];
+        return sum + installmentRows.where((r) => r['parent_loan_id'] == loanId)
+            .fold<int>(0, (subtotal, row) => subtotal +
+              (((row['amount'] as num).toInt()) - ((row['paid_amount'] as num).toInt())).clamp(0, 1 << 60));
+      });
+      final loanOutstanding = currentOutstanding + (legacyOutstandingByMember[id] ?? 0);
 
       final sourceMemberLoanTotal = sourceLoanTotals[normalizeMemberName(member['name'] as String)];
       var totalLoan = sourceMemberLoanTotal ??
@@ -163,6 +192,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         'shareValue': share,
         'savingValue': saving,
         'grantValue': grant,
+        'loanOutstandingValue': loanOutstanding,
         'loanDate': loanDate,
         'loanAmount': loanAmount,
         'installment': installment,
@@ -170,25 +200,28 @@ class _ReportsScreenState extends State<ReportsScreen> {
         'share': money(share, currency),
         'saving': money(saving, currency),
         'grant': money(grant, currency),
+        'loanOutstanding': money(loanOutstanding, currency),
         'loanTotal': money(totalLoan, currency),
       });
     }
 
-    final shareTotal = reportRows.fold<int>(0, (s, r) => s + (r['shareValue'] as int));
-    final savingTotal = reportRows.fold<int>(0, (s, r) => s + (r['savingValue'] as int));
-    final grantTotal = reportRows.fold<int>(0, (s, r) => s + (r['grantValue'] as int));
-    final loanTotal = reportRows.fold<int>(0, (s, r) => s + (r['loanTotalValue'] as int));
+    final numericTotals = <String,int>{
+      'share': reportRows.fold<int>(0, (s, r) => s + (r['shareValue'] as int)),
+      'saving': reportRows.fold<int>(0, (s, r) => s + (r['savingValue'] as int)),
+      'grant': reportRows.fold<int>(0, (s, r) => s + (r['grantValue'] as int)),
+      'loanOutstanding': reportRows.fold<int>(0, (s, r) => s + (r['loanOutstandingValue'] as int)),
+      'loanTotal': reportRows.fold<int>(0, (s, r) => s + (r['loanTotalValue'] as int)),
+    };
+    final totals = <String,Object?>{};
+    for (final entry in numericTotals.entries) {
+      totals[entry.key] = entry.value;
+      totals['${entry.key}Text'] = money(entry.value, currency);
+    }
     return {
       'groupName': groupName,
       'groups': allGroups,
       'rows': reportRows,
-      'totals': {
-        'share': shareTotal, 'saving': savingTotal, 'grant': grantTotal, 'loanTotal': loanTotal,
-        'shareText': money(shareTotal, currency),
-        'savingText': money(savingTotal, currency),
-        'grantText': money(grantTotal, currency),
-        'loanTotalText': money(loanTotal, currency),
-      },
+      'totals': totals,
     };
   }
 
@@ -228,38 +261,35 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final rows = data['rows'] as List<Map<String, Object?>>;
     final totals = data['totals'] as Map<String, Object?>;
     final groupName = data['groupName'] as String;
+    final columns = visibleColumns;
     final tableRows = <TableRow>[
       TableRow(children: [
-        _tableCell('ردیف', header: true), _tableCell('نام عضو', header: true),
-        _tableCell('سهم واریزی', header: true), _tableCell('پس‌انداز', header: true),
-        _tableCell('بلاعوض', header: true), _tableCell('تاریخ دریافت وام', header: true),
-        _tableCell('مبلغ وام', header: true), _tableCell('قسط ماهانه', header: true),
-        _tableCell('جمع وام دریافتی', header: true),
+        _tableCell('ردیف', header: true),
+        ...columns.map((column) => _tableCell(column['label']!, header: true)),
       ]),
       ...rows.asMap().entries.map((entry) {
         final r = entry.value;
         final bg = entry.key.isEven ? Colors.white : const Color(0xFFF5F7FB);
         return TableRow(children: [
           _tableCell(faDigits('${entry.key + 1}'), color: bg),
-          _tableCell(r['memberName'] as String, bold: true, color: bg),
-          _tableCell(r['share'] as String, color: bg),
-          _tableCell(r['saving'] as String, color: bg),
-          _tableCell(r['grant'] as String, color: bg),
-          _tableCell(r['loanDate'] as String, color: bg),
-          _tableCell(r['loanAmount'] as String, color: bg),
-          _tableCell(r['installment'] as String, color: bg),
-          _tableCell(r['loanTotal'] as String, color: bg),
+          ...columns.map((column) => _tableCell((r[column['key']] ?? '—').toString(),
+            bold: column['key']=='memberName', color: bg)),
         ]);
       }),
       TableRow(children: [
-        _tableCell(''), _tableCell('جمع کل گروه', bold: true, color: const Color(0xFFE8F4F3)),
-        _tableCell(totals['shareText'] as String, bold: true, color: const Color(0xFFE8F4F3)),
-        _tableCell(totals['savingText'] as String, bold: true, color: const Color(0xFFE8F4F3)),
-        _tableCell(totals['grantText'] as String, bold: true, color: const Color(0xFFE8F4F3)),
-        _tableCell(''), _tableCell(''), _tableCell(''),
-        _tableCell(totals['loanTotalText'] as String, bold: true, color: const Color(0xFFE8F4F3)),
+        _tableCell(''),
+        _tableCell('جمع کل گروه', bold: true, color: const Color(0xFFE8F4F3)),
+        ...columns.skip(1).map((column) => _tableCell(
+          (totals['${column['key']}Text'] ?? '').toString(),
+          bold: true, color: const Color(0xFFE8F4F3))),
       ]),
     ];
+    final widths = <int,TableColumnWidth>{0:const FlexColumnWidth(.45)};
+    for (var i=0;i<columns.length;i++) {
+      widths[i+1]=FlexColumnWidth(columns[i]['key']=='memberName'?2.0:1.15);
+    }
+    final summaryKeys = columns.skip(1).where((column) =>
+      {'share','saving','grant','loanOutstanding','loanTotal'}.contains(column['key'])).toList();
 
     return Screenshot(
       controller: capture,
@@ -278,32 +308,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                     decoration: BoxDecoration(color: const Color(0xFF27496D), borderRadius: BorderRadius.circular(12)),
-                    child: const Text('گزارش دوره‌ای', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    child: const Text('گزارش تا تاریخ انتخاب‌شده', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
                     Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 15)),
-                    Text('دوره گزارش: $periodLabel', style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 12)),
+                    Text(periodLabel, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 12)),
                   ]),
                 ]),
               ),
               const SizedBox(height: 14),
               Row(children: [
                 _summaryCard('تعداد اعضا', '${faDigits(rows.length.toString())} نفر'),
-                _summaryCard('مجموع سهم واریزی', totals['shareText'] as String),
-                _summaryCard('مجموع پس‌انداز', totals['savingText'] as String),
-                _summaryCard('مجموع وام دریافتی', totals['loanTotalText'] as String),
+                ...summaryKeys.map((column) => _summaryCard(
+                  column['label']!, (totals['${column['key']}Text'] ?? '—').toString())),
               ]),
               const SizedBox(height: 12),
               Table(
-                columnWidths: const {
-                  0: FlexColumnWidth(.45), 1: FlexColumnWidth(2.1),
-                  2: FlexColumnWidth(1.25), 3: FlexColumnWidth(1.15),
-                  4: FlexColumnWidth(1.1), 5: FlexColumnWidth(1.25),
-                  6: FlexColumnWidth(1.1), 7: FlexColumnWidth(1.1),
-                  8: FlexColumnWidth(1.3),
-                },
+                columnWidths: widths,
                 defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                 children: tableRows,
               ),
@@ -313,7 +336,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 decoration: BoxDecoration(color: const Color(0xFFE8F4F3), border: Border.all(color: const Color(0xFFC8E5E3)), borderRadius: BorderRadius.circular(12)),
                 child: const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold)),
-                  Text('مبالغ بر اساس سوابق ثبت‌شده در برنامه محاسبه شده‌اند.', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                 ]),
               ),
             ]),
