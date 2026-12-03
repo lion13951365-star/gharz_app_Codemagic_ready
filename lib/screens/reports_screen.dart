@@ -148,7 +148,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final loanOutstanding = currentOutstanding + (legacyOutstandingByMember[id] ?? 0);
       final currentLateCount = installmentRows.where((r) => memberCurrentLoans.any((l)=>l['id']==r['parent_loan_id']) && (r['paid_amount'] as num).toInt() < (r['amount'] as num).toInt() && (DateTime.tryParse(r['due_date'] as String)?.isBefore(cutoffExclusive)??false)).length;
       var legacyLateCount=0;
-      for(final oldLoan in memberLegacyLoans){try{for(final item in jsonDecode((oldLoan['schedule_json'] as String?)??'[]') as List){if(item is! Map||item['due']==null||(item['paid']?.toString().trim().isNotEmpty??false))continue;final due=parseLegacyDate(item['due'].toString());if(due!=null&&due.isBefore(cutoffExclusive))legacyLateCount++;}}catch(_){}}
+      for(final oldLoan in memberLegacyLoans){if(parseLegacyDate(oldLoan['issued_at_raw'] as String?)==null)continue;try{for(final item in jsonDecode((oldLoan['schedule_json'] as String?)??'[]') as List){if(item is! Map||item['due']==null||(item['paid']?.toString().trim().isNotEmpty??false))continue;final due=parseLegacyDate(item['due'].toString());if(due!=null&&due.isBefore(cutoffExclusive))legacyLateCount++;}}catch(_){}}
       final lateInstallments=currentLateCount+legacyLateCount;
 
       final sourceMemberLoanTotal = sourceLoanTotals[normalizeMemberName(member['name'] as String)];
