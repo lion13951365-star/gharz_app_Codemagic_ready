@@ -86,7 +86,17 @@ Future<Map<String,int>> auxiliaryFundBalance(int id)async{
   'balance':0,
  };
 }
-Future<int> addAuxiliaryFundTransaction({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note=''})async{if(!{'income','expense','loan_given','loan_payment'}.contains(type)||amount<=0)throw ArgumentError('نوع یا مبلغ تراکنش معتبر نیست.');final d=await database;return d.insert('auxiliary_fund_transactions',{'fund_id':fundId,'auxiliary_fund_id':auxiliaryFundId,'type':type,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});}
+Future<int> addAuxiliaryFundTransaction({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note=''})async{
+ if(!{'loan_given','loan_payment'}.contains(type)||amount<=0)throw ArgumentError('نوع یا مبلغ تراکنش معتبر نیست.');
+ final d=await database;
+ return d.transaction((tx)async{
+  final auxId=await tx.insert('auxiliary_fund_transactions',{'fund_id':fundId,'auxiliary_fund_id':auxiliaryFundId,'type':type,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});
+  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
+  if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type,'amount':amount,'date':date.toIso8601String(),'period':'aux-loan:$auxiliaryFundId','method':'نقدی','note':'${type=='loan_given'?'پرداخت':'بازپرداخت'} وام متفرقه • ${note.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  return auxId;
+ });
+}
 Future<int> addFund(String name,String description,String currency)async{final d=await database;final id=await d.insert('funds',{'name':name,'description':description,'currency':currency,'start_date':DateTime.now().toIso8601String()});await d.insert('fund_accounts',{'fund_id':id,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});return id;}
 Future<int> updateFund(int id,Map<String,Object?> values)=>database.then((d)=>d.update('funds',values,where:'id=?',whereArgs:[id]));
 Future<int> archiveFund(int id)=>database.then((d)=>d.update('funds',{'archived':1},where:'id=?',whereArgs:[id]));
