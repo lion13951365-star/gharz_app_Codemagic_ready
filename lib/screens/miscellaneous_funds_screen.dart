@@ -6,15 +6,17 @@ class MiscellaneousFundsScreen extends StatefulWidget {
   final int fundId;
   final String currency;
   final VoidCallback onChanged;
-  const MiscellaneousFundsScreen({super.key,required this.fundId,required this.currency,required this.onChanged});
+  final int initialTab;
+  final int? initialAuxiliaryFundId;
+  const MiscellaneousFundsScreen({super.key,required this.fundId,required this.currency,required this.onChanged,this.initialTab=0,this.initialAuxiliaryFundId});
   @override State<MiscellaneousFundsScreen> createState()=>_MiscellaneousFundsScreenState();
 }
 
 class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> with SingleTickerProviderStateMixin {
-  late final TabController tabs=TabController(length:2,vsync:this);
+  late final TabController tabs;
   int revision=0;
   late String currency=widget.currency;
-  @override void initState(){super.initState();loadCurrency();}
+  @override void initState(){super.initState();tabs=TabController(length:2,vsync:this,initialIndex:widget.initialTab.clamp(0,1));loadCurrency();if(widget.initialAuxiliaryFundId!=null){WidgetsBinding.instance.addPostFrameCallback((_)async{final funds=await AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true);final found=funds.where((f)=>f['id']==widget.initialAuxiliaryFundId).toList();if(mounted&&found.isNotEmpty)showAuxiliaryDetails(found.first);});}}
   Future<void> loadCurrency()async{final db=await AppDatabase.instance.database;final rows=await db.query('funds',columns:['currency'],where:'id=?',whereArgs:[widget.fundId],limit:1);if(mounted&&rows.isNotEmpty)setState(()=>currency=rows.first['currency'] as String);}
   @override void dispose(){tabs.dispose();super.dispose();}
   void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
@@ -47,7 +49,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
           ListTile(dense:true,leading:const Icon(Icons.favorite_border),title:const Text('سایر وجوه بلاعوض متفرقه'),trailing:Text(money(generalBalance,currency),style:const TextStyle(fontWeight:FontWeight.bold))),
           const Divider(height:1),
           ListTile(dense:true,title:const Text('جمع کل دفتر بلاعوض'),trailing:Text(money(total,currency),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16,color:Colors.teal))),
-          SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:addDonation,icon:const Icon(Icons.add),label:const Text('ثبت دریافت یا هزینه جدید'))),
+          SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:()=>addDonation(),icon:const Icon(Icons.add),label:const Text('ثبت دریافت یا هزینه جدید'))),
         ]))),
         Expanded(child:rows.isEmpty?const Center(child:Text('هنوز گردش بلاعوضی ثبت نشده است.')):ListView.builder(
           itemCount:rows.length,
@@ -62,7 +64,14 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
               leading:CircleAvatar(child:Icon(nazr?Icons.volunteer_activism:Icons.favorite_border)),
               title:Text(title),
               subtitle:Text('${nazr?'دفتر نذر':'بلاعوض متفرقه'} • ${jalali(date)}${note.isEmpty?'':' • $note'}'),
-              trailing:Text('${outgoing?'-':''}${money(r['amount'] as int,currency)}'),
+              trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+                Text('${outgoing?'-':''}${money(r['amount'] as int,currency)}'),
+                PopupMenuButton<String>(
+                  onSelected:(v){if(v=='edit')addDonation(transaction:r);if(v=='delete')deleteDonation(r);},
+                  itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
+                ),
+              ]),
+              onTap:()=>addDonation(transaction:r),
             ));
           },
         )),
@@ -82,15 +91,17 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       ));});})),
     ]);},
   );
-  Future<void> addDonation()async{
-    final amount=TextEditingController();
-    final donor=TextEditingController();
-    final title=TextEditingController(text:'کمک بلاعوض متفرقه');
-    String type='misc_donation';
-    String category='general';
-    DateTime date=DateTime.now();
+  Future<void> addDonation({Map<String,Object?>? transaction})async{
+    final oldNote=(transaction?['note'] as String?)??'';
+    final noteParts=oldNote.split(' | ');
+    final amount=TextEditingController(text:(transaction?['amount'] as num?)?.toInt().toString()??'');
+    final donor=TextEditingController(text:noteParts.length>1?noteParts.skip(1).join(' | ').replaceFirst('طرف حساب: ',''):'');
+    final title=TextEditingController(text:transaction==null?'کمک بلاعوض متفرقه':noteParts.first);
+    String type=(transaction?['type'] as String?)??'misc_donation';
+    String category=transaction==null?'general':(_isNazr(transaction)?'nazr':'general');
+    DateTime date=DateTime.tryParse((transaction?['date'] as String?)??'')??DateTime.now();
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(
-      title:const Text('ثبت در دفتر وجوه بلاعوض'),
+      title:Text(transaction==null?'ثبت در دفتر وجوه بلاعوض':'ویرایش گردش بلاعوض'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(
           value:category,decoration:const InputDecoration(labelText:'دفتر مربوط'),
@@ -137,10 +148,22 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       }
       final note='${title.text.trim()} | طرف حساب: ${donor.text.trim().isEmpty?'ثبت نشده':donor.text.trim()}';
       final period=type=='misc_donation_out'?'$category-out':category;
-      await AppDatabase.instance.addTransaction(fundId:widget.fundId,type:type,amount:value,date:date,period:period,note:note,method:'نقدی');
+      if(transaction==null){
+        await AppDatabase.instance.addTransaction(fundId:widget.fundId,type:type,amount:value,date:date,period:period,note:note,method:'نقدی');
+      }else{
+        await AppDatabase.instance.updateTransaction(transaction['id'] as int,{'type':type,'amount':value,'date':date.toIso8601String(),'period':period,'note':note});
+      }
       refresh();
     }
     amount.dispose();donor.dispose();title.dispose();
+  }
+  Future<void> deleteDonation(Map<String,Object?> row)async{
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('حذف گردش بلاعوض'),
+      content:const Text('این دریافت یا هزینه از دفتر بلاعوض حذف شود؟'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))],
+    ));
+    if(ok==true){await AppDatabase.instance.deleteTransaction(row['id'] as int);refresh();}
   }
   Future<void> addAuxiliary()async{final name=TextEditingController();final opening=TextEditingController(text:'0');final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('گروه وام متفرقه جدید'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام گروه وام')),const SizedBox.shrink()]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ایجاد گروه'))]));final amount=int.tryParse(opening.text.replaceAll(',','').replaceAll('٬',''))??0;if(ok==true&&name.text.trim().isNotEmpty){await AppDatabase.instance.addAuxiliaryFund(widget.fundId,name.text,openingBalance:amount);refresh();}name.dispose();opening.dispose();}
   Future<void> editAuxiliary(Map<String,Object?> f)async{final name=TextEditingController(text:f['name'] as String);final opening=TextEditingController(text:'${f['opening_balance']}');final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('ویرایش گروه وام متفرقه'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'نام صندوق')),const SizedBox.shrink()]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))]));final amount=int.tryParse(opening.text.replaceAll(',','').replaceAll('٬',''))??0;if(ok==true&&name.text.trim().isNotEmpty){await AppDatabase.instance.updateAuxiliaryFund(f['id'] as int,name:name.text,openingBalance:amount);refresh();}name.dispose();opening.dispose();}
@@ -164,10 +187,10 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
               
             ]);
           }),
-          Row(children:[
-            Expanded(child:OutlinedButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))),
-            const SizedBox(width:8),
-            Expanded(child:FilledButton.icon(onPressed:()async{Navigator.pop(c);await addAuxiliaryEntry(f);},icon:const Icon(Icons.add),label:const Text('ثبت پرداخت یا بازپرداخت وام'))),
+          Wrap(spacing:8,runSpacing:8,children:[
+            OutlinedButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن')),
+            FilledButton.icon(onPressed:()async{Navigator.pop(c);await addAuxiliaryLoan(f);},icon:const Icon(Icons.add),label:const Text('ثبت وام جدید')),
+            OutlinedButton.icon(onPressed:()async{Navigator.pop(c);await addAuxiliaryEntry(f);},icon:const Icon(Icons.payments_outlined),label:const Text('ثبت بازپرداخت / گردش')),
           ]),
           const Divider(),
           const Align(alignment:Alignment.centerRight,child:Text('سوابق وام‌های این گروه',style:TextStyle(fontWeight:FontWeight.bold))),
@@ -182,13 +205,101 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
               final parsed=DateTime.tryParse(rawDate);
               final note=(r['note'] as String?)??'';
               final negative={'expense','loan_given'}.contains(type);
-              return ListTile(dense:true,title:Text('$label${note.isEmpty?'':' • $note'}'),subtitle:Text(parsed==null?rawDate:jalali(parsed)),trailing:Text('${negative?'-':''}${money((r['amount'] as num?)?.toInt()??0,currency)}'));
+              final isLegacy=type=='legacy_loan';
+              final amountText=money((r['amount'] as num?)?.toInt()??0,currency);
+              return ListTile(
+                dense:true,
+                title:Text(isLegacy?'وام: $note':'$label${note.isEmpty?'':' • $note'}'),
+                subtitle:Text('${parsed==null?rawDate:jalali(parsed)}${isLegacy?' • اصل: ${money((r['principal'] as num?)?.toInt()??0,currency)} • مانده: $amountText':''}'),
+                trailing:isLegacy?PopupMenuButton<String>(
+                  onSelected:(v){if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);},
+                  itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))],
+                ):Text('${negative?'-':''}$amountText'),
+                onTap:isLegacy?()=>editAuxiliaryLoan(r):null,
+              );
             });
           })),
         ]),
       ),
     ));
     refresh();
+  }
+  Future<void> addAuxiliaryLoan(Map<String,Object?> f)async{
+    final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController();
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:Text('ثبت وام جدید در ${f['name']}'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
+        TextField(controller:principal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'اصل وام ($currency)')),
+        TextField(controller:remaining,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
+        TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت')),
+        TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت وام'))],
+    ));
+    int? parse(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
+    final p=parse(principal.text),rem=parse(remaining.text);
+    if(ok==true){
+      if(name.text.trim().isEmpty||p==null||rem==null||p<=0||rem<0||rem>p){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ وام را بررسی کنید؛ مانده باید بین صفر و اصل وام باشد.')));
+      }else if(rem>await AppDatabase.instance.totalAccountBalance(widget.fundId)){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موجودی حساب بانکی صندوق برای پرداخت این وام کافی نیست.')));
+      }else{
+        final db=await AppDatabase.instance.database;
+        await db.transaction((tx)async{
+          final id=await tx.insert('legacy_loan_records',{
+            'fund_id':widget.fundId,'member_id':null,'borrower_name':name.text.trim(),'guarantor_name':note.text.trim(),
+            'loan_label':'وام ${f['name']}','principal':p,'remaining':rem,'issued_at_raw':date.text.trim(),
+            'source_sheet':'صندوق متفرقه: ${f['name']}','source_row':DateTime.now().microsecondsSinceEpoch,
+            'record_kind':'miscellaneous','schedule_json':'[]','auxiliary_fund_id':f['id'],
+          });
+          if(rem>0){
+            final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[widget.fundId],orderBy:'is_default DESC,id',limit:1);
+            if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+            await tx.insert('transactions',{'fund_id':widget.fundId,'member_id':null,'type':'loan_given','amount':rem,'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan:$id','method':'نقدی','note':'پرداخت وام متفرقه: ${name.text.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+          }
+        });
+        refresh();
+      }
+    }
+    name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();
+  }
+  Future<void> editAuxiliaryLoan(Map<String,Object?> loan)async{
+    final name=TextEditingController(text:(loan['borrower_name'] as String?)??'');
+    final principal=TextEditingController(text:((loan['principal'] as num?)?.toInt()??0).toString());
+    final remaining=TextEditingController(text:((loan['remaining'] as num?)?.toInt()??0).toString());
+    final date=TextEditingController(text:(loan['issued_at_raw'] as String?)??'');
+    final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('ویرایش وام متفرقه'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
+        TextField(controller:principal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'اصل وام ($currency)')),
+        TextField(controller:remaining,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
+        TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت')),
+        TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))],
+    ));
+    int? parse(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
+    final p=parse(principal.text),rem=parse(remaining.text);
+    if(ok==true){
+      if(name.text.trim().isEmpty||p==null||rem==null||p<0||rem<0||rem>p){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ وام را بررسی کنید.')));
+      }else{
+        await AppDatabase.instance.updateManagedLegacyLoan(loan['id'] as int,borrowerName:name.text,principal:p,remaining:rem,issuedAt:date.text,note:note.text);
+        refresh();
+      }
+    }
+    name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();
+  }
+  Future<void> deleteAuxiliaryLoan(Map<String,Object?> loan)async{
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('حذف وام متفرقه'),
+      content:Text('وام «${loan['borrower_name']}» حذف شود؟ سوابق دیگر صندوق حفظ می‌شود.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))],
+    ));
+    if(ok==true){await AppDatabase.instance.deleteManagedLegacyLoan(loan['id'] as int);refresh();}
   }
   Future<void> addAuxiliaryEntry(Map<String,Object?> f)async{final amount=TextEditingController();final note=TextEditingController();String type='loan_given';DateTime date=DateTime.now();final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(title:Text('ثبت وام در گروه ${f['name']}'),content:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع گردش'),items:const [DropdownMenuItem(value:'loan_given',child:Text('پرداخت وام')),DropdownMenuItem(value:'loan_payment',child:Text('بازپرداخت وام'))],onChanged:(v)=>setS(()=>type=v??type)),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ (${currency})')),TextField(controller:note,decoration:const InputDecoration(labelText:'شرح / طرف حساب')),TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))])));final value=int.tryParse(amount.text.replaceAll(',','').replaceAll('٬',''));if(ok==true&&value!=null&&value>0){final balance=await AppDatabase.instance.auxiliaryFundBalance(f['id'] as int);if(type=='loan_given'&&value>await AppDatabase.instance.totalAccountBalance(widget.fundId)){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موجودی حساب بانکی صندوق برای پرداخت این وام کافی نیست.')));}else if(type=='loan_payment'&&value>(balance['loanOutstanding']??0)){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ بازپرداخت از مانده وام‌های صندوق بیشتر است.')));}else{await AppDatabase.instance.addAuxiliaryFundTransaction(fundId:widget.fundId,auxiliaryFundId:f['id'] as int,type:type,amount:value,date:date,note:note.text);refresh();}}amount.dispose();note.dispose();}
 }
