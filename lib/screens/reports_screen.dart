@@ -26,7 +26,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   DateTime? to;
   int? groupId;
   String periodLabel = '';
-  final Set<String> selectedColumns = {'share','saving','grant','loanOutstanding'};
+  final Set<String> selectedColumns = {'share','saving','grant','loanOutstanding','lateInstallments'};
   static const List<Map<String,String>> columnOptions = [
     {'key':'share','label':'سهم واریزی'},
     {'key':'saving','label':'پس‌انداز'},
@@ -256,7 +256,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     ),
     child: Text(value, textAlign: TextAlign.center, style: TextStyle(
       fontSize: header ? 14 : 13,
-      fontWeight: header || bold ? FontWeight.bold : FontWeight.normal,
+      fontWeight: header || bold ? FontWeight.bold : FontWeight.w600,
       color: const Color(0xFF192F50),
     )),
   );
