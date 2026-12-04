@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
@@ -263,15 +261,6 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       } catch (error) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حذف وام ناموفق بود: $error')));
       }
-    }
-  }
-
-  String _safeJalali(String? value) {
-    if (value == null || value.isEmpty) return '';
-    try {
-      return jalali(DateTime.parse(value));
-    } catch (_) {
-      return value;
     }
   }
 
