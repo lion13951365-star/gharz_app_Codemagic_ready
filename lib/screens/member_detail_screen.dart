@@ -70,7 +70,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             _metric('سهم',(totals['share']??0)+(totals['opening_share']??0)-(totals['share_out']??0),'share',transactions,loans,outstandingLoans),
             _metric('پس‌انداز',(totals['opening_saving']??0)+(totals['saving_in']??0)-(totals['saving_out']??0),'saving',transactions,loans,outstandingLoans),
             _metric('بلاعوض',(totals['grant']??0)-(totals['grant_out']??0),'grant',transactions,loans,outstandingLoans),
-            _metric('وام',outstandingLoans.fold<int>(0,(s,l)=>s+((l['remaining'] as num?)?.toInt()??0)),'loan',transactions,loans,outstandingLoans),
+            _metric('وام',outstandingLoans.fold<int>(0,(s,l)=>s+((l['remaining'] as num?)?.toInt()??0)),'loan',transactions,allLoans,outstandingLoans),
             const SizedBox(height:8),const Card(child:ListTile(leading:Icon(Icons.info_outline),title:Text('مشاهده جزئیات'),subtitle:Text('برای دیدن گردش‌ها و ریزاطلاعات، بخش موردنظر را انتخاب کنید.'))),
           ]),
         );
