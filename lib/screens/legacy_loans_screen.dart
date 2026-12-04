@@ -33,8 +33,8 @@ class LegacyLoansScreen extends StatelessWidget {
         return ListView(padding:const EdgeInsets.all(12),children:[
           Card(child:ListTile(
             leading:const Icon(Icons.insights,color:Colors.teal),
-            title:const Text('مجموع وام‌های قبلی پرداخت‌شده به اعضا طبق اکسل',style:TextStyle(fontWeight:FontWeight.bold)),
-            subtitle:const Text('سوابق وام اعضا به‌صورت مبلغ تجمیعی محاسبه شده است. وام‌های صندوق‌های متفرقه در گزارش صندوق اصلی محاسبه نمی‌شوند.'),
+            title:const Text('مجموع وام‌های قبلی پرداخت‌شده به اعضا',style:TextStyle(fontWeight:FontWeight.bold)),
+            subtitle:const Text('جمع مبالغ وام‌های پیشین اعضا؛ وام‌های متفرقه جداگانه نمایش داده می‌شوند.'),
             isThreeLine:true,
             trailing:Text(money(total,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
           )),
