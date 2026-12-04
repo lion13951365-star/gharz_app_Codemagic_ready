@@ -265,18 +265,33 @@ Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,requir
  await d.transaction((tx)async{
   final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
   if(rows.isEmpty)return;
-  final oldRemaining=(rows.first['remaining'] as num?)?.toInt()??0;
+  final old=rows.first;
+  final oldRemaining=(old['remaining'] as num?)?.toInt()??0;
+  if(principal<0||remaining<0||remaining>principal)throw ArgumentError('اصل وام و مانده آن معتبر نیست.');
   await tx.update('legacy_loan_records',{
    'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,
    'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim(),if(scheduleJson!=null)'schedule_json':scheduleJson
   },where:'id=?',whereArgs:[id]);
-  final delta=oldRemaining-remaining;
-  if(delta!=0){
-   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[rows.first['fund_id']],orderBy:'is_default DESC,id',limit:1);
-   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
-   final payment=delta>0;
-   await tx.insert('transactions',{'fund_id':rows.first['fund_id'],'member_id':null,'type':payment?'loan_payment':'loan_given','amount':delta.abs(),'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan-adjustment:$id:${DateTime.now().microsecondsSinceEpoch}','method':'نقدی','note':'${payment?'ثبت بازپرداخت با اصلاح مانده':'اصلاح افزایش مانده وام'}: ${borrowerName.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  final linked=await tx.query('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+  final baseRows=linked.where((row)=>row['type']=='loan_given'&&((row['period'] as String?)??'').startsWith('managed-legacy-loan:$id')).toList();
+  if(baseRows.isNotEmpty){
+   for(final row in linked){await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'rebuild_legacy_loan','details':'loan:$id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});}
+   final accountId=baseRows.first['account_id']??(await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[old['fund_id']],orderBy:'is_default DESC,id',limit:1)).first['id'];
+   await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+   final issueDate=parseLegacyDate(issuedAt)??DateTime.now();
+   final createdAt=DateTime.now().toIso8601String();
+   await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_given','amount':principal,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:disbursement','method':'پرداخت وام','note':'پرداخت اصل وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+   final repaid=principal-remaining;
+   if(repaid>0)await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_payment','amount':repaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی هنگام ثبت وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+  }else{
+   final delta=oldRemaining-remaining;
+   if(delta!=0){
+    final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[old['fund_id']],orderBy:'is_default DESC,id',limit:1);
+    if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+    await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':delta>0?'loan_payment':'loan_given','amount':delta.abs(),'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan-adjustment:$id:${DateTime.now().microsecondsSinceEpoch}','method':'اصلاح مانده وام','note':'اصلاح مانده وام: ${borrowerName.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+   }
   }
+  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'update','details':'principal:$principal • remaining:$remaining • borrower:${borrowerName.trim()}','created_at':DateTime.now().toIso8601String()});
  });
 }
 Future<void> deleteManagedLegacyLoan(int id)async{
