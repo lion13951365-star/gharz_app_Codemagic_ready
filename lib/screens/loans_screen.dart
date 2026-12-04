@@ -42,6 +42,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
         final lateLoanTitles=<String,String>{};
         for(final item in late){final key=(item['loan_id']??'${item['member_name']}|${item['loan_label']}').toString();final name=(item['member_name']??'وام‌گیرنده نامشخص').toString();final label=(item['loan_label']??'وام شماره ${item['loan_id']}').toString();lateLoanTitles[key]='$name • $label';lateByLoan.putIfAbsent(key,()=>[]).add(item);}
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
+        final activeMemberCount=active.where((x)=>x['member_id']!=null).map((x)=>x['member_id']).toSet().length;
         final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
         final searchMatches=all.where(_matchesLoan).toList();
@@ -92,7 +93,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
           )),
           if(query.isEmpty)...[
           Card(child:ExpansionTile(leading:Icon(Icons.warning_amber_rounded,color:late.isEmpty?Colors.green:Colors.deepOrange),title:Text('وام‌های دارای تأخیر: ${faDigits(lateByLoan.length.toString())}'),subtitle:Text('مجموع معوق: ${money(lateTotal,widget.currency)}'),children:lateByLoan.isEmpty?[const ListTile(title:Text('قسط معوقی وجود ندارد.'))]:lateByLoan.entries.map((entry)=>ExpansionTile(title:Text(lateLoanTitles[entry.key]??entry.key,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(entry.value.length.toString())} قسط معوق'),trailing:Text(money(entry.value.fold<int>(0,(n,x)=>n+(x['unpaid'] as int)),widget.currency)),children:entry.value.map((x)=>ListTile(dense:true,title:Text(x['loan_label']?.toString()??(x['loan_id']=='اکسل'?'قسط وام قدیمی اکسل':'وام شماره ${x['loan_id']}')),subtitle:Text('سررسید ${jalali(DateTime.parse(x['due_date'] as String))}'),trailing:Text(money(x['unpaid'] as int,widget.currency)))).toList())).toList())),
-          Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:Text('وام‌های فعال اعضا: ${faDigits(active.length.toString())}'),subtitle:Text('مانده کل: ${money(sum(active),widget.currency)}'))),
+          Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:Text('تعداد وام‌های فعال: ${faDigits(active.length.toString())}'),subtitle:Text('متعلق به ${faDigits(activeMemberCount.toString())} عضو • مانده کل: ${money(sum(active),widget.currency)}'))),
           Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('۸۵٪ سرمایه مؤثر و مدت نگهداری، ۱۵٪ خوش‌حسابی'),trailing:const Icon(Icons.chevron_left),onTap:assessMember)),
           const Padding(padding:EdgeInsets.fromLTRB(8,16,8,6),child:Text('وام‌های فعال اعضا • به ترتیب نزدیک‌ترین سررسید',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
           if(active.isEmpty)const ListTile(title:Text('وام فعال اعضا وجود ندارد.')),
