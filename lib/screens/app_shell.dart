@@ -8,7 +8,6 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
   future:AppDatabase.instance.fundReconciliation(fundId!),
   builder:(context,s){
     final r=s.data??{};
-    final difference=r['difference']??0;
     return ListView(
       padding:const EdgeInsets.all(16),
       children:[
