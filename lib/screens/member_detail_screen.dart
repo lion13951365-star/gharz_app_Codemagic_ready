@@ -49,8 +49,6 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final loans = data['loans'] as List<Map<String, Object?>>;
         final outstandingLegacyLoans =
             data['outstandingLegacyLoans'] as List<Map<String, Object?>>;
-        final legacyDebtWarnings =
-            outstandingLegacyLoans.where((loan) => loan['detail_mismatch'] == true).toList();
         final outstandingLoans = <Map<String, Object?>>[
           ...loans.where((loan) => ((loan['remaining'] as num?)?.toInt() ?? 0) > 0)
               .map((loan) => {...loan, 'history_type': 'app'}),
@@ -109,21 +107,11 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                 'وام‌های دارای مانده',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
-              if (outstandingLoans.isEmpty && legacyDebtWarnings.isEmpty)
+              if (outstandingLoans.isEmpty)
                 const Card(
                   child: ListTile(
                     leading: Icon(Icons.check_circle_outline),
                     title: Text('وام دارای مانده‌ای برای این عضو ثبت نشده است.'),
-                  ),
-                ),
-              if (legacyDebtWarnings.isNotEmpty)
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange),
-                    title: const Text('مغایرت در سوابق وام قبلی'),
-                    subtitle: Text(legacyDebtWarnings.map((loan) =>
-                      'مانده خلاصه: ${money((loan['remaining'] as num?)?.toInt() ?? 0, widget.currency)} • جمع ریز سوابق: ${money((loan['detail_balance'] as num?)?.toInt() ?? 0, widget.currency)}'
-                    ).join('\n')),
                   ),
                 ),
               ...outstandingLoans.map(_outstandingLoanCard),
@@ -135,7 +123,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               const Padding(
                 padding: EdgeInsets.only(top: 4, bottom: 8),
                 child: Text(
-                  'مجموع وام‌های قبلی طبق اکسل یک‌جا نمایش داده می‌شود؛ وام‌های جدید با شماره مستقل در ادامه ثبت می‌شوند.',
+                  'مجموع وام‌های قبلی یک‌جا نمایش داده می‌شود؛ وام‌های جدید با شماره مستقل در ادامه ثبت می‌شوند.',
                   style: TextStyle(fontSize: 12, color: Colors.grey),
                 ),
               ),
@@ -273,8 +261,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         subtitle: Text(isLegacy
             ? (loan['is_summary'] == true
                 ? ((loan['detail_mismatch'] == true)
-                    ? 'مانده مبنا: خلاصه اکسل • ریز سوابق با جمع کل مغایرت دارد'
-                    : 'مانده مبنا: خلاصه اکسل')
+                    ? 'مانده تجمیعی ثبت‌شده'
+                    : 'مانده تجمیعی ثبت‌شده')
                 : 'وام ثبت‌شده قبلی')
             : 'وام ثبت‌شده در برنامه'),
         trailing: isLegacy ? Text(money(remaining, widget.currency)) : PopupMenuButton<String>(onSelected: (v) { if(v=='pay')payCurrentLoan(loan); if(v=='edit')editCurrentLoan(loan); if(v=='delete')deleteCurrentLoan(loan); }, itemBuilder: (_) => const [PopupMenuItem(value:'pay',child:Text('پرداخت چند قسط یکجا')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))]),
@@ -331,11 +319,6 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               trailing: Text(money(remaining, widget.currency)),
             ),
           if (isLegacy) ...[
-            ListTile(
-              dense: true,
-              title: const Text('منبع ثبت'),
-              subtitle: Text((loan['source_sheet'] as String?) ?? 'اکسل'),
-            ),
             if (((loan['guarantor_name'] as String?) ?? '').isNotEmpty)
               ListTile(
                 dense: true,
