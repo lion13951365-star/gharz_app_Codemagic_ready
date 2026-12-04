@@ -276,9 +276,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     await Navigator.push(context,MaterialPageRoute(builder:(pageContext)=>Scaffold(
       appBar:AppBar(title:Text('جزئیات $title')),
       body:section=='loan'?ListView(padding:const EdgeInsets.all(12),children:[
-        if(outstandingLoans.isEmpty&&loans.isEmpty)const ListTile(title:Text('سابقه وامی ثبت نشده است')),
-        ...outstandingLoans.map(_outstandingLoanCard),
-        ...loans.where((l)=>((l['remaining'] as num?)?.toInt()??0)<=0).map(_historyLoanCard),
+        if(loans.isEmpty)const ListTile(title:Text('سابقه وامی ثبت نشده است')),
+        ...loans.map(_loanCard),
       ]):rows.isEmpty?const Center(child:Text('گردشی برای این بخش ثبت نشده است.')):ListView.separated(
         padding:const EdgeInsets.all(12),itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),
         itemBuilder:(ctx,i){final r=rows[i];return Card(child:ListTile(
