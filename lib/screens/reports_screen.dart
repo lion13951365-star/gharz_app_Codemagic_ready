@@ -26,6 +26,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   DateTime? to;
   int? groupId;
   String periodLabel = '';
+  late Future<Map<String,Object?>> reportFuture;
   final Set<String> selectedColumns = {'share','saving','grant','loanOutstanding','lateInstallments'};
   static const List<Map<String,String>> columnOptions = [
     {'key':'share','label':'سهم واریزی'},
@@ -51,13 +52,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
     reportMonth = now.month;
     to = DateTime.now();
     periodLabel = 'از ابتدای عضویت تا ${jalali(to!)}';
+    reportFuture = _loadReportData();
     _loadCurrency();
   }
 
   Future<void> _loadCurrency() async {
     final db = await AppDatabase.instance.database;
     final rows = await db.query('funds', columns: ['currency'], where: 'id=?', whereArgs: [widget.fundId], limit: 1);
-    if (mounted && rows.isNotEmpty) setState(() => currency = rows.first['currency'] as String);
+    if (mounted && rows.isNotEmpty) setState(() { currency = rows.first['currency'] as String; reportFuture = _loadReportData(); });
   }
 
   void applySelectedPeriod() {
@@ -67,6 +69,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     setState(() {
       to = period.endExclusive.subtract(const Duration(days: 1));
       periodLabel = 'از ابتدای عضویت تا ${jalali(to!)} (${period.label})';
+      reportFuture = _loadReportData();
     });
   }
 
@@ -74,7 +77,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final db = await AppDatabase.instance.database;
     final fundRows = await db.query('funds', where: 'id=?', whereArgs: [widget.fundId], limit: 1);
     if (fundRows.isNotEmpty) currency = fundRows.first['currency'] as String;
-    final allMembers = await AppDatabase.instance.members(widget.fundId);
+    final allMembers = await AppDatabase.instance.members(widget.fundId, includeInactive: true);
     final allGroups = await AppDatabase.instance.groups(widget.fundId);
     final transactions = await AppDatabase.instance.transactions(widget.fundId);
     final currentLoans = await db.query('loans', where: 'fund_id=?', whereArgs: [widget.fundId], orderBy: 'issued_at DESC,id DESC');
@@ -108,10 +111,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
       }
     }
 
-    final selectedMembers = allMembers.where((m) => groupId == null || m['group_id'] == groupId).toList();
-    final groupName = groupId == null
-        ? 'همه گروه‌ها'
-        : (allGroups.firstWhere((g) => g['id'] == groupId, orElse: () => {'name': 'گروه انتخاب‌شده'})['name'] as String);
+    final reportGroups = <Map<String,Object?>>[...allGroups];
+    final knownGroupIds = reportGroups.map((g) => (g['id'] as num).toInt()).toSet();
+    for (final member in allMembers) {
+      final rawId = (member['group_id'] as num?)?.toInt();
+      if (rawId != null && !knownGroupIds.contains(rawId)) {
+        reportGroups.add({'id': rawId, 'name': (member['group_name'] as String?) ?? 'گروه $rawId'});
+        knownGroupIds.add(rawId);
+      }
+    }
+    if (groupId != null && groupId != -1 && !reportGroups.any((g) => (g['id'] as num).toInt() == groupId)) groupId = null;
+    final selectedMembers = allMembers.where((m) => groupId == null || (groupId == -1 ? m['group_id'] == null : m['group_id'] == groupId)).toList();
+    final groupName = groupId == null ? 'همه گروه‌ها' : groupId == -1 ? 'بدون گروه' : (reportGroups.firstWhere((g) => g['id'] == groupId, orElse: () => {'name': 'گروه انتخاب‌شده'})['name'] as String);
     final cutoff = to ?? DateTime.now();
     final cutoffExclusive = DateTime(cutoff.year, cutoff.month, cutoff.day + 1);
 
@@ -148,7 +159,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final loanOutstanding = currentOutstanding + (legacyOutstandingByMember[id] ?? 0);
       final currentLateCount = installmentRows.where((r) => memberCurrentLoans.any((l)=>l['id']==r['parent_loan_id']) && (r['paid_amount'] as num).toInt() < (r['amount'] as num).toInt() && (DateTime.tryParse(r['due_date'] as String)?.isBefore(cutoffExclusive)??false)).length;
       var legacyLateCount=0;
-      for(final oldLoan in memberLegacyLoans){if(parseLegacyDate(oldLoan['issued_at_raw'] as String?)==null)continue;try{for(final item in jsonDecode((oldLoan['schedule_json'] as String?)??'[]') as List){if(item is! Map||item['due']==null||(item['paid']?.toString().trim().isNotEmpty??false))continue;final due=parseLegacyDate(item['due'].toString());if(due!=null&&due.isBefore(cutoffExclusive))legacyLateCount++;}}catch(_){}}
+      for(final oldLoan in memberLegacyLoans){
+        if(parseLegacyDate(oldLoan['issued_at_raw'] as String?)==null)continue;
+        try{
+          for(final item in jsonDecode((oldLoan['schedule_json'] as String?)??'[]') as List){
+            if(item is! Map||item['due']==null)continue;
+            final due=_reportDate(item['due']);
+            final paid=_reportDate(item['paid']);
+            if(paid!=null&&!paid.isAfter(cutoff))continue;
+            if(due!=null&&due.isBefore(cutoffExclusive))legacyLateCount++;
+          }
+        }catch(_){}
+      }
       final lateInstallments=currentLateCount+legacyLateCount;
 
       final sourceMemberLoanTotal = sourceLoanTotals[normalizeMemberName(member['name'] as String)];
@@ -223,7 +245,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
     return {
       'groupName': groupName,
-      'groups': allGroups,
+      'groups': reportGroups,
       'rows': reportRows,
       'totals': totals,
     };
@@ -354,7 +376,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('گزارش‌های مالی')),
     body: FutureBuilder<Map<String, Object?>>(
-      future: _loadReportData(),
+      future: reportFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
         if (snapshot.hasError) return Center(child: Text('خطا در آماده‌سازی گزارش: ${snapshot.error}'));
@@ -407,9 +429,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     decoration: const InputDecoration(labelText: 'گروه اعضا'),
                     items: [
                       const DropdownMenuItem<int?>(value: null, child: Text('همه گروه‌ها')),
-                      ...groups.map((g) => DropdownMenuItem<int?>(value: g['id'] as int, child: Text(g['name'] as String))),
+                      const DropdownMenuItem<int?>(value: -1, child: Text('بدون گروه')),
+                      ...groups.map((g) => DropdownMenuItem<int?>(value: (g['id'] as num).toInt(), child: Text(g['name'] as String))),
                     ],
-                    onChanged: (value) => setState(() => groupId = value),
+                    onChanged: (value) => setState(() { groupId = value; reportFuture = _loadReportData(); }),
                   ),
                   OutlinedButton.icon(
                     onPressed: () async {
@@ -417,6 +440,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       if (picked != null) setState(() {
                         to = picked;
                         periodLabel = 'از ابتدای عضویت تا ${jalali(picked)}';
+                        reportFuture = _loadReportData();
                       });
                     },
                     icon: const Icon(Icons.event),
@@ -475,6 +499,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
       },
     ),
   );
+
+  DateTime? _reportDate(dynamic value) {
+    if (value is Map && value['date'] != null) return parseLegacyDate(value['date'].toString());
+    return parseLegacyDate(value?.toString());
+  }
 
   Future<void> exportPng() async {
     final bytes = await capture.capture(pixelRatio: 2);
