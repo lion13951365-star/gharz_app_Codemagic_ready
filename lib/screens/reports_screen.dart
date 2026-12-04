@@ -160,16 +160,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
       final currentLateCount = installmentRows.where((r) => memberCurrentLoans.any((l)=>l['id']==r['parent_loan_id']) && (r['paid_amount'] as num).toInt() < (r['amount'] as num).toInt() && (DateTime.tryParse(r['due_date'] as String)?.isBefore(cutoffExclusive)??false)).length;
       var legacyLateCount=0;
       for(final oldLoan in memberLegacyLoans){
-        if(parseLegacyDate(oldLoan['issued_at_raw'] as String?)==null)continue;
-        try{
-          for(final item in jsonDecode((oldLoan['schedule_json'] as String?)??'[]') as List){
-            if(item is! Map||item['due']==null)continue;
-            final due=_reportDate(item['due']);
-            final paid=_reportDate(item['paid']);
-            if(paid!=null&&!paid.isAfter(cutoff))continue;
-            if(due!=null&&due.isBefore(cutoffExclusive))legacyLateCount++;
-          }
-        }catch(_){}
+        final issue=parseLegacyDate(oldLoan['issued_at_raw'] as String?);
+        final principal=(oldLoan['principal'] as num?)?.toInt()??0;
+        final remaining=(oldLoan['remaining'] as num?)?.toInt();
+        if(issue==null||remaining==null)continue;
+        legacyLateCount+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:cutoff).length;
       }
       final lateInstallments=currentLateCount+legacyLateCount;
 
@@ -258,9 +253,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 15)),
+          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 23)),
           const SizedBox(height: 8),
-          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 19)),
+          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 23)),
         ]),
       ),
     ),
@@ -339,8 +334,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 15)),
-                    Text(periodLabel, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 12)),
+                    Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 23)),
+                    Text(periodLabel, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 16)),
                   ]),
                 ]),
               ),
@@ -362,7 +357,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 decoration: BoxDecoration(color: const Color(0xFFE8F4F3), border: Border.all(color: const Color(0xFFC8E5E3)), borderRadius: BorderRadius.circular(12)),
                 child: const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold)),
-                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: Color(0xFF64748B), fontSize: 15)),
                 ]),
               ),
             ]),
