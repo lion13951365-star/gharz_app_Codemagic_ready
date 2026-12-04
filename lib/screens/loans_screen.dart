@@ -9,6 +9,7 @@ class LoansScreen extends StatefulWidget{final int fundId;final String currency;
 class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=TextEditingController();String query='';late Future<List<Map<String,Object?>>> loansFuture;@override void initState(){super.initState();loansFuture=load();}void _refresh(){if(!mounted)return;setState((){revision++;loansFuture=load();});}
   String _normalizeSearch(String value){var v=value.toLowerCase().replaceAll(' ','').replaceAll('‌','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return v;}
   bool _matchesLoan(Map<String,Object?> loan){final q=_normalizeSearch(query);if(q.isEmpty)return true;final values=['member_name','borrower_name','loan_label','source_sheet','issued_at','issued_at_raw','note','guarantor_name','record_kind','id','principal','remaining'].map((k)=>(loan[k]??'').toString());return values.any((v)=>_normalizeSearch(v).contains(q));}
+  @override void didUpdateWidget(covariant LoansScreen oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.fundId!=widget.fundId){loansFuture=load();}}
   @override void dispose(){search.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>Scaffold(
