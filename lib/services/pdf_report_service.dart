@@ -20,14 +20,14 @@ class PdfReportService {
     final pale = pdf.PdfColor.fromHex('#EAF2F6');
     final pageBg = pdf.PdfColor.fromHex('#F5F7FB');
     final border = pdf.PdfColor.fromHex('#D8E2EC');
-    final textStyle = pw.TextStyle(font: font, fontSize: 10, color: navy);
+    final textStyle = pw.TextStyle(font: font, fontSize: 14, color: navy);
 
     pw.Widget headerCell(String value) => pw.Container(
       color: pale,
       padding: const pw.EdgeInsets.symmetric(horizontal: 2, vertical: 9),
       alignment: pw.Alignment.center,
       child: pw.Text(value, textAlign: pw.TextAlign.center,
-        style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: navy)),
+        style: pw.TextStyle(font: font, fontSize: 16, fontWeight: pw.FontWeight.bold, color: navy)),
     );
     pw.Widget dataCell(String value, {bool bold = false, double size = 9.5}) => pw.Container(
       padding: const pw.EdgeInsets.symmetric(horizontal: 2, vertical: 9),
@@ -41,14 +41,14 @@ class PdfReportService {
         padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 9),
         decoration: pw.BoxDecoration(color: pdf.PdfColors.white, border: pw.Border.all(color: border), borderRadius: pw.BorderRadius.circular(7)),
         child: pw.Column(children: [
-          pw.Text(label, style: pw.TextStyle(font: font, fontSize: 9, color: pdf.PdfColor.fromHex('#64748B'))),
+          pw.Text(label, style: pw.TextStyle(font: font, fontSize: 17, color: pdf.PdfColor.fromHex('#64748B'))),
           pw.SizedBox(height: 5),
-          pw.Text(value, style: pw.TextStyle(font: font, fontSize: 11, fontWeight: pw.FontWeight.bold, color: teal)),
+          pw.Text(value, style: pw.TextStyle(font: font, fontSize: 15, fontWeight: pw.FontWeight.bold, color: teal)),
         ]),
       ),
     );
 
-    final smallText = columns.length > 7 ? 10.0 : 11.0;
+    final smallText = columns.length > 7 ? 14.0 : 15.0;
     final tableRows = <pw.TableRow>[
       pw.TableRow(children: [
         headerCell('ردیف'),
@@ -96,13 +96,13 @@ class PdfReportService {
                   pw.Container(
                     padding: const pw.EdgeInsets.symmetric(horizontal: 13, vertical: 9),
                     decoration: pw.BoxDecoration(color: pdf.PdfColor.fromHex('#27496D'), borderRadius: pw.BorderRadius.circular(8)),
-                    child: pw.Text('گزارش تا تاریخ انتخاب‌شده', style: pw.TextStyle(font: font, fontSize: 10, color: pdf.PdfColors.white)),
+                    child: pw.Text('گزارش تا تاریخ انتخاب‌شده', style: pw.TextStyle(font: font, fontSize: 14, color: pdf.PdfColors.white)),
                   ),
                   pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-                    pw.Text('گزارش مالی اعضای صندوق', style: pw.TextStyle(font: font, fontSize: 22, fontWeight: pw.FontWeight.bold, color: pdf.PdfColors.white)),
+                    pw.Text('گزارش مالی اعضای صندوق', style: pw.TextStyle(font: font, fontSize: 26, fontWeight: pw.FontWeight.bold, color: pdf.PdfColors.white)),
                     pw.SizedBox(height: 3),
                     pw.Text(groupName, style: pw.TextStyle(font: font, fontSize: 13, color: pdf.PdfColor.fromHex('#D8E6F3'))),
-                    pw.Text(periodLabel, style: pw.TextStyle(font: font, fontSize: 11, color: pdf.PdfColor.fromHex('#D8E6F3'))),
+                    pw.Text(periodLabel, style: pw.TextStyle(font: font, fontSize: 15, color: pdf.PdfColor.fromHex('#D8E6F3'))),
                   ]),
                 ]),
               ),
@@ -129,7 +129,7 @@ class PdfReportService {
                 padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: pw.BoxDecoration(color: pdf.PdfColor.fromHex('#E8F4F3'), border: pw.Border.all(color: pdf.PdfColor.fromHex('#C8E5E3')), borderRadius: pw.BorderRadius.circular(8)),
                 child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-                  pw.Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: pw.TextStyle(font: font, fontSize: 10, color: teal)),
+                  pw.Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: pw.TextStyle(font: font, fontSize: 14, color: teal)),
                   pw.Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: textStyle),
                 ]),
               ),
