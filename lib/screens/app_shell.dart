@@ -98,7 +98,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           title:const Text('وام‌های غیرعضو صندوق اصلی'),
           subtitle:const Text('مدیریت وام‌های افراد غیرعضو؛ شامل سوابق قبلی و ثبت وام جدید'),
           trailing:const Icon(Icons.chevron_left),
-          onTap:()=>setState(()=>tab=3),
+          onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>LoansScreen(fundId:fundId!,currency:currency,onChanged:reload,onlyNonMember:true))),
         )),
         Card(child:ListTile(
           leading:const Icon(Icons.volunteer_activism,color:Colors.teal),
