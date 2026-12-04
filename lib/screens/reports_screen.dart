@@ -241,7 +241,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final totals = <String,Object?>{};
     for (final entry in numericTotals.entries) {
       totals[entry.key] = entry.value;
-      totals['${entry.key}Text'] = money(entry.value, currency);
+      totals['${entry.key}Text'] = entry.key == 'lateInstallments' ? faDigits(entry.value.toString()) : money(entry.value, currency);
     }
     return {
       'groupName': groupName,
