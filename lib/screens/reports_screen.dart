@@ -157,7 +157,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
               (((row['amount'] as num).toInt()) - ((row['paid_amount'] as num).toInt())).clamp(0, 1 << 60).toInt());
       });
       final loanOutstanding = currentOutstanding + (legacyOutstandingByMember[id] ?? 0);
-      final currentLateCount = installmentRows.where((r) => memberCurrentLoans.any((l)=>l['id']==r['parent_loan_id']) && (r['paid_amount'] as num).toInt() < (r['amount'] as num).toInt() && (DateTime.tryParse(r['due_date'] as String)?.isBefore(cutoffExclusive)??false)).length;
+      var currentLateCount=0;
+      for(final currentLoan in memberCurrentLoans){
+        final issue=parseLegacyDate(currentLoan['issued_at'] as String?);
+        final principal=(currentLoan['principal'] as num?)?.toInt()??0;
+        final loanId=currentLoan['id'];
+        final remaining=installmentRows.where((row)=>row['parent_loan_id']==loanId).fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()));
+        if(issue==null)continue;
+        currentLateCount+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:cutoff).length;
+      }
       var legacyLateCount=0;
       for(final oldLoan in memberLegacyLoans){
         final issue=parseLegacyDate(oldLoan['issued_at_raw'] as String?);
