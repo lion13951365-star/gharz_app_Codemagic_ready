@@ -186,7 +186,7 @@ class LegacyFundImporter {
           }
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,'وام با جدول اقساط',
             principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-            l['date']?.toString()??'',sheet,(l['startRow'] as num).toInt(),'legacy',scheduleRows);
+            _dateText(l['date']),sheet,(l['startRow'] as num).toInt(),'legacy',scheduleRows);
           legacyLoanCount++;
         }
       }
@@ -281,7 +281,7 @@ class LegacyFundImporter {
         if(recordKind=='legacy') linkedMember=null; // این پنج وام متعلق به غیرعضوهای صندوق اصلی‌اند.
         await _insertLegacyLoan(tx,fundId,linkedMember,borrower,'وام ${sourceSheet}',
           principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-          g['date']?.toString()??'',sourceSheet,1,recordKind,schedule,guarantorName:guarantor,
+          _dateText(g['date']),sourceSheet,1,recordKind,schedule,guarantorName:guarantor,
           auxiliaryFundId:recordKind=='husseinzadeh'?auxiliaryFundId:null);
         await tx.insert('imported_source_rows',{
           'batch_id':batchId,'sheet_name':g['sheet'],'row_number':0,'cells_json':jsonEncode(g),
@@ -348,6 +348,13 @@ class LegacyFundImporter {
     return result;
   }
 
+  String _dateText(dynamic value) {
+    if(value is Map && value['date']!=null)return value['date'].toString();
+    final raw=value?.toString().trim()??'';
+    final wrapped=RegExp(r'^\\{date:\\s*([^,}]+)').firstMatch(raw);
+    return wrapped?.group(1)?.trim()??raw;
+  }
+
   _ParsedDate? _date(dynamic value) {
     if (value is Map && value['date'] is String) {
       final parsed=DateTime.tryParse(value['date'] as String);
@@ -400,7 +407,7 @@ class LegacyFundImporter {
     if (summaryRows.isEmpty) return;
     final summary=jsonDecode(summaryRows.first['value'] as String) as Map<String,dynamic>;
     final fundId=(summary['fundId'] as num).toInt();
-    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v5'],limit:1);
+    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v6'],limit:1);
     if (marker.isNotEmpty) return;
     await db.transaction((tx) async {
       await tx.update('legacy_loan_records',{'record_kind':'husseinzadeh'},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
@@ -457,6 +464,12 @@ class LegacyFundImporter {
             where:'id=?',whereArgs:[defaultAccounts.first['id']]);
         }
       }
+      final legacyRows=await tx.query('legacy_loan_records',where:'fund_id=?',whereArgs:[fundId]);
+      for(final loan in legacyRows){
+        final raw=(loan['issued_at_raw'] as String?)??'';
+        final normalized=_dateText(raw);
+        if(normalized!=raw){await tx.update('legacy_loan_records',{'issued_at_raw':normalized},where:'id=?',whereArgs:[loan['id']]);}
+      }
       final rows=await tx.query('transactions',where:'fund_id=?',whereArgs:[fundId]);
       for (final row in rows) {
         final note=(row['note'] as String?)??'';
@@ -509,7 +522,7 @@ class LegacyFundImporter {
           });
         }
       }
-      await tx.insert('app_settings',{'key':'legacy_import_repair_v5','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('app_settings',{'key':'legacy_import_repair_v6','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
 
