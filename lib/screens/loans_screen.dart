@@ -89,57 +89,97 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
       },
     ),
   );
+  DateTime? _date(String? s)=>parseLegacyDate(s);
+  DateTime? _dateValue(dynamic value){
+    if(value is Map && value['date']!=null)return parseLegacyDate(value['date'].toString());
+    return parseLegacyDate(value?.toString());
+  }
+  Map<String,Object?> _decorateLegacy(Map<String,Object?> loan){
+    final now=DateTime.now();
+    final hasIssueDate=_dateValue(loan['issued_at_raw'])!=null;
+    final lateRows=<Map<String,Object?>>[];
+    DateTime? next;
+    try{
+      final schedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;
+      final overdueCandidates=<Map<String,Object?>>[];
+      var explicitPaidCount=0;
+      for(final item in schedule){
+        if(item is! Map)continue;
+        final due=_dateValue(item['due']);
+        final paid=_dateValue(item['paid']);
+        if(paid!=null&&!paid.isAfter(now)){explicitPaidCount++;continue;}
+        if(due!=null&&(next==null||due.isBefore(next)))next=due;
+        if(hasIssueDate&&due!=null&&due.isBefore(now)){
+          final amount=(item['amount'] as num?)?.toInt()??0;
+          if(amount>0)overdueCandidates.add({'due_date':due.toIso8601String(),'unpaid':amount*(item['unit']=='toman'?1:1000),'loan_id':loan['id'],'loan_label':loan['loan_label']??'وام قدیمی'});
+        }
+      }
+      overdueCandidates.sort((a,b)=>DateTime.parse(a['due_date'] as String).compareTo(DateTime.parse(b['due_date'] as String)));
+      var inferredPaid=0;
+      if(schedule.any((x)=>x is Map&&x['unit']=='toman')){
+        final principal=(loan['principal'] as num?)?.toInt()??0;
+        final remaining=(loan['remaining'] as num?)?.toInt()??principal;
+        final first=schedule.whereType<Map>().map((x)=>(x['amount'] as num?)?.toInt()??0).firstWhere((x)=>x>0,orElse:()=>0);
+        if(first>0&&principal>remaining){
+          final implied=((principal-remaining)/first).floor();
+          inferredPaid=(implied-explicitPaidCount).clamp(0,overdueCandidates.length).toInt();
+        }
+      }
+      if(inferredPaid>0)overdueCandidates.removeRange(0,inferredPaid);
+      lateRows.addAll(overdueCandidates);
+    }catch(_){}
+    next??=_dateValue(loan['issued_at_raw']);
+    return {...loan,'legacy_overdue':lateRows,'next_due':next?.toIso8601String(),'is_legacy':true};
+  }
+
   Future<List<Map<String,Object?>>> load()async{
     final db=await AppDatabase.instance.database;
-    final rows=await db.rawQuery('SELECT l.*,m.name member_name FROM loans l JOIN members m ON m.id=l.member_id WHERE l.fund_id=? ORDER BY l.issued_at DESC',[widget.fundId]);
+    final memberRows=await AppDatabase.instance.members(widget.fundId,includeInactive:true);
+    final memberById=<int,Map<String,Object?>>{for(final m in memberRows)(m['id'] as num).toInt():m};
+    final currentRows=await db.rawQuery('SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM loans l JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? ORDER BY l.issued_at DESC,l.id DESC',[widget.fundId]);
     final out=<Map<String,Object?>>[];
-    for(final l in rows){
-      final ins=await db.query('installments',where:'loan_id=?',whereArgs:[l['id']],orderBy:'due_date');
-      final rem=ins.fold<int>(0,(s,x)=>s+(x['amount'] as int)-(x['paid_amount'] as int));
-      final unpaid=ins.where((x)=>(x['amount'] as int)>(x['paid_amount'] as int)).toList();
-      out.add({...l,'installments':ins,'remaining':rem,'next_due':unpaid.isEmpty?null:unpaid.first['due_date'],'is_legacy':false});
+    for(final loan in currentRows){
+      final installments=await db.query('installments',where:'loan_id=?',whereArgs:[loan['id']],orderBy:'due_date,id');
+      final remaining=installments.fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()).clamp(0,1<<60));
+      final unpaid=installments.where((row)=>(row['paid_amount'] as num)<(row['amount'] as num)).toList();
+      out.add({...loan,'installments':installments,'remaining':remaining,'next_due':unpaid.isEmpty?null:unpaid.first['due_date'],'is_legacy':false});
     }
-    final old=await db.query('legacy_loan_records',where:'fund_id=? AND record_kind IN (?,?,?)',whereArgs:[widget.fundId,'legacy','husseinzadeh','miscellaneous']);
-    final memberLegacy=await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId);
-    final rawMemberLegacy=await db.rawQuery("SELECT l.*,m.name member_name FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id WHERE l.fund_id=? AND l.member_id IS NOT NULL AND l.record_kind='legacy'",[widget.fundId]);
-    final knownLegacyIds=memberLegacy.where((x)=>x['id']!=null).map((x)=>(x['id'] as num).toInt()).toSet();
-    final legacyForArrears=<Map<String,Object?>>[...memberLegacy,...old.where((x)=>x['member_id']==null),...rawMemberLegacy.where((x)=>!knownLegacyIds.contains((x['id'] as num).toInt()))];
-    for(final l in legacyForArrears){
-      DateTime? next;
-      final lateRows=<Map<String,Object?>>[];
-      final hasIssueDate=_date(l['issued_at_raw'] as String?)!=null;
-      try{
-        final schedule=jsonDecode((l['schedule_json'] as String?)??'[]') as List;
-        final overdueCandidates=<Map<String,Object?>>[];
-        var explicitPaidCount=0;
-        for(final x in schedule){
-          if(x is! Map||x['due']==null)continue;
-          final d=_date(x['due'].toString());
-          final paid=x['paid']?.toString()??'';
-          if(paid.trim().isNotEmpty){explicitPaidCount++;continue;}
+
+    final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous']);
+    final rawMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy').toList();
+    final canonicalMemberRows=await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId);
+    for(final raw in oldRows.where((row)=>row['member_id']==null)){
+      out.add(_decorateLegacy(raw));
+    }
+    for(final canonical in canonicalMemberRows){
+      final memberId=(canonical['member_id'] as num?)?.toInt();
+      final member=memberId==null?null:memberById[memberId];
+      Map<String,Object?> enriched={...canonical,
+        'member_name':member?['name']??canonical['member_name']??canonical['borrower_name'],
+        'group_id':member?['group_id'],
+        'group_name':member?['group_name']??'بدون گروه',
+        'group_color':member?['group_color'],
+      };
+      if(canonical['is_summary']==true){
+        final related=rawMemberRows.where((row)=>(row['member_id'] as num).toInt()==memberId).toList();
+        final allLate=<Map<String,Object?>>[];
+        DateTime? next;
+        for(final raw in related){
+          final decorated=_decorateLegacy(raw);
+          allLate.addAll((decorated['legacy_overdue'] as List<Map<String,Object?>>).map((item)=>{...item,'loan_id':raw['id'],'loan_label':raw['loan_label']??'وام قبلی'}));
+          final d=_dateValue(decorated['next_due']);
           if(d!=null&&(next==null||d.isBefore(next)))next=d;
-          if(hasIssueDate&&d!=null&&d.isBefore(DateTime.now())){
-            final amount=(x['amount'] as num?)?.toInt()??0;
-            if(amount>0)overdueCandidates.add({'due_date':d.toIso8601String(),'unpaid':amount*(x['unit']=='toman'?1:1000)});
-          }
         }
-        overdueCandidates.sort((a,b)=>DateTime.parse(a['due_date'] as String).compareTo(DateTime.parse(b['due_date'] as String)));
-        var additionalPaid=0;
-        if(schedule.any((x)=>x is Map&&x['unit']=='toman')){
-          final principal=(l['principal'] as num?)?.toInt()??0;
-          final remaining=(l['remaining'] as num?)?.toInt()??principal;
-          final first=schedule.cast<dynamic>().whereType<Map>().map((x)=>(x['amount'] as num?)?.toInt()??0).firstWhere((x)=>x>0,orElse:()=>0);
-          if(first>0&&principal>remaining){final implied=((principal-remaining)/first).floor();additionalPaid=(implied-explicitPaidCount).clamp(0,overdueCandidates.length).toInt();}
-        }
-        if(additionalPaid>0)overdueCandidates.removeRange(0,additionalPaid);
-        lateRows.addAll(overdueCandidates);
-      }catch(_){}
-      next??=_date(l['issued_at_raw'] as String?);
-      out.add({...l,'member_name':l['borrower_name'],'installments':<Map<String,Object?>>[],'legacy_overdue':lateRows,'remaining':(l['remaining'] as num?)?.toInt()??0,'next_due':next?.toIso8601String(),'is_legacy':true});
+        enriched={...enriched,'legacy_overdue':allLate,'next_due':next?.toIso8601String(),'is_legacy':true};
+      }else{
+        final id=(canonical['id'] as num?)?.toInt();
+        final raw=rawMemberRows.where((row)=>(row['id'] as num).toInt()==id).toList();
+        enriched=raw.isEmpty?{...enriched,'legacy_overdue':<Map<String,Object?>>[],'is_legacy':true}:{...enriched,..._decorateLegacy(raw.first)};
+      }
+      out.add({...enriched,'is_legacy':true,'installments':<Map<String,Object?>>[]});
     }
     return out;
   }
-  DateTime? _date(String? s)=>parseLegacyDate(s);
   Widget currentLoanCard(Map<String,Object?> l)=>Card(child:ExpansionTile(leading:const Icon(Icons.account_balance_wallet,color:Colors.green),title:Text('${l['member_name']} • وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('سررسید بعدی: ${_date(l['next_due']?.toString())==null?'نامشخص':jalali(_date(l['next_due']!.toString())!)}'),trailing:Text(money(l['remaining'] as int,widget.currency)),children:(l['installments'] as List<Map<String,Object?>>).map((i){final a=i['amount'] as int,p=i['paid_amount'] as int,d=DateTime.parse(i['due_date'] as String);final status=p>=a?'پرداخت‌شده':d.isBefore(DateTime.now())?'معوق':'سررسیدنشده';return ListTile(title:Text('سررسید ${jalali(d)}'),subtitle:Text('${money(p,widget.currency)} از ${money(a,widget.currency)} • $status'),trailing:p<a?IconButton(icon:const Icon(Icons.payment),onPressed:()=>pay(i)):const Icon(Icons.check_circle,color:Colors.green));}).toList()));
   Widget activeLegacyCard(Map<String,Object?> l)=>Card(child:ListTile(leading:const Icon(Icons.history),title:Text((l['member_name']??'عضو').toString()),subtitle:Text(l['is_summary']==true?(l['detail_mismatch']==true?'مانده طبق خلاصه اکسل • مغایرت در ریز سوابق':'مانده طبق خلاصه اکسل'):'سابقه وام اکسل • ${l['issued_at_raw']??'تاریخ نامشخص'}'),trailing:Text(money((l['remaining'] as num?)?.toInt()??0,widget.currency))));
   Widget managedCard(Map<String,Object?> l,bool personal)=>Card(child:ListTile(leading:Icon(personal?Icons.account_balance_wallet:Icons.receipt_long),title:Text((l['borrower_name']??'وام‌گیرنده').toString()),subtitle:Text('اصل: ${money((l['principal'] as num?)?.toInt()??0,widget.currency)} • مانده: ${money((l['remaining'] as num?)?.toInt()??0,widget.currency)} • ${l['issued_at_raw']??''}'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))]),onTap:()=>managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l)));
