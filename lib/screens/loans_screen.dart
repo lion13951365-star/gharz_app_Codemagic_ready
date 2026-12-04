@@ -364,7 +364,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     if (confirmed == true && amount != null && count != null && interval != null && amount > 0 && count > 0 && interval > 0) {
       try {
         await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '', installmentAmounts: customAmounts,accountId:selectedAccountId);
-        if (mounted) setState(() => revision++);
+        if (mounted) _refresh();
         widget.onChanged();
       } catch (error) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
