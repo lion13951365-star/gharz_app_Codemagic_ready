@@ -305,7 +305,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     refresh();
   }
   Future<void> addAuxiliaryLoan(Map<String,Object?> f)async{
-    final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'12');
+    final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'25');
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:Text('ثبت وام جدید در ${f['name']}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
