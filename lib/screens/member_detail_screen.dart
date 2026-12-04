@@ -21,7 +21,8 @@ class MemberDetailScreen extends StatefulWidget {
   State<MemberDetailScreen> createState() => _MemberDetailScreenState();
 }
 
-class _MemberDetailScreenState extends State<MemberDetailScreen> {\nint? _parseMoney(String value){
+class _MemberDetailScreenState extends State<MemberDetailScreen> {
+  int? _parseMoney(String value){
   var raw=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').replaceAll('٫','.');
   const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
   for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
