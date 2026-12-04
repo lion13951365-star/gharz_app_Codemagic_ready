@@ -74,82 +74,15 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('کد عضویت: ${member['code']}'),
-                      Text('تماس: ${member['phone']}'),
-                      Text('تاریخ عضویت: ${jalali(DateTime.parse(member['joined_at'] as String))}'),
-                      Text('وضعیت: ${(member['active'] as int) == 1 ? 'فعال' : 'غیرفعال'}'),
-                      if ((member['note'] as String).isNotEmpty)
-                        Text('توضیحات: ${member['note']}'),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              _metric('سهم پرداختی',
-                  (totals['share'] ?? 0) + (totals['opening_share'] ?? 0) - (totals['share_out'] ?? 0)),
-              _metric('پس‌انداز خالص',
-                  (totals['opening_saving'] ?? 0) + (totals['saving_in'] ?? 0) - (totals['saving_out'] ?? 0)),
-              _metric('بلاعوض', (totals['grant'] ?? 0) - (totals['grant_out'] ?? 0)),
-              _metric('کل وام‌های دریافت‌شده', cumulativeLoanTotal),
-              _metric('اقساط پرداختی', totals['loan_payment'] ?? 0),
-              _metric('تعداد اقساط معوق', data['lateInstallments'] as int? ?? 0),
-              const SizedBox(height: 14),
-              const Text(
-                'وام‌های دارای مانده',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-              if (outstandingLoans.isEmpty)
-                const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.check_circle_outline),
-                    title: Text('وام دارای مانده‌ای برای این عضو ثبت نشده است.'),
-                  ),
-                ),
-              ...outstandingLoans.map(_outstandingLoanCard),
-              const SizedBox(height: 14),
-              const Text(
-                'سوابق وام‌های قبلی و جدید عضو',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 4, bottom: 8),
-                child: Text(
-                  'مجموع وام‌های قبلی یک‌جا نمایش داده می‌شود؛ وام‌های جدید با شماره مستقل در ادامه ثبت می‌شوند.',
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
-                ),
-              ),
-              if (history.isEmpty && legacyLoanTotal <= 0)
-                const Card(
-                  child: ListTile(
-                    leading: Icon(Icons.history),
-                    title: Text('هنوز سابقه وامی برای این عضو ثبت نشده است.'),
-                  ),
-                ),
-              if (legacyLoanTotal > 0) Card(child: ListTile(leading: const Icon(Icons.history), title: const Text('جمع وام‌های قبلی'), subtitle: const Text('سوابق قدیمی به‌صورت یک مبلغ تجمیعی نمایش داده می‌شود.'), trailing: Text(money(legacyLoanTotal, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)))),
-              ...history.map(_historyLoanCard),
-              const SizedBox(height: 14),
-              const Text(
-                'آخرین تراکنش‌ها',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-              ...transactions.take(50).map((row) => ListTile(
-                    dense: true,
-                    title: Text(labels[row['type']] ?? row['type'] as String),
-                    subtitle: Text(jalali(DateTime.parse(row['date'] as String))),
-                    trailing: Text(money(row['amount'] as int, widget.currency)),
-                    onTap: row['type']=='loan_payment'||row['type']=='loan_given'?null:()=>editMemberTransaction(row),
-                  )),
-            ],
-          ),
+          body: ListView(padding:const EdgeInsets.all(16),children:[
+            Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(member['name'] as String,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:10),_detailLine('کد عضویت',member['code']?.toString()??'—'),_detailLine('شماره تماس',(member['phone'] as String?)?.isNotEmpty==true?member['phone'] as String:'ثبت نشده'),_detailLine('تاریخ عضویت',jalali(DateTime.parse(member['joined_at'] as String))),_detailLine('وضعیت',(member['active'] as int)==1?'فعال':'غیرفعال')]))),
+            const SizedBox(height:12),const Text('خلاصه وضعیت مالی عضو',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:6),
+            _metric('سهم',(totals['share']??0)+(totals['opening_share']??0)-(totals['share_out']??0),'share',transactions,loans,outstandingLoans),
+            _metric('پس‌انداز',(totals['opening_saving']??0)+(totals['saving_in']??0)-(totals['saving_out']??0),'saving',transactions,loans,outstandingLoans),
+            _metric('بلاعوض',(totals['grant']??0)-(totals['grant_out']??0),'grant',transactions,loans,outstandingLoans),
+            _metric('وام',outstandingLoans.fold<int>(0,(s,l)=>s+((l['remaining'] as num?)?.toInt()??0)),'loan',transactions,loans,outstandingLoans),
+            const SizedBox(height:8),const Card(child:ListTile(leading:Icon(Icons.info_outline),title:Text('مشاهده جزئیات'),subtitle:Text('برای دیدن گردش‌ها و ریزاطلاعات، بخش موردنظر را انتخاب کنید.'))),
+          ]),
         );
       },
     );
@@ -463,15 +396,13 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     }
   }
 
-  Widget _metric(String title, int amount) => Card(
-        child: ListTile(
-          title: Text(title),
-          trailing: Text(
-            money(amount, widget.currency),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ),
-      );
+  Widget _detailLine(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Row(children:[SizedBox(width:112,child:Text(label,style:const TextStyle(color:Colors.grey))),Expanded(child:Text(value,style:const TextStyle(fontWeight:FontWeight.w600)))]));
+  Widget _metric(String title,int amount,String section,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans)=>Card(child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>_openSection(section,title,transactions,loans,outstandingLoans),child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:15),child:Row(children:[Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(width:8),const Icon(Icons.chevron_left,color:Colors.grey)]))));
+  Future<void> _openSection(String section,String title,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans)async{
+    const types={'share':{'share','opening_share','share_out'},'saving':{'opening_saving','saving_in','saving_out'},'grant':{'grant','grant_out','donation'},'loan':{'loan_given','loan_payment'}};
+    final rows=transactions.where((r)=>(types[section]??{}).contains(r['type'])).toList();
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,showDragHandle:true,builder:(c)=>SafeArea(child:SizedBox(height:MediaQuery.of(c).size.height*.82,child:Column(children:[Padding(padding:const EdgeInsets.all(16),child:Text('جزئیات $title',style:Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold))),Expanded(child:section=='loan'?ListView(padding:const EdgeInsets.all(12),children:[if(outstandingLoans.isEmpty&&loans.isEmpty)const ListTile(title:Text('سابقه وامی ثبت نشده است')),...outstandingLoans.map(_outstandingLoanCard),...loans.map(_historyLoanCard)]):rows.isEmpty?const Center(child:Text('گردشی برای این بخش ثبت نشده است.')):ListView.separated(padding:const EdgeInsets.all(12),itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(_,i){final r=rows[i];return ListTile(title:Text(labels[r['type']]??r['type'] as String,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(jalali(DateTime.parse(r['date'] as String))),trailing:Text(money(r['amount'] as int,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),onTap:(){Navigator.pop(c);editMemberTransaction(r);});}))]))));
+  }
 
   Future<void> editMemberTransaction(Map<String,Object?> row)async{
     const choices={'share':'سهم ماهانه','opening_share':'مانده قبلی سهم','share_out':'اصلاح کاهشی سهم','opening_saving':'مانده قبلی پس‌انداز','donation':'نذر حضرت مهدی','opening_loan':'مانده قبلی بدهی','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','grant_out':'اصلاح کاهشی بلاعوض','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
