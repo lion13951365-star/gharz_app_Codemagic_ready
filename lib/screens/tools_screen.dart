@@ -3,7 +3,32 @@ class ToolsScreen extends StatelessWidget{final int fundId;final VoidCallback on
 Widget _tile(BuildContext c,IconData icon,String title,String sub,VoidCallback tap)=>Card(child:ListTile(leading:Icon(icon,color:Theme.of(c).colorScheme.primary),title:Text(title),subtitle:Text(sub),trailing:const Icon(Icons.chevron_left),onTap:tap));
 Future<void> theme(BuildContext c)async{final selected=await showDialog<ThemeMode>(context:c,builder:(x)=>SimpleDialog(title:const Text('ظاهر برنامه'),children:[SimpleDialogOption(onPressed:()=>Navigator.pop(x,ThemeMode.system),child:const Text('هماهنگ با دستگاه')),SimpleDialogOption(onPressed:()=>Navigator.pop(x,ThemeMode.light),child:const Text('روشن')),SimpleDialogOption(onPressed:()=>Navigator.pop(x,ThemeMode.dark),child:const Text('تاریک'))]));if(selected!=null)await ThemeSettings.set(selected);}
 
-Future<void> fontSize(BuildContext c)async{var selected=ThemeSettings.fontScale.value;await showDialog<void>(context:c,builder:(x)=>StatefulBuilder(builder:(x,setS)=>AlertDialog(title:const Text('اندازه نوشته‌ها'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text('نمونه نوشته و اعداد صندوق‌یار',textAlign:TextAlign.center,style:TextStyle(fontSize:16*selected,fontWeight:FontWeight.w600)),const SizedBox(height:12),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[const Text('کوچک'),Text('${(selected*100).round()}٪',style:const TextStyle(fontWeight:FontWeight.bold)),const Text('بزرگ')]),Slider(value:selected,min:0.85,max:1.50,divisions:13,onChanged:(v)=>setS(()=>selected=v)),const Text('این تنظیم روی نوشته‌ها، جدول‌ها، دکمه‌ها و صفحه‌های جزئیات اعمال می‌شود.',style:TextStyle(color:Colors.grey))]),actions:[TextButton(onPressed:()=>setS(()=>selected=1.0),child:const Text('اندازه پیش‌فرض')),FilledButton(onPressed:()async{await ThemeSettings.setFontScale(selected);if(x.mounted)Navigator.pop(x);},child:const Text('ذخیره'))]))));}
+Future<void> fontSize(BuildContext c) async {
+  var selected = ThemeSettings.fontScale.value;
+  await showDialog<void>(
+    context: c,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: const Text('اندازه نوشته‌ها'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('نمونه نوشته و اعداد صندوق‌یار', textAlign: TextAlign.center, style: TextStyle(fontSize: 16 * selected, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('کوچک'), Text('${(selected * 100).round()}٪', style: const TextStyle(fontWeight: FontWeight.bold)), const Text('بزرگ')]),
+            Slider(value: selected, min: 0.85, max: 1.50, divisions: 13, onChanged: (v) => setDialogState(() => selected = v)),
+            const Text('این تنظیم روی نوشته‌ها، جدول‌ها، دکمه‌ها و صفحه‌های جزئیات اعمال می‌شود.', style: TextStyle(color: Colors.grey)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => setDialogState(() => selected = 1.0), child: const Text('اندازه پیش‌فرض')),
+          FilledButton(onPressed: () async { await ThemeSettings.setFontScale(selected); if (dialogContext.mounted) Navigator.pop(dialogContext); }, child: const Text('ذخیره')),
+        ],
+      ),
+    ),
+  );
+}
 Future<void> newFund(BuildContext c)async{final n=TextEditingController(),d=TextEditingController();String currency='تومان';final ok=await showDialog<bool>(context:c,builder:(x)=>StatefulBuilder(builder:(x,setS)=>AlertDialog(title:const Text('صندوق جدید'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:n,decoration:const InputDecoration(labelText:'نام صندوق')),TextField(controller:d,decoration:const InputDecoration(labelText:'توضیحات')),DropdownButtonFormField<String>(value:currency,items:const [DropdownMenuItem(value:'تومان',child:Text('تومان')),DropdownMenuItem(value:'ریال',child:Text('ریال'))],onChanged:(v)=>setS(()=>currency=v??currency))]),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('ایجاد'))])));if(ok==true&&n.text.trim().isNotEmpty){await AppDatabase.instance.addFund(n.text,d.text,currency);onChanged();}n.dispose();d.dispose();}
 Future<void> pin(BuildContext c)async{final service=SecurityService();final enabled=await service.isPinEnabled;final controller=TextEditingController();if(!c.mounted)return;final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:Text(enabled?'غیرفعال‌سازی PIN':'فعال‌سازی PIN'),content:TextField(controller:controller,keyboardType:TextInputType.number,obscureText:true,decoration:const InputDecoration(labelText:'رمز ۴ تا ۸ رقمی')),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('تأیید'))]));if(ok==true){try{if(enabled){await service.disable(controller.text);}else{await service.setPin(controller.text);}if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(enabled?'PIN غیرفعال شد.':'PIN ذخیره شد.')));}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}}controller.dispose();}
 Future<String?> passwordDialog(BuildContext c,String title)async{final p=TextEditingController();final ok=await showDialog<bool>(context:c,builder:(x)=>AlertDialog(title:Text(title),content:TextField(controller:p,obscureText:true,decoration:const InputDecoration(labelText:'رمز پشتیبان (حداقل ۸ نویسه)')),actions:[TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('ادامه'))]));final value=ok==true?p.text:null;p.dispose();return value;}
