@@ -335,8 +335,8 @@ Future<void> payManagedLegacyLoan(int id,int amount,DateTime date,{int? accountI
   final resolvedAccount=accountId??(accounts.isEmpty?null:accounts.first['id']);
   if(resolvedAccount==null)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
   await tx.update('legacy_loan_records',{'remaining':remaining-amount},where:'id=?',whereArgs:[id]);
-  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'managed-legacy-loan:$id:payment:\${DateTime.now().microsecondsSinceEpoch}','method':'دریافت قسط وام','note':'دریافت قسط از \${loan['borrower_name']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
-  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'payment','details':'$amount • remaining:\${remaining-amount}','created_at':DateTime.now().toIso8601String()});
+  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'managed-legacy-loan:$id:payment:${DateTime.now().microsecondsSinceEpoch}','method':'دریافت قسط وام','note':'دریافت قسط از ${loan['borrower_name']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
+  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
  });
 }
 Future<void> deleteManagedLegacyLoan(int id)async{
