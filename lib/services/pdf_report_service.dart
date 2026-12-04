@@ -27,7 +27,7 @@ class PdfReportService {
       padding: const pw.EdgeInsets.symmetric(horizontal: 2, vertical: 9),
       alignment: pw.Alignment.center,
       child: pw.Text(value, textAlign: pw.TextAlign.center,
-        style: pw.TextStyle(font: font, fontSize: 11, fontWeight: pw.FontWeight.bold, color: navy)),
+        style: pw.TextStyle(font: font, fontSize: 12, fontWeight: pw.FontWeight.bold, color: navy)),
     );
     pw.Widget dataCell(String value, {bool bold = false, double size = 9.5}) => pw.Container(
       padding: const pw.EdgeInsets.symmetric(horizontal: 2, vertical: 9),
@@ -48,7 +48,7 @@ class PdfReportService {
       ),
     );
 
-    final smallText = columns.length > 7 ? 9.0 : 10.0;
+    final smallText = columns.length > 7 ? 10.0 : 11.0;
     final tableRows = <pw.TableRow>[
       pw.TableRow(children: [
         headerCell('ردیف'),
