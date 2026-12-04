@@ -258,9 +258,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 14)),
+          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 15)),
           const SizedBox(height: 8),
-          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 17)),
+          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 19)),
         ]),
       ),
     ),
@@ -268,7 +268,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _tableCell(String value, {bool header = false, bool bold = false, Color? color}) => Container(
     alignment: Alignment.center,
-    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 12),
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
     decoration: BoxDecoration(
       color: color ?? (header ? const Color(0xFFEAF2F6) : Colors.white),
       border: const Border(
@@ -277,7 +277,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     ),
     child: Text(value, textAlign: TextAlign.center, style: TextStyle(
-      fontSize: header ? 14 : 13,
+      fontSize: header ? 16 : 15,
       fontWeight: header || bold ? FontWeight.bold : FontWeight.w600,
       color: const Color(0xFF192F50),
     )),
