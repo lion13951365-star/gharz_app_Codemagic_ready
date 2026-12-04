@@ -283,6 +283,8 @@ Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,requir
    await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_given','amount':principal,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:disbursement','method':'پرداخت وام','note':'پرداخت اصل وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
    final repaid=principal-remaining;
    if(repaid>0)await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_payment','amount':repaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی هنگام ثبت وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+  }else if(old['record_kind']=='legacy'&&(((old['source_sheet'] as String?)??'').replaceAll(' ','').startsWith('شماره4'))){
+   await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
   }else{
    final delta=oldRemaining-remaining;
    if(delta!=0){
@@ -305,7 +307,8 @@ Future<void> deleteManagedLegacyLoan(int id)async{
   for(final row in linked){
    await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'delete_with_legacy_loan','details':'loan:$id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});
   }
-  if(hasBase){
+  final excludedFromCash=loan['record_kind']=='legacy'&&(((loan['source_sheet'] as String?)??'').replaceAll(' ','').startsWith('شماره4'));
+  if(hasBase||excludedFromCash){
    await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
   }else{
    final remaining=(loan['remaining'] as num?)?.toInt()??0;
