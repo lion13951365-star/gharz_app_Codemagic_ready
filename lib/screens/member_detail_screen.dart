@@ -231,8 +231,13 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId, memberId: widget.memberId);
     var lateInstallments=0;
     final now=DateTime.now();
-    for(final loan in loans){for(final installment in (loan['installments'] as List<Map<String,Object?>>)){final due=DateTime.tryParse(installment['due_date'] as String);if(due!=null&&due.isBefore(now)&&(installment['paid_amount'] as num)<(installment['amount'] as num))lateInstallments++;}}
-    DateTime? scheduleDate(dynamic value){if(value is Map&&value['date']!=null)return parseLegacyDate(value['date'].toString());return parseLegacyDate(value?.toString());}
+    for(final loan in loans){
+      final issue=parseLegacyDate(loan['issued_at'] as String?);
+      final principal=(loan['principal'] as num?)?.toInt()??0;
+      final remaining=(loan['remaining'] as num?)?.toInt()??principal;
+      if(issue==null)continue;
+      lateInstallments+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:now).length;
+    }
     for(final loan in legacyLoans){final issue=parseLegacyDate(loan['issued_at_raw'] as String?);final principal=(loan['principal'] as num?)?.toInt()??0;final remaining=(loan['remaining'] as num?)?.toInt();if(issue==null||remaining==null)continue;lateInstallments+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:now).length;}
 
     return {
@@ -249,7 +254,6 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
 
   Widget _outstandingLoanCard(Map<String, Object?> loan) {
     final isLegacy = loan['history_type'] == 'legacy';
-    final principal = (loan['principal'] as num?)?.toInt();
     final remaining = (loan['remaining'] as num?)?.toInt() ?? 0;
     final title = isLegacy
         ? (loan['loan_label'] as String? ?? 'وام قبلی')
@@ -278,7 +282,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         ? ((loan['issued_at_raw'] as String?) ?? '')
         : _safeJalali(loan['issued_at'] as String?);
     final status = remaining == null
-        ? 'مانده در فایل ثبت نشده'
+        ? 'مانده ثبت نشده'
         : remaining > 0
             ? 'دارای مانده: ${money(remaining, widget.currency)}'
             : 'تسویه‌شده';
@@ -426,8 +430,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     final amount=TextEditingController();
     final remaining=(loan['remaining'] as num?)?.toInt()??0;
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
-      title:Text('پرداخت چند قسط • \${loan['id']}'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده وام: \${money(remaining,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ پرداخت (حداکثر \${money(remaining,widget.currency)})'))]),
+      title:Text('پرداخت چند قسط • ${loan['id']}'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده وام: ${money(remaining,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ پرداخت (حداکثر ${money(remaining,widget.currency)})'))]),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت پرداخت'))],
     ));
     final value=_parseMoney(amount.text);amount.dispose();
