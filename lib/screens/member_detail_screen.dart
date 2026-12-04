@@ -277,16 +277,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                     : 'مانده مبنا: خلاصه اکسل')
                 : 'وام ثبت‌شده قبلی')
             : 'وام ثبت‌شده در برنامه'),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(money(remaining, widget.currency)),
-            if (principal != null)
-              Text('اصل: ${money(principal, widget.currency)}',
-                  style: const TextStyle(fontSize: 11, color: Colors.grey)),
-          ],
-        ),
+        trailing: isLegacy ? Text(money(remaining, widget.currency)) : PopupMenuButton<String>(onSelected: (v) { if(v=='pay')payCurrentLoan(loan); if(v=='edit')editCurrentLoan(loan); if(v=='delete')deleteCurrentLoan(loan); }, itemBuilder: (_) => const [PopupMenuItem(value:'pay',child:Text('پرداخت چند قسط یکجا')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))]),
       ),
     );
   }
@@ -323,8 +314,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           '${date.isEmpty ? 'تاریخ ثبت نشده' : 'تاریخ: $date'} • $status',
         ),
         trailing: isLegacy ? null : PopupMenuButton<String>(
-          onSelected: (value) { if (value == 'edit') editCurrentLoan(loan); if (value == 'delete') deleteCurrentLoan(loan); },
-          itemBuilder: (_) => const [PopupMenuItem(value: 'edit', child: Text('ویرایش وام')), PopupMenuItem(value: 'delete', child: Text('حذف وام'))],
+          onSelected: (value) { if (value == 'pay') payCurrentLoan(loan); if (value == 'edit') editCurrentLoan(loan); if (value == 'delete') deleteCurrentLoan(loan); },
+          itemBuilder: (_) => const [PopupMenuItem(value: 'pay', child: Text('پرداخت چند قسط یکجا')), PopupMenuItem(value: 'edit', child: Text('ویرایش وام')), PopupMenuItem(value: 'delete', child: Text('حذف وام'))],
         ),
         children: [
           if (principal != null)
@@ -385,7 +376,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     final defaultId = accounts.first['id'] as int;
     if (!mounted) return;
     final principal = TextEditingController();
-    final count = TextEditingController(text: '10');
+    final count = TextEditingController(text: '25');
     final interval = TextEditingController(text: '1');
     final note = TextEditingController();
     var date = DateTime.now();
@@ -445,6 +436,19 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       }
     }
     principal.dispose(); note.dispose();
+  }
+
+
+  Future<void> payCurrentLoan(Map<String,Object?> loan) async {
+    final amount=TextEditingController();
+    final remaining=(loan['remaining'] as num?)?.toInt()??0;
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:Text('پرداخت چند قسط • \${loan['id']}'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده وام: \${money(remaining,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ پرداخت (حداکثر \${money(remaining,widget.currency)})'))]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت پرداخت'))],
+    ));
+    final value=_parseMoney(amount.text);amount.dispose();
+    if(ok==true&&value!=null){try{await AppDatabase.instance.payLoanAmount(loan['id'] as int,value,DateTime.now());if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
   }
 
   Future<void> deleteCurrentLoan(Map<String, Object?> loan) async {
