@@ -34,41 +34,6 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
         ),
         const SizedBox(height:14),
         Card(
-          child:Padding(
-            padding:const EdgeInsets.all(14),
-            child:Column(
-              children:[
-                Row(
-                  children:[
-                    const Expanded(child:Text('کنترل تطبیق حساب صندوق',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16))),
-                    IconButton(onPressed:_editFundControl,icon:const Icon(Icons.edit_outlined),tooltip:'ویرایش موجودی کل حساب‌ها و تعدیلات'),
-                  ],
-                ),
-                ListTile(
-                  dense:true,
-                  contentPadding:EdgeInsets.zero,
-                  title:const Text('موجودی حساب‌های صندوق'),
-                  trailing:Text(money(r['bankBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
-                ),
-                ListTile(
-                  dense:true,
-                  contentPadding:EdgeInsets.zero,
-                  title:const Text('موجودی محاسبه‌شده صندوق'),
-                  trailing:Text(money(r['calculatedBalance']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
-                ),
-                const Divider(),
-                ListTile(
-                  contentPadding:EdgeInsets.zero,
-                  leading:Icon(balanced?Icons.verified_outlined:Icons.warning_amber_rounded,color:balanced?Colors.green:Colors.deepOrange),
-                  title:Text(balanced?'حساب‌ها با هم تطبیق دارند':'مغایرت حساب صندوق'),
-                  subtitle:Text(balanced?'اختلاف موجودی محاسباتی و بانکی صفر است.':'اختلاف موجودی محاسباتی و بانکی'),
-                  trailing:Text(money(difference.abs(),currency),style:TextStyle(fontWeight:FontWeight.w900,color:balanced?Colors.green:Colors.deepOrange)),
-                ),
-              ],
-            ),
-          ),
-        ),
-        Card(
           child:ExpansionTile(
             initiallyExpanded:true,
             leading:const Icon(Icons.account_balance_outlined,color:Colors.blue),
@@ -107,20 +72,6 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           trailing:const Icon(Icons.chevron_left),
           onTap:()=>openMisc(initialTab:0),
         )),
-        Card(
-          child:ExpansionTile(
-            title:const Text('جزئیات فرمول محاسبه موجودی'),
-            subtitle:const Text('برای بررسی دقیق اجزای حساب صندوق'),
-            children:[
-              ListTile(title:const Text('سهم، بلاعوض و نذر'),trailing:Text(money(r['shareGrant']??0,currency))),
-              ListTile(title:const Text('پس‌انداز خالص'),trailing:Text(money(r['saving']??0,currency))),
-              ListTile(title:const Text('بدهی اعضا و وام‌های جدید'),trailing:Text(money(r['memberDebt']??0,currency))),
-              ListTile(title:const Text('مانده وام‌های صندوق اصلی'),trailing:Text(money(r['ordinaryLoanDebt']??0,currency))),
-              ListTile(title:const Text('پول‌های بی‌صاحب / تعدیلات'),trailing:Text(money(r['unclaimedAdjustment']??0,currency))),
-              const Padding(padding:EdgeInsets.fromLTRB(16,4,16,12),child:Text('فرمول: سهم و بلاعوض اعضا + وجوه بلاعوض و نذر متفرقه + پس‌انداز − بدهی اعضا − مانده وام‌های صندوق اصلی + تعدیلات.',style:TextStyle(fontSize:12,color:Colors.grey))),
-            ],
-          ),
-        ),
         const SizedBox(height:12),
         const Text('خلاصه مالی',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
         GridView.count(
