@@ -25,27 +25,49 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
         final active=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)>0),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)>0)];
         active.sort((a,b){final x=_date(a['next_due']?.toString())??_date(a['issued_at']?.toString())??_date(a['issued_at_raw']?.toString());final y=_date(b['next_due']?.toString())??_date(b['issued_at']?.toString())??_date(b['issued_at_raw']?.toString());if(x==null)return y==null?0:1;if(y==null)return -1;return x.compareTo(y);});
         final late=<Map<String,Object?>>[];
-        for(final l in current){
-          for(final i in l['installments'] as List<Map<String,Object?>>){
-            final n=(i['amount'] as int)-(i['paid_amount'] as int);
-            final d=DateTime.parse(i['due_date'] as String);
-            if(n>0&&d.isBefore(DateTime.now()))late.add({...i,'member_name':l['member_name'],'loan_id':l['id'],'unpaid':n});
+        for(final loan in current){
+          for(final installment in loan['installments'] as List<Map<String,Object?>>){
+            final unpaid=(installment['amount'] as num).toInt()-(installment['paid_amount'] as num).toInt();
+            final due=DateTime.tryParse(installment['due_date'] as String);
+            if(unpaid>0&&due!=null&&due.isBefore(DateTime.now()))late.add({...installment,'member_name':loan['member_name'],'loan_id':loan['id'],'loan_label':'وام شماره ${loan['id']}','unpaid':unpaid});
           }
         }
-        for(final l in legacy.where((x)=>((x['schedule_json'] as String?)??'[]')!='[]')){
-          for(final i in (l['legacy_overdue'] as List<Map<String,Object?>>? ?? const [])){
-            late.add({...i,'member_name':l['member_name']??l['borrower_name']??'وام‌گیرنده غیرعضو','loan_id':l['id'],'loan_label':l['loan_label']??'وام متفرقه'});
+        for(final loan in legacy){
+          for(final item in (loan['legacy_overdue'] as List<Map<String,Object?>>? ?? const [])){
+            late.add({...item,'member_name':loan['member_name']??loan['borrower_name']??'وام‌گیرنده غیرعضو','loan_id':item['loan_id']??loan['id'],'loan_label':item['loan_label']??loan['loan_label']??'وام متفرقه'});
           }
         }
         late.sort((a,b)=>DateTime.parse(a['due_date'] as String).compareTo(DateTime.parse(b['due_date'] as String)));
-        final lateByMember=<String,List<Map<String,Object?>>>{};
-        for(final x in late){final name=(x['member_name']??'عضو نامشخص').toString();lateByMember.putIfAbsent('$name • ${x['loan_label']??'وام شماره ${x['loan_id']}'}',()=>[]).add(x);}
+        final lateByLoan=<String,List<Map<String,Object?>>>{};
+        for(final item in late){final name=(item['member_name']??'وام‌گیرنده نامشخص').toString();final label=(item['loan_label']??'وام شماره ${item['loan_id']}').toString();lateByLoan.putIfAbsent('$name • $label',()=>[]).add(item);}
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
         final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
         final searchMatches=all.where(_matchesLoan).toList();
         final debtConflicts=legacy.where((x)=>x['detail_mismatch']==true).toList();
+        final groupedLoans=<String,List<Map<String,Object?>>>{};
+        final groupLabels=<String,String>{};
+        final memberNames=<String,String>{};
+        for(final loan in active.where((x)=>x['member_id']!=null)){
+          final groupKey=(loan['group_id']??-1).toString();
+          final memberKey='${groupKey}|${loan['member_id']}';
+          groupLabels[groupKey]=(loan['group_name'] as String?)??'بدون گروه';
+          memberNames[memberKey]=(loan['member_name']??loan['borrower_name']??'عضو').toString();
+          groupedLoans.putIfAbsent(memberKey,()=>[]).add(loan);
+        }
+        final groupedKeys=groupedLoans.keys.toList()..sort((a,b){final ga=a.split('|').first,gb=b.split('|').first;final c=(groupLabels[ga]??'').compareTo(groupLabels[gb]??'');return c!=0?c:(memberNames[a]??'').compareTo(memberNames[b]??'');});
         int sum(List<Map<String,Object?>> a)=>a.fold<int>(0,(n,x)=>n+((x['remaining'] as num?)?.toInt()??0));
+        if(widget.onlyNonMember){
+          final visibleMisc=misc.where(_matchesLoan).toList();
+          return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+            TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی نام، تاریخ، مبلغ یا مانده وام‌گیرنده',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
+            const SizedBox(height:12),
+            Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
+            Text('تعداد: ${faDigits(misc.length.toString())} • جمع مانده: ${money(sum(misc),widget.currency)}',style:const TextStyle(color:Colors.grey)),
+            if(visibleMisc.isEmpty)const ListTile(title:Text('وام غیرعضوی ثبت نشده است.')),
+            ...visibleMisc.map((loan)=>managedCard(loan,false)),
+          ]);
+        }
         return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
           TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی وام‌گیرنده، تاریخ، مبلغ، مانده یا عضو',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
           if(debtConflicts.isNotEmpty)Card(child:ExpansionTile(leading:const Icon(Icons.warning_amber_rounded,color:Colors.deepOrange),title:Text('مغایرت در مانده وام ${debtConflicts.length} عضو'),subtitle:const Text('مانده خلاصه اکسل با جمع ریز سوابق یکسان نیست؛ رقم خلاصه مبنای محاسبه صندوق است.'),children:debtConflicts.map((x)=>ListTile(title:Text((x['member_name']??'عضو').toString()),subtitle:Text('مانده خلاصه: ${money((x['remaining'] as num?)?.toInt()??0,widget.currency)} • جمع ریز: ${money((x['detail_balance'] as num?)?.toInt()??0,widget.currency)}'))).toList())),
@@ -68,12 +90,12 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
             }).toList(),
           )),
           if(query.isEmpty)...[
-          Card(child:ExpansionTile(leading:Icon(Icons.warning_amber_rounded,color:late.isEmpty?Colors.green:Colors.deepOrange),title:Text('وام‌های دارای تأخیر: ${faDigits(lateByMember.length.toString())}'),subtitle:Text('مجموع معوق: ${money(lateTotal,widget.currency)}'),children:lateByMember.isEmpty?[const ListTile(title:Text('قسط معوقی وجود ندارد.'))]:lateByMember.entries.map((entry)=>ExpansionTile(title:Text(entry.key,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(entry.value.length.toString())} قسط معوق'),trailing:Text(money(entry.value.fold<int>(0,(n,x)=>n+(x['unpaid'] as int)),widget.currency)),children:entry.value.map((x)=>ListTile(dense:true,title:Text(x['loan_label']?.toString()??(x['loan_id']=='اکسل'?'قسط وام قدیمی اکسل':'وام شماره ${x['loan_id']}')),subtitle:Text('سررسید ${jalali(DateTime.parse(x['due_date'] as String))}'),trailing:Text(money(x['unpaid'] as int,widget.currency)))).toList())).toList())),
-          Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:Text('وام فعال اعضا: ${faDigits(active.length.toString())}'),subtitle:Text('مانده کل: ${money(sum(active),widget.currency)}'))),
+          Card(child:ExpansionTile(leading:Icon(Icons.warning_amber_rounded,color:late.isEmpty?Colors.green:Colors.deepOrange),title:Text('وام‌های دارای تأخیر: ${faDigits(lateByLoan.length.toString())}'),subtitle:Text('مجموع معوق: ${money(lateTotal,widget.currency)}'),children:lateByLoan.isEmpty?[const ListTile(title:Text('قسط معوقی وجود ندارد.'))]:lateByLoan.entries.map((entry)=>ExpansionTile(title:Text(entry.key,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(entry.value.length.toString())} قسط معوق'),trailing:Text(money(entry.value.fold<int>(0,(n,x)=>n+(x['unpaid'] as int)),widget.currency)),children:entry.value.map((x)=>ListTile(dense:true,title:Text(x['loan_label']?.toString()??(x['loan_id']=='اکسل'?'قسط وام قدیمی اکسل':'وام شماره ${x['loan_id']}')),subtitle:Text('سررسید ${jalali(DateTime.parse(x['due_date'] as String))}'),trailing:Text(money(x['unpaid'] as int,widget.currency)))).toList())).toList())),
+          Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:Text('وام‌های فعال اعضا: ${faDigits(active.length.toString())}'),subtitle:Text('مانده کل: ${money(sum(active),widget.currency)}'))),
           Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('۸۵٪ سرمایه مؤثر و مدت نگهداری، ۱۵٪ خوش‌حسابی'),trailing:const Icon(Icons.chevron_left),onTap:assessMember)),
           const Padding(padding:EdgeInsets.fromLTRB(8,16,8,6),child:Text('وام‌های فعال اعضا • به ترتیب نزدیک‌ترین سررسید',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
           if(active.isEmpty)const ListTile(title:Text('وام فعال اعضا وجود ندارد.')),
-          ...active.map((x)=>x['is_legacy']==true?activeLegacyCard(x):currentLoanCard(x)),
+          ...groupedKeys.map((groupKey){final groupId=groupKey.split('|').first;final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();return Card(child:ExpansionTile(leading:const Icon(Icons.groups_2_outlined),title:Text(groupLabels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(membersInGroup.length.toString())} عضو • ${faDigits(groupLoans.length.toString())} وام فعال'),children:membersInGroup.map((memberKey){final memberLoans=groupedLoans[memberKey]!;return ExpansionTile(title:Text(memberNames[memberKey]??'عضو'),subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),children:memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)).toList());}).toList()));}),
           const Divider(height:28),
           Row(children:[const Expanded(child:Text('وام‌های متفرقه صندوق',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17))),TextButton.icon(onPressed:()=>managedDialog('miscellaneous'),icon:const Icon(Icons.add),label:const Text('افزودن ردیف'))]),
           Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو • جمع مانده: ${money(sum(misc),widget.currency)}',style:const TextStyle(fontSize:12,color:Colors.grey)),
@@ -180,7 +202,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     }
     return out;
   }
-  Widget currentLoanCard(Map<String,Object?> l)=>Card(child:ExpansionTile(leading:const Icon(Icons.account_balance_wallet,color:Colors.green),title:Text('${l['member_name']} • وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('سررسید بعدی: ${_date(l['next_due']?.toString())==null?'نامشخص':jalali(_date(l['next_due']!.toString())!)}'),trailing:Text(money(l['remaining'] as int,widget.currency)),children:(l['installments'] as List<Map<String,Object?>>).map((i){final a=i['amount'] as int,p=i['paid_amount'] as int,d=DateTime.parse(i['due_date'] as String);final status=p>=a?'پرداخت‌شده':d.isBefore(DateTime.now())?'معوق':'سررسیدنشده';return ListTile(title:Text('سررسید ${jalali(d)}'),subtitle:Text('${money(p,widget.currency)} از ${money(a,widget.currency)} • $status'),trailing:p<a?IconButton(icon:const Icon(Icons.payment),onPressed:()=>pay(i)):const Icon(Icons.check_circle,color:Colors.green));}).toList()));
+  Widget currentLoanCard(Map<String,Object?> l,{bool showMember=true})=>Card(child:ExpansionTile(leading:const Icon(Icons.account_balance_wallet,color:Colors.green),title:Text(showMember?'${l['member_name']} • وام شماره ${l['id']}':'وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('سررسید بعدی: ${_date(l['next_due']?.toString())==null?'نامشخص':jalali(_date(l['next_due']!.toString())!)}'),trailing:Text(money(l['remaining'] as int,widget.currency)),children:(l['installments'] as List<Map<String,Object?>>).map((i){final a=i['amount'] as int,p=i['paid_amount'] as int,d=DateTime.parse(i['due_date'] as String);final status=p>=a?'پرداخت‌شده':d.isBefore(DateTime.now())?'معوق':'سررسیدنشده';return ListTile(title:Text('سررسید ${jalali(d)}'),subtitle:Text('${money(p,widget.currency)} از ${money(a,widget.currency)} • $status'),trailing:p<a?IconButton(icon:const Icon(Icons.payment),onPressed:()=>pay(i)):const Icon(Icons.check_circle,color:Colors.green));}).toList()));
   Widget activeLegacyCard(Map<String,Object?> l)=>Card(child:ListTile(leading:const Icon(Icons.history),title:Text((l['member_name']??'عضو').toString()),subtitle:Text(l['is_summary']==true?(l['detail_mismatch']==true?'مانده طبق خلاصه اکسل • مغایرت در ریز سوابق':'مانده طبق خلاصه اکسل'):'سابقه وام اکسل • ${l['issued_at_raw']??'تاریخ نامشخص'}'),trailing:Text(money((l['remaining'] as num?)?.toInt()??0,widget.currency))));
   Widget managedCard(Map<String,Object?> l,bool personal)=>Card(child:ListTile(leading:Icon(personal?Icons.account_balance_wallet:Icons.receipt_long),title:Text((l['borrower_name']??'وام‌گیرنده').toString()),subtitle:Text('اصل: ${money((l['principal'] as num?)?.toInt()??0,widget.currency)} • مانده: ${money((l['remaining'] as num?)?.toInt()??0,widget.currency)} • ${l['issued_at_raw']??''}'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))]),onTap:()=>managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l)));
   Future<void> managedDialog(String kind,{Map<String,Object?>? loan})async{
