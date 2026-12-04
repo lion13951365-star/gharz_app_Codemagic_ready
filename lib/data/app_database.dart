@@ -299,10 +299,23 @@ Future<void> deleteManagedLegacyLoan(int id)async{
  await d.transaction((tx)async{
   final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
   if(rows.isEmpty)return;
+  final loan=rows.first;
   final linked=await tx.query('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
-  for(final row in linked){await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'delete_with_legacy_loan','details':'loan:$id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});}
-  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'delete','details':'borrower:${rows.first['borrower_name']} • principal:${rows.first['principal']} • remaining:${rows.first['remaining']}','created_at':DateTime.now().toIso8601String()});
-  await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+  final hasBase=linked.any((row)=>row['type']=='loan_given'&&((row['period'] as String?)??'').startsWith('managed-legacy-loan:$id'));
+  for(final row in linked){
+   await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'delete_with_legacy_loan','details':'loan:$id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});
+  }
+  if(hasBase){
+   await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+  }else{
+   final remaining=(loan['remaining'] as num?)?.toInt()??0;
+   if(remaining>0){
+    final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);
+    if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+    await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':remaining,'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan-delete:$id','method':'اصلاح حذف وام','note':'بازگشت مانده پس از حذف وام غیرعضو: ${loan['borrower_name']}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+   }
+  }
+  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'delete','details':'borrower:${loan['borrower_name']} • principal:${loan['principal']} • remaining:${loan['remaining']}','created_at':DateTime.now().toIso8601String()});
   await tx.delete('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id]);
  });
 }
