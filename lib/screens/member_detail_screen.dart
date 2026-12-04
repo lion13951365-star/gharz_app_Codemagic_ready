@@ -120,7 +120,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange),
-                    title: const Text('مغایرت در سوابق وام اکسل'),
+                    title: const Text('مغایرت در سوابق وام قبلی'),
                     subtitle: Text(legacyDebtWarnings.map((loan) =>
                       'مانده خلاصه: ${money((loan['remaining'] as num?)?.toInt() ?? 0, widget.currency)} • جمع ریز سوابق: ${money((loan['detail_balance'] as num?)?.toInt() ?? 0, widget.currency)}'
                     ).join('\n')),
@@ -146,7 +146,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                     title: Text('هنوز سابقه وامی برای این عضو ثبت نشده است.'),
                   ),
                 ),
-              if (legacyLoanTotal > 0) Card(child: ListTile(leading: const Icon(Icons.history), title: const Text('جمع کل وام‌های قبلی طبق فایل اکسل'), subtitle: const Text('سوابق قدیمی به‌صورت یک مبلغ تجمیعی نمایش داده می‌شود.'), trailing: Text(money(legacyLoanTotal, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)))),
+              if (legacyLoanTotal > 0) Card(child: ListTile(leading: const Icon(Icons.history), title: const Text('جمع وام‌های قبلی'), subtitle: const Text('سوابق قدیمی به‌صورت یک مبلغ تجمیعی نمایش داده می‌شود.'), trailing: Text(money(legacyLoanTotal, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)))),
               ...history.map(_historyLoanCard),
               const SizedBox(height: 14),
               const Text(
@@ -245,7 +245,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     final now=DateTime.now();
     for(final loan in loans){for(final installment in (loan['installments'] as List<Map<String,Object?>>)){final due=DateTime.tryParse(installment['due_date'] as String);if(due!=null&&due.isBefore(now)&&(installment['paid_amount'] as num)<(installment['amount'] as num))lateInstallments++;}}
     DateTime? scheduleDate(dynamic value){if(value is Map&&value['date']!=null)return parseLegacyDate(value['date'].toString());return parseLegacyDate(value?.toString());}
-    for(final loan in legacyLoans){if(parseLegacyDate(loan['issued_at_raw'] as String?)==null)continue;try{for(final item in jsonDecode((loan['schedule_json'] as String?)??'[]') as List){if(item is! Map||item['due']==null)continue;final due=scheduleDate(item['due']);final paid=scheduleDate(item['paid']);if(paid!=null&&!paid.isAfter(now))continue;if(due!=null&&due.isBefore(now))lateInstallments++;}}catch(_){}}
+    for(final loan in legacyLoans){final issue=parseLegacyDate(loan['issued_at_raw'] as String?);final principal=(loan['principal'] as num?)?.toInt()??0;final remaining=(loan['remaining'] as num?)?.toInt();if(issue==null||remaining==null)continue;lateInstallments+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:now).length;}
 
     return {
       'member': member,
@@ -275,7 +275,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                 ? ((loan['detail_mismatch'] == true)
                     ? 'مانده مبنا: خلاصه اکسل • ریز سوابق با جمع کل مغایرت دارد'
                     : 'مانده مبنا: خلاصه اکسل')
-                : 'پرونده اکسل: ${loan['source_sheet']}')
+                : 'وام ثبت‌شده قبلی')
             : 'وام ثبت‌شده در برنامه'),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
