@@ -351,7 +351,7 @@ class LegacyFundImporter {
   String _dateText(dynamic value) {
     if(value is Map && value['date']!=null)return value['date'].toString();
     final raw=value?.toString().trim()??'';
-    final wrapped=RegExp(r'^\\{date:\\s*([^,}]+)').firstMatch(raw);
+    final wrapped=RegExp(r'^\{date:\s*([^,}]+)').firstMatch(raw);
     return wrapped?.group(1)?.trim()??raw;
   }
 
