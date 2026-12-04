@@ -47,7 +47,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
         final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
         final searchMatches=all.where(_matchesLoan).toList();
-        final debtConflicts=legacy.where((x)=>x['detail_mismatch']==true).toList();
+        
         final groupedLoans=<String,List<Map<String,Object?>>>{};
         final groupLabels=<String,String>{};
         final memberNames=<String,String>{};
@@ -73,7 +73,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
         }
         return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
           TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی وام‌گیرنده، تاریخ، مبلغ، مانده یا عضو',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
-          if(debtConflicts.isNotEmpty)Card(child:ExpansionTile(leading:const Icon(Icons.warning_amber_rounded,color:Colors.deepOrange),title:Text('مغایرت در مانده وام ${debtConflicts.length} عضو'),subtitle:const Text('مانده خلاصه اکسل با جمع ریز سوابق یکسان نیست؛ رقم خلاصه مبنای محاسبه صندوق است.'),children:debtConflicts.map((x)=>ListTile(title:Text((x['member_name']??'عضو').toString()),subtitle:Text('مانده خلاصه: ${money((x['remaining'] as num?)?.toInt()??0,widget.currency)} • جمع ریز: ${money((x['detail_balance'] as num?)?.toInt()??0,widget.currency)}'))).toList())),
+
           if(query.isNotEmpty)FutureBuilder<List<Map<String,Object?>>>(
             future:AppDatabase.instance.members(widget.fundId,includeInactive:true),
             builder:(context,ms){
@@ -98,7 +98,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
           Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('۸۵٪ سرمایه مؤثر و مدت نگهداری، ۱۵٪ خوش‌حسابی'),trailing:const Icon(Icons.chevron_left),onTap:assessMember)),
           const Padding(padding:EdgeInsets.fromLTRB(8,16,8,6),child:Text('وام‌های فعال اعضا • به ترتیب نزدیک‌ترین سررسید',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
           if(active.isEmpty)const ListTile(title:Text('وام فعال اعضا وجود ندارد.')),
-          ...groupedKeys.map((groupKey){final groupId=groupKey.split('|').first;final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();return Card(child:ExpansionTile(leading:const Icon(Icons.groups_2_outlined),title:Text(groupLabels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(membersInGroup.length.toString())} عضو • ${faDigits(groupLoans.length.toString())} وام فعال'),children:membersInGroup.map((memberKey){final memberLoans=groupedLoans[memberKey]!;return ExpansionTile(title:Text(memberNames[memberKey]??'عضو'),subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),children:memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)).toList());}).toList()));}),
+          ...groupedKeys.map((groupKey){final groupId=groupKey.split('|').first;final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();return Card(child:ExpansionTile(initiallyExpanded:true,leading:const Icon(Icons.groups_2_outlined),title:Text(groupLabels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(membersInGroup.length.toString())} عضو • ${faDigits(groupLoans.length.toString())} وام فعال'),children:membersInGroup.map((memberKey){final memberLoans=groupedLoans[memberKey]!;return ExpansionTile(initiallyExpanded:true,title:Text(memberNames[memberKey]??'عضو'),subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),children:memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)).toList());}).toList()));}),
           const Divider(height:28),
           Row(children:[const Expanded(child:Text('وام‌های متفرقه صندوق',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17))),TextButton.icon(onPressed:()=>managedDialog('miscellaneous'),icon:const Icon(Icons.add),label:const Text('افزودن ردیف'))]),
           Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو • جمع مانده: ${money(sum(misc),widget.currency)}',style:const TextStyle(fontSize:12,color:Colors.grey)),
@@ -120,40 +120,26 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     return parseLegacyDate(value?.toString());
   }
   Map<String,Object?> _decorateLegacy(Map<String,Object?> loan){
-    final now=DateTime.now();
-    final hasIssueDate=_dateValue(loan['issued_at_raw'])!=null;
-    final lateRows=<Map<String,Object?>>[];
+    final issue=_dateValue(loan['issued_at_raw']);
+    final principal=(loan['principal'] as num?)?.toInt()??0;
+    final remaining=(loan['remaining'] as num?)?.toInt()??principal;
+    final overdueDates=issue==null?const <DateTime>[]:legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now());
+    final installment=(principal/25).round();
+    final lateRows=overdueDates.asMap().entries.map((entry)=><String,Object?>{
+      'due_date':entry.value.toIso8601String(),'unpaid':installment,'loan_id':loan['id'],
+      'loan_label':loan['loan_label']??'وام قبلی','installment_number':entry.key+1,
+    }).toList();
     DateTime? next;
-    try{
-      final schedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;
-      final overdueCandidates=<Map<String,Object?>>[];
-      var explicitPaidCount=0;
-      for(final item in schedule){
-        if(item is! Map)continue;
-        final due=_dateValue(item['due']);
-        final paid=_dateValue(item['paid']);
-        if(paid!=null&&!paid.isAfter(now)){explicitPaidCount++;continue;}
-        if(due!=null&&(next==null||due.isBefore(next)))next=due;
-        if(hasIssueDate&&due!=null&&due.isBefore(now)){
-          final amount=(item['amount'] as num?)?.toInt()??0;
-          if(amount>0)overdueCandidates.add({'due_date':due.toIso8601String(),'unpaid':amount*(item['unit']=='toman'?1:1000),'loan_id':loan['id'],'loan_label':loan['loan_label']??'وام قدیمی'});
-        }
+    if(issue!=null&&principal>0){
+      final base=(principal/25).round().clamp(1,1<<30);
+      final paidCount=((principal-remaining)~/base).clamp(0,25);
+      for(var i=paidCount+1;i<=25;i++){
+        final month=DateTime(issue.year,issue.month+i,1);
+        final last=DateTime(month.year,month.month+1,0).day;
+        final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
+        if(due.isAfter(DateTime.now())){next=due;break;}
       }
-      overdueCandidates.sort((a,b)=>DateTime.parse(a['due_date'] as String).compareTo(DateTime.parse(b['due_date'] as String)));
-      var inferredPaid=0;
-      if(schedule.any((x)=>x is Map&&x['unit']=='toman')){
-        final principal=(loan['principal'] as num?)?.toInt()??0;
-        final remaining=(loan['remaining'] as num?)?.toInt()??principal;
-        final first=schedule.whereType<Map>().map((x)=>(x['amount'] as num?)?.toInt()??0).firstWhere((x)=>x>0,orElse:()=>0);
-        if(first>0&&principal>remaining){
-          final implied=((principal-remaining)/first).floor();
-          inferredPaid=(implied-explicitPaidCount).clamp(0,overdueCandidates.length).toInt();
-        }
-      }
-      if(inferredPaid>0)overdueCandidates.removeRange(0,inferredPaid);
-      lateRows.addAll(overdueCandidates);
-    }catch(_){}
-    next??=_dateValue(loan['issued_at_raw']);
+    }
     return {...loan,'legacy_overdue':lateRows,'next_due':next?.toIso8601String(),'is_legacy':true};
   }
 
@@ -161,6 +147,8 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     final db=await AppDatabase.instance.database;
     final memberRows=await AppDatabase.instance.members(widget.fundId,includeInactive:true);
     final memberById=<int,Map<String,Object?>>{for(final m in memberRows)(m['id'] as num).toInt():m};
+    final groups=await AppDatabase.instance.groups(widget.fundId);
+    final groupNames=<int,String>{for(final g in groups)(g['id'] as num).toInt():g['name'] as String};
     final currentRows=await db.rawQuery('SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM loans l JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? ORDER BY l.issued_at DESC,l.id DESC',[widget.fundId]);
     final out=<Map<String,Object?>>[];
     for(final loan in currentRows){
@@ -182,7 +170,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
       Map<String,Object?> enriched={...canonical,
         'member_name':member?['name']??canonical['member_name']??canonical['borrower_name'],
         'group_id':member?['group_id'],
-        'group_name':member?['group_name']??'بدون گروه',
+        'group_name':member==null?'بدون گروه':groupNames[(member['group_id'] as num?)?.toInt()]??'بدون گروه',
         'group_color':member?['group_color'],
       };
       if(canonical['is_summary']==true){
@@ -205,9 +193,9 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     }
     return out;
   }
-  Widget currentLoanCard(Map<String,Object?> l,{bool showMember=true})=>Card(child:ExpansionTile(leading:const Icon(Icons.account_balance_wallet,color:Colors.green),title:Text(showMember?'${l['member_name']} • وام شماره ${l['id']}':'وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('سررسید بعدی: ${_date(l['next_due']?.toString())==null?'نامشخص':jalali(_date(l['next_due']!.toString())!)}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money(l['remaining'] as int,widget.currency)),IconButton(tooltip:'مدیریت همه وام‌های عضو',icon:const Icon(Icons.manage_accounts_outlined),onPressed:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberDetailScreen(fundId:widget.fundId,memberId:l['member_id'] as int,currency:widget.currency)));if(mounted){_refresh();widget.onChanged();}})]),children:(l['installments'] as List<Map<String,Object?>>).map((i){final a=i['amount'] as int,p=i['paid_amount'] as int,d=DateTime.parse(i['due_date'] as String);final status=p>=a?'پرداخت‌شده':d.isBefore(DateTime.now())?'معوق':'سررسیدنشده';return ListTile(title:Text('سررسید ${jalali(d)}'),subtitle:Text('${money(p,widget.currency)} از ${money(a,widget.currency)} • $status'),trailing:p<a?IconButton(icon:const Icon(Icons.payment),onPressed:()=>pay(i)):const Icon(Icons.check_circle,color:Colors.green));}).toList()));
-  Widget activeLegacyCard(Map<String,Object?> l)=>Card(child:ListTile(leading:const Icon(Icons.history),title:Text(l['is_summary']==true?'مانده تجمیعی وام‌های قبلی':(l['loan_label'] as String? ?? 'وام قبلی')),subtitle:Text(l['is_summary']==true?(l['detail_mismatch']==true?'طبق خلاصه اکسل • مغایرت با ریز سوابق':'طبق خلاصه اکسل'):'${l['member_name']??l['borrower_name']??'وام‌گیرنده'} • ${l['issued_at_raw']??'تاریخ نامشخص'}'),trailing:Text(money((l['remaining'] as num?)?.toInt()??0,widget.currency))));
-  Widget managedCard(Map<String,Object?> l,bool personal)=>Card(child:ListTile(leading:Icon(personal?Icons.account_balance_wallet:Icons.receipt_long),title:Text((l['borrower_name']??'وام‌گیرنده').toString()),subtitle:Text('اصل: ${money((l['principal'] as num?)?.toInt()??0,widget.currency)} • مانده: ${money((l['remaining'] as num?)?.toInt()??0,widget.currency)} • ${l['issued_at_raw']??''}'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))]),onTap:()=>managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l)));
+  Widget currentLoanCard(Map<String,Object?> l,{bool showMember=true})=>Card(child:ExpansionTile(leading:const Icon(Icons.account_balance_wallet,color:Colors.green),title:Text(showMember?'${l['member_name']} • وام شماره ${l['id']}':'وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('سررسید بعدی: ${_date(l['next_due']?.toString())==null?'نامشخص':jalali(_date(l['next_due']!.toString())!)}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money(l['remaining'] as int,widget.currency)),IconButton(tooltip:'مدیریت همه وام‌های عضو',icon:const Icon(Icons.manage_accounts_outlined),onPressed:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberDetailScreen(fundId:widget.fundId,memberId:l['member_id'] as int,currency:widget.currency)));if(mounted){_refresh();widget.onChanged();}})]),children:[ListTile(leading:const Icon(Icons.payments_outlined),title:const Text('پرداخت چند قسط یکجا'),onTap:()=>payCurrentLoan(l)),...(l['installments'] as List<Map<String,Object?>>).map((i){final a=i['amount'] as int,p=i['paid_amount'] as int,d=DateTime.parse(i['due_date'] as String);final status=p>=a?'پرداخت‌شده':d.isBefore(DateTime.now())?'معوق':'سررسیدنشده';return ListTile(title:Text('سررسید ${jalali(d)}'),subtitle:Text('${money(p,widget.currency)} از ${money(a,widget.currency)} • $status'),trailing:p<a?IconButton(icon:const Icon(Icons.payment),onPressed:()=>pay(i)):const Icon(Icons.check_circle,color:Colors.green));}).toList()]));
+  Widget activeLegacyCard(Map<String,Object?> l)=>Card(child:ListTile(leading:const Icon(Icons.history),title:Text(l['is_summary']==true?'مانده تجمیعی وام‌های قبلی':(l['loan_label'] as String? ?? 'وام قبلی')),subtitle:Text(l['is_summary']==true?'مانده تجمیعی ثبت‌شده':'وام قبلی':'${l['member_name']??l['borrower_name']??'وام‌گیرنده'} • ${l['issued_at_raw']??'تاریخ نامشخص'}'),trailing:Text(money((l['remaining'] as num?)?.toInt()??0,widget.currency))));
+  Widget managedCard(Map<String,Object?> l,bool personal)=>Card(child:ListTile(leading:Icon(personal?Icons.account_balance_wallet:Icons.receipt_long),title:Text((l['borrower_name']??'وام‌گیرنده').toString()),subtitle:Text('اصل: ${money((l['principal'] as num?)?.toInt()??0,widget.currency)} • مانده: ${money((l['remaining'] as num?)?.toInt()??0,widget.currency)} • ${l['issued_at_raw']??''}'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='pay')payManaged(l);if(v=='edit')managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت دریافت قسط')),PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))]),onTap:()=>managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l)));
   Future<void> managedDialog(String kind,{Map<String,Object?>? loan})async{
     final List<dynamic> existingSchedule = () { try { return jsonDecode((loan?['schedule_json'] as String?) ?? '[]') as List<dynamic>; } catch (_) { return <dynamic>[]; } }();
     final n=TextEditingController(text:(loan?['borrower_name'] as String?)??''),p=TextEditingController(text:(loan?['principal'] as num?)?.toInt().toString()??''),r=TextEditingController(text:(loan?['remaining'] as num?)?.toInt().toString()??''),d=TextEditingController(text:(loan?['issued_at_raw'] as String?)??jalali(DateTime.now())),note=TextEditingController(text:(loan?['guarantor_name'] as String?)??''),count=TextEditingController(text:existingSchedule.isNotEmpty?'${existingSchedule.length}':'12');
@@ -215,6 +203,25 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
     int? parseAmount(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
     if(ok==true){final a=parseAmount(p.text),b=parseAmount(r.text),installmentCount=parseAmount(count.text);if(n.text.trim().isEmpty||a==null||b==null||installmentCount==null||installmentCount<1||a<0||b<0||b>a){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ را بررسی کنید؛ مانده نباید از اصل بیشتر باشد.')));}else if(loan==null){final issue=parseLegacyDate(d.text);final schedule=<Map<String,Object?>>[];if(issue!=null){final base=a~/installmentCount,rem=a%installmentCount;for(var i=0;i<installmentCount;i++){final m=DateTime(issue.year,issue.month+i+1,1);final last=DateTime(m.year,m.month+1,0).day;final due=DateTime(m.year,m.month,issue.day>last?last:issue.day);schedule.add({'label':'قسط ${i+1}','amount':base+(i==installmentCount-1?rem:0),'due':due.toIso8601String(),'paid':'','unit':'toman'});}}await AppDatabase.instance.addManagedLegacyLoan(fundId:widget.fundId,borrowerName:n.text,principal:a,remaining:b,issuedAt:d.text,note:note.text,kind:kind,scheduleJson:jsonEncode(schedule));if(mounted)_refresh();widget.onChanged();}else{String? scheduleJson;if(existingSchedule.isEmpty){final issue=parseLegacyDate(d.text);final schedule=<Map<String,Object?>>[];if(issue!=null){final base=a~/installmentCount,rem=a%installmentCount;for(var i=0;i<installmentCount;i++){final m=DateTime(issue.year,issue.month+i+1,1);final last=DateTime(m.year,m.month+1,0).day;final due=DateTime(m.year,m.month,issue.day>last?last:issue.day);schedule.add({'label':'قسط ${i+1}','amount':base+(i==installmentCount-1?rem:0),'due':due.toIso8601String(),'paid':'','unit':'toman'});}}scheduleJson=jsonEncode(schedule);}await AppDatabase.instance.updateManagedLegacyLoan(loan['id'] as int,borrowerName:n.text,principal:a,remaining:b,issuedAt:d.text,note:note.text,scheduleJson:scheduleJson);if(mounted)_refresh();widget.onChanged();}}
     n.dispose();p.dispose();r.dispose();d.dispose();note.dispose();count.dispose();
+  }
+  Future<void> payCurrentLoan(Map<String,Object?> loan)async{
+    final amount=TextEditingController();
+    final total=(loan['remaining'] as num?)?.toInt()??0;
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text('پرداخت چند قسط • \${loan['member_name']??'عضو'}'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده وام: \${money(total,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ پرداخت (حداکثر \${money(total,widget.currency)})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت پرداخت'))]));
+    var raw=amount.text.trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+    final value=int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''));
+    amount.dispose();
+    if(ok==true&&value!=null){try{await AppDatabase.instance.payLoanAmount(loan['id'] as int,value,DateTime.now());if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+  }
+  Future<void> payManaged(Map<String,Object?> loan)async{
+    final principal=(loan['principal'] as num?)?.toInt()??0;
+    final amount=TextEditingController(text:(principal/25).round().toString());
+    final remaining=(loan['remaining'] as num?)?.toInt()??0;
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text('دریافت قسط از \${loan['borrower_name']}'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده: \${money(remaining,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ دریافتی (قسط پایه: \${money((principal/25).round(),widget.currency)})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت دریافت'))]));
+    var raw=amount.text.trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+    final value=int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''));
+    amount.dispose();
+    if(ok==true&&value!=null){try{await AppDatabase.instance.payManagedLegacyLoan(loan['id'] as int,value,DateTime.now());if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
   }
   Future<void> deleteManaged(Map<String,Object?> l)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف وام'),content:Text('«${l['borrower_name']}» حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));if(ok==true){await AppDatabase.instance.deleteManagedLegacyLoan(l['id'] as int);if(mounted)_refresh();widget.onChanged();}}
 
@@ -314,7 +321,7 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
       return;
     }
     final amountController = TextEditingController();
-    final countController = TextEditingController(text: '10');
+    final countController = TextEditingController(text: '25');
     final intervalController = TextEditingController(text: '1');
     final amountsController = TextEditingController();
     var memberId = members.first['id'] as int;
