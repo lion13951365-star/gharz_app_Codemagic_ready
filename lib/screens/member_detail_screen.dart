@@ -244,7 +244,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     var lateInstallments=0;
     final now=DateTime.now();
     for(final loan in loans){for(final installment in (loan['installments'] as List<Map<String,Object?>>)){final due=DateTime.tryParse(installment['due_date'] as String);if(due!=null&&due.isBefore(now)&&(installment['paid_amount'] as num)<(installment['amount'] as num))lateInstallments++;}}
-    for(final loan in legacyLoans){if(parseLegacyDate(loan['issued_at_raw'] as String?)==null)continue;try{for(final item in jsonDecode((loan['schedule_json'] as String?)??'[]') as List){if(item is! Map||item['due']==null||(item['paid']?.toString().trim().isNotEmpty??false))continue;final due=parseLegacyDate(item['due'].toString());if(due!=null&&due.isBefore(now))lateInstallments++;}}catch(_){}}
+    DateTime? scheduleDate(dynamic value){if(value is Map&&value['date']!=null)return parseLegacyDate(value['date'].toString());return parseLegacyDate(value?.toString());}
+    for(final loan in legacyLoans){if(parseLegacyDate(loan['issued_at_raw'] as String?)==null)continue;try{for(final item in jsonDecode((loan['schedule_json'] as String?)??'[]') as List){if(item is! Map||item['due']==null)continue;final due=scheduleDate(item['due']);final paid=scheduleDate(item['paid']);if(paid!=null&&!paid.isAfter(now))continue;if(due!=null&&due.isBefore(now))lateInstallments++;}}catch(_){}}
 
     return {
       'member': member,
@@ -379,8 +380,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   }
 
   Future<void> addMemberLoan() async {
-    final accounts = await AppDatabase.instance.accounts(widget.fundId);
-    final defaultId = accounts.isEmpty ? await AppDatabase.instance.defaultAccountId(widget.fundId) : accounts.first['id'] as int;
+    var accounts = await AppDatabase.instance.accounts(widget.fundId);
+    if(accounts.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accounts=await AppDatabase.instance.accounts(widget.fundId);}
+    final defaultId = accounts.first['id'] as int;
     if (!mounted) return;
     final principal = TextEditingController();
     final count = TextEditingController(text: '10');
