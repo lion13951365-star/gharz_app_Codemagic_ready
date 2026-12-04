@@ -117,12 +117,12 @@ Future<void> deleteLoan(int loanId)async{
   final rows=await tx.query('loans',where:'id=?',whereArgs:[loanId]);
   if(rows.isEmpty)return;
   final loan=rows.first;
-  final linked=await tx.query('transactions',where:'loan_id=?',whereArgs:[loanId]);
+  final linked=await tx.rawQuery("SELECT * FROM transactions WHERE fund_id=? AND member_id=? AND (loan_id=? OR (type='loan_given' AND note LIKE ?) OR (type='loan_payment' AND note=?))",[loan['fund_id'],loan['member_id'],loanId,'وام شماره $loanId - %','پرداخت قسط وام شماره $loanId']);
   for(final row in linked){
    await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'delete_with_loan','details':'loan:$loanId • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});
   }
   await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'delete','details':'member:${loan['member_id']} • principal:${loan['principal']}','created_at':DateTime.now().toIso8601String()});
-  await tx.delete('transactions',where:'loan_id=?',whereArgs:[loanId]);
+  await tx.delete('transactions',where:'fund_id=? AND member_id=? AND (loan_id=? OR (type=? AND note LIKE ?) OR (type=? AND note=?))',whereArgs:[loan['fund_id'],loan['member_id'],loanId,'loan_given','وام شماره $loanId - %','loan_payment','پرداخت قسط وام شماره $loanId']);
   await tx.delete('installments',where:'loan_id=?',whereArgs:[loanId]);
   await tx.delete('loans',where:'id=?',whereArgs:[loanId]);
  });
@@ -158,7 +158,7 @@ Future<void> updateLoan(int loanId,{required int principal,required DateTime iss
    unpaidIndex++;
   }
   await tx.update('loans',{'principal':principal,'issued_at':issuedAt.toIso8601String(),'note':note,'status':unpaid.isEmpty?'closed':'active','installment_count':count},where:'id=?',whereArgs:[loanId]);
-  await tx.update('transactions',{'amount':principal,'date':issuedAt.toIso8601String(),'note':'وام شماره $loanId - $note'},where:'loan_id=? AND type=?',whereArgs:[loanId,'loan_given']);
+  await tx.update('transactions',{'amount':principal,'date':issuedAt.toIso8601String(),'note':'وام شماره $loanId - $note'},where:"fund_id=? AND member_id=? AND type='loan_given' AND (loan_id=? OR note LIKE ?)",whereArgs:[loan['fund_id'],loan['member_id'],loanId,'وام شماره $loanId - %']);
   await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'update','details':'principal:$principal • note:$note','created_at':DateTime.now().toIso8601String()});
  });
 }
