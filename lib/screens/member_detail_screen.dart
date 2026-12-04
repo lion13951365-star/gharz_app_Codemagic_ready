@@ -68,6 +68,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           appBar: AppBar(
             title: Text(member['name'] as String),
             actions: [
+              IconButton(tooltip: 'ثبت وام برای این عضو', onPressed: addMemberLoan, icon: const Icon(Icons.add_business)),
               IconButton(tooltip: 'ثبت واریزی یا اصلاح مانده', onPressed: () => addFinancialEntry(), icon: const Icon(Icons.add_card)),
               IconButton(
                 onPressed: () => edit(member),
@@ -320,6 +321,10 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         subtitle: Text(
           '${date.isEmpty ? 'تاریخ ثبت نشده' : 'تاریخ: $date'} • $status',
         ),
+        trailing: isLegacy ? null : PopupMenuButton<String>(
+          onSelected: (value) { if (value == 'edit') editCurrentLoan(loan); if (value == 'delete') deleteCurrentLoan(loan); },
+          itemBuilder: (_) => const [PopupMenuItem(value: 'edit', child: Text('ویرایش وام')), PopupMenuItem(value: 'delete', child: Text('حذف وام'))],
+        ),
         children: [
           if (principal != null)
             ListTile(
@@ -364,6 +369,96 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         ],
       ),
     );
+  }
+
+  int? _parseMoney(String value) {
+    var raw = value.trim().replaceAll(',', '').replaceAll('٬', '').replaceAll(' ', '');
+    const fa = '۰۱۲۳۴۵۶۷۸۹', ar = '٠١٢٣٤٥٦٧٨٩', en = '0123456789';
+    for (var i = 0; i < 10; i++) { raw = raw.replaceAll(fa[i], en[i]).replaceAll(ar[i], en[i]); }
+    return int.tryParse(raw);
+  }
+
+  Future<void> addMemberLoan() async {
+    final accounts = await AppDatabase.instance.accounts(widget.fundId);
+    final defaultId = accounts.isEmpty ? await AppDatabase.instance.defaultAccountId(widget.fundId) : accounts.first['id'] as int;
+    if (!mounted) return;
+    final principal = TextEditingController();
+    final count = TextEditingController(text: '10');
+    final interval = TextEditingController(text: '1');
+    final note = TextEditingController();
+    var date = DateTime.now();
+    var accountId = defaultId;
+    final ok = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: const Text('ثبت وام برای این عضو'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: principal, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ وام به ${widget.currency}')),
+          TextField(controller: count, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد اقساط')),
+          TextField(controller: interval, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'فاصله اقساط به ماه')),
+          TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات')),
+          DropdownButtonFormField<int>(value: accountId, decoration: const InputDecoration(labelText: 'حساب پرداخت وام'), items: accounts.map((a) => DropdownMenuItem(value: a['id'] as int, child: Text(a['name'] as String))).toList(), onChanged: (v) => setDialogState(() => accountId = v ?? accountId)),
+          OutlinedButton(onPressed: () async { final picked = await showDatePicker(context: dialogContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setDialogState(() => date = picked); }, child: Text('تاریخ وام: ${jalali(date)}')),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')), FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ثبت وام'))],
+      ),
+    ));
+    final amount = _parseMoney(principal.text), installments = _parseMoney(count.text), months = _parseMoney(interval.text);
+    if (ok == true) {
+      if (amount == null || amount <= 0 || installments == null || installments <= 0 || months == null || months <= 0) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مبلغ و تعداد اقساط را درست وارد کنید.')));
+      } else {
+        try {
+          await AppDatabase.instance.addLoan(widget.fundId, widget.memberId, amount, date, installments, months, note.text.trim(), accountId: accountId);
+          if (mounted) setState(() => revision++);
+        } catch (error) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت وام ناموفق بود: $error')));
+        }
+      }
+    }
+    principal.dispose(); count.dispose(); interval.dispose(); note.dispose();
+  }
+
+  Future<void> editCurrentLoan(Map<String, Object?> loan) async {
+    final principal = TextEditingController(text: (loan['principal'] as num).toInt().toString());
+    final note = TextEditingController(text: (loan['note'] as String?) ?? '');
+    var date = DateTime.parse(loan['issued_at'] as String);
+    final ok = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: Text('ویرایش وام شماره ${loan['id']}'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: principal, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'اصل وام به ${widget.currency}')),
+          TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات')),
+          OutlinedButton(onPressed: () async { final picked = await showDatePicker(context: dialogContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setDialogState(() => date = picked); }, child: Text('تاریخ وام: ${jalali(date)}')),
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')), FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ذخیره'))],
+      ),
+    ));
+    final amount = _parseMoney(principal.text);
+    if (ok == true && amount != null) {
+      try {
+        await AppDatabase.instance.updateLoan(loan['id'] as int, principal: amount, issuedAt: date, note: note.text.trim());
+        if (mounted) setState(() => revision++);
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ویرایش وام ناموفق بود: $error')));
+      }
+    }
+    principal.dispose(); note.dispose();
+  }
+
+  Future<void> deleteCurrentLoan(Map<String, Object?> loan) async {
+    final ok = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: const Text('حذف کامل وام'),
+      content: Text('وام شماره ${loan['id']} حذف شود؟ تمام اقساط و تراکنش پرداخت و بازپرداخت همین وام نیز به‌صورت یکپارچه حذف و گردش حساب اصلاح می‌شود.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')), FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف و اصلاح حساب'))],
+    ));
+    if (ok == true) {
+      try {
+        await AppDatabase.instance.deleteLoan(loan['id'] as int);
+        if (mounted) setState(() => revision++);
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حذف وام ناموفق بود: $error')));
+      }
+    }
   }
 
   String _safeJalali(String? value) {
