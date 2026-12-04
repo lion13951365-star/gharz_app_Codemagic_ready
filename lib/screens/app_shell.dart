@@ -9,7 +9,6 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
   builder:(context,s){
     final r=s.data??{};
     final difference=r['difference']??0;
-    final balanced=difference==0;
     return ListView(
       padding:const EdgeInsets.all(16),
       children:[
@@ -95,46 +94,6 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
   },
 );
 
-Future<void> _editFundControl()async{
-  final current=await AppDatabase.instance.fundControlSettings(fundId!);
-  final bank=TextEditingController(text:(current['bank_balance']??0).toString());
-  final unclaimed=TextEditingController(text:(current['unclaimed_adjustment']??0).toString());
-  final ok=await showDialog<bool>(
-    context:context,
-    builder:(x)=>AlertDialog(
-      title:const Text('تنظیم موجودی حساب‌ها و مبالغ کنترلی'),
-      content:SingleChildScrollView(
-        child:Column(
-          mainAxisSize:MainAxisSize.min,
-          children:[
-            TextField(controller:bank,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'موجودی حساب‌های صندوق اصلی ($currency)')),
-            TextField(controller:unclaimed,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'پول‌های بی‌صاحب / تعدیلات ($currency)')),
-          ],
-        ),
-      ),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(x,false),child:const Text('انصراف')),
-        FilledButton(onPressed:()=>Navigator.pop(x,true),child:const Text('ذخیره')),
-      ],
-    ),
-  );
-  int? parse(String value){
-    var normalized=value.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');
-    const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
-    for(var i=0;i<10;i++){normalized=normalized.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
-    return int.tryParse(normalized);
-  }
-  if(ok==true){
-    final b=parse(bank.text),u=parse(unclaimed.text);
-    if(b!=null&&u!=null&&b>=0){
-      await AppDatabase.instance.saveFundControl(fundId!,bankBalance:b,unclaimedAdjustment:u,personalCapital:0);
-      await reload();
-    }else if(mounted){
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مقادیر واردشده معتبر نیستند.')));
-    }
-  }
-  bank.dispose();unclaimed.dispose();
-}
 Future<void> openMisc({int initialTab=0,int? auxiliaryFundId,bool showAllLoans=false})async{
   await Navigator.push(context,MaterialPageRoute(builder:(_)=>MiscellaneousFundsScreen(
     fundId:fundId!,currency:currency,onChanged:reload,
