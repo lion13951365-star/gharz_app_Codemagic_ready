@@ -41,7 +41,7 @@ class PdfReportService {
         padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 9),
         decoration: pw.BoxDecoration(color: pdf.PdfColors.white, border: pw.Border.all(color: border), borderRadius: pw.BorderRadius.circular(7)),
         child: pw.Column(children: [
-          pw.Text(label, style: pw.TextStyle(font: font, fontSize: 17, color: pdf.PdfColor.fromHex('#64748B'))),
+          pw.Text(label, style: pw.TextStyle(font: font, fontSize: 13, color: pdf.PdfColor.fromHex('#64748B'))),
           pw.SizedBox(height: 5),
           pw.Text(value, style: pw.TextStyle(font: font, fontSize: 15, fontWeight: pw.FontWeight.bold, color: teal)),
         ]),
@@ -101,7 +101,7 @@ class PdfReportService {
                   pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
                     pw.Text('گزارش مالی اعضای صندوق', style: pw.TextStyle(font: font, fontSize: 26, fontWeight: pw.FontWeight.bold, color: pdf.PdfColors.white)),
                     pw.SizedBox(height: 3),
-                    pw.Text(groupName, style: pw.TextStyle(font: font, fontSize: 13, color: pdf.PdfColor.fromHex('#D8E6F3'))),
+                    pw.Text(groupName, style: pw.TextStyle(font: font, fontSize: 17, color: pdf.PdfColor.fromHex('#D8E6F3'))),
                     pw.Text(periodLabel, style: pw.TextStyle(font: font, fontSize: 15, color: pdf.PdfColor.fromHex('#D8E6F3'))),
                   ]),
                 ]),
