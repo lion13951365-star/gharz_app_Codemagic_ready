@@ -334,8 +334,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 23)),
-                    Text(periodLabel, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 20)),
+                    Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 19)),
+                    Text(periodLabel, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 16)),
                   ]),
                 ]),
               ),
@@ -357,7 +357,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 decoration: BoxDecoration(color: const Color(0xFFE8F4F3), border: Border.all(color: const Color(0xFFC8E5E3)), borderRadius: BorderRadius.circular(12)),
                 child: const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold)),
-                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: Color(0xFF64748B), fontSize: 19)),
+                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: Color(0xFF64748B), fontSize: 15)),
                 ]),
               ),
             ]),
