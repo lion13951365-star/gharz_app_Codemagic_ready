@@ -297,6 +297,48 @@ Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,requir
   await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'update','details':'principal:$principal • remaining:$remaining • borrower:${borrowerName.trim()}','created_at':DateTime.now().toIso8601String()});
  });
 }
+Future<void> payLoanAmount(int loanId,int amount,DateTime date,{int? accountId})async{
+ final d=await database;
+ final loanRows=await d.query('loans',where:'id=?',whereArgs:[loanId],limit:1);
+ if(loanRows.isEmpty)throw StateError('وام پیدا نشد.');
+ final loan=loanRows.first;
+ final resolvedAccount=accountId??await defaultAccountId(loan['fund_id'] as int);
+ await d.transaction((tx)async{
+  final rows=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
+  final total=rows.fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()));
+  if(amount<=0||amount>total)throw ArgumentError('مبلغ پرداخت باید بیشتر از صفر و حداکثر برابر مانده وام باشد.');
+  var left=amount;
+  for(final row in rows){
+   if(left<=0)break;
+   final due=(row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt();
+   if(due<=0)continue;
+   final paidNow=left<due?left:due;
+   final paid=(row['paid_amount'] as num).toInt()+paidNow;
+   await tx.update('installments',{'paid_amount':paid,'paid_at':paid==(row['amount'] as num).toInt()?date.toIso8601String():null},where:'id=?',whereArgs:[row['id']]);
+   left-=paidNow;
+  }
+  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'loan_id':loanId,'date':date.toIso8601String(),'period':'','method':'پرداخت چند قسط یکجا','note':'پرداخت چند قسط وام شماره $loanId','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
+  final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[loanId])).first['count'] as int;
+  if(open==0)await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[loanId]);
+  await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'bulk_payment','details':'$amount','created_at':DateTime.now().toIso8601String()});
+ });
+}
+Future<void> payManagedLegacyLoan(int id,int amount,DateTime date,{int? accountId})async{
+ final d=await database;
+ await d.transaction((tx)async{
+  final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
+  if(rows.isEmpty)throw StateError('وام پیدا نشد.');
+  final loan=rows.first;
+  final remaining=(loan['remaining'] as num?)?.toInt()??0;
+  if(amount<=0||amount>remaining)throw ArgumentError('مبلغ پرداخت باید بیشتر از صفر و حداکثر برابر مانده وام باشد.');
+  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);
+  final resolvedAccount=accountId??(accounts.isEmpty?null:accounts.first['id']);
+  if(resolvedAccount==null)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+  await tx.update('legacy_loan_records',{'remaining':remaining-amount},where:'id=?',whereArgs:[id]);
+  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'managed-legacy-loan:$id:payment:\${DateTime.now().microsecondsSinceEpoch}','method':'دریافت قسط وام','note':'دریافت قسط از \${loan['borrower_name']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
+  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'payment','details':'$amount • remaining:\${remaining-amount}','created_at':DateTime.now().toIso8601String()});
+ });
+}
 Future<void> deleteManagedLegacyLoan(int id)async{
  final d=await database;
  await d.transaction((tx)async{
