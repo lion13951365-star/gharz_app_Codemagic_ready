@@ -503,17 +503,4 @@ class _ReportsScreenState extends State<ReportsScreen> {
     ),
   );
 
-  DateTime? _reportDate(dynamic value) {
-    if (value is Map && value['date'] != null) return parseLegacyDate(value['date'].toString());
-    return parseLegacyDate(value?.toString());
-  }
-
-  Future<void> exportPng() async {
-    final bytes = await capture.capture(pixelRatio: 2);
-    if (bytes == null) return;
-    final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/sandogh_yar_group_report.png');
-    await file.writeAsBytes(bytes, flush: true);
-    await Share.shareXFiles([XFile(file.path)]);
-  }
 }
