@@ -81,7 +81,7 @@ class _MembersScreenState extends State<MembersScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: Row(
                 children: [
-                  Expanded(child: Text('اعضا: ${members.length} نفر', style: const TextStyle(fontWeight: FontWeight.bold))),
+                  Expanded(child: Text('اعضا: ${faDigits('${members.length}')} نفر', style: const TextStyle(fontWeight: FontWeight.bold))),
                   OutlinedButton.icon(
                     onPressed: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => MemberGroupsScreen(fundId: widget.fundId)));
@@ -115,7 +115,7 @@ class _MembersScreenState extends State<MembersScreen> {
                               child: Icon(Icons.groups_2_outlined, color: color, size: 17),
                             ),
                             title: Text(group['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('${groupMembers.length} عضو'),
+                            subtitle: Text('${faDigits('${groupMembers.length}')} عضو'),
                             children: groupMembers.map((member) => memberTile(member,loanTotals)).toList(),
                           ),
                         );
