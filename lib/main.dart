@@ -73,7 +73,6 @@ class _IntroGateState extends State<IntroGate> {
   @override
   Widget build(BuildContext context) {
     if (finished) return const PinGate();
-    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       body: Container(
         width: double.infinity,
