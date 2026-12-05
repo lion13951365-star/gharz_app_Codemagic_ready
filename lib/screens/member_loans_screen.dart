@@ -119,6 +119,8 @@ class MemberLoansScreen extends StatefulWidget {
 class _MemberLoansScreenState extends State<MemberLoansScreen> {
   late List<Map<String,Object?>> loans;
   String? selectedLoanKey;
+  int? _paymentInstallmentId;
+  final TextEditingController _paymentAmountController=TextEditingController();
   String _loanKey(Map<String,Object?> loan)=>'${loan['history_type']}:${loan['id']}';
 
   @override
@@ -147,7 +149,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final current = <Map<String,Object?>>[];
     for (final loan in currentRows) {
       final rows = await db.query('installments', where:'loan_id=?', whereArgs:[loan['id']], orderBy:'due_date,id');
-      final remaining = rows.fold<int>(0,(sum,row)=>sum+_int(row['amount'])-_int(row['paid_amount']));
+      final remaining = rows.fold<int>(0,(sum,row)=>sum+(_int(row['amount'])-_int(row['paid_amount'])).clamp(0,1<<60));
       current.add({...loan,'remaining':remaining,'installments':rows,'history_type':'app'});
     }
     final oldRows = await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,widget.memberId],orderBy:'source_sheet,source_row');
@@ -240,6 +242,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     );
   }
 
+  Future<void> _recordPayment() async { final id=_paymentInstallmentId; final amount=int.tryParse(_paymentAmountController.text.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim())??0; if(id==null||amount<=0){_message('قسط و مبلغ پرداختی را مشخص کنید.');return;} try{await AppDatabase.instance.payInstallment(id,amount,DateTime.now());_paymentAmountController.clear();await _refresh();_message('پرداخت ثبت شد.');}catch(e){_message('ثبت پرداخت انجام نشد: $e');} }
+
   Widget _header(Map<String,Object?> loan, int index) {
     final isLegacy = loan['history_type']=='legacy';
     final principal = _int(loan['principal']);
@@ -271,55 +275,33 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           _LoanHeaderEditor(loan:loan,currency:widget.currency,onSaved:_refresh),
           if(schedule.isEmpty)
             const Padding(padding:EdgeInsets.all(12),child:Text('برای این وام جدول اقساط ثبت نشده است.'))
-          else
-            SingleChildScrollView(
-              scrollDirection:Axis.horizontal,
-              child:DataTable(
-                headingRowColor:WidgetStateProperty.all(const Color(0xFFEAF2F6)),
-                columns:const [
-                  DataColumn(label:Text('ردیف')),
-                  DataColumn(label:Text('تاریخ سررسید')),
-                  DataColumn(label:Text('مبلغ قسط')),
-                  DataColumn(label:Text('پرداخت‌شده')),
-                  DataColumn(label:Text('تاریخ پرداخت')),
-                  DataColumn(label:Text('مانده قسط')),
-                  DataColumn(label:Text('وضعیت')),
-                  DataColumn(label:Text('ذخیره')),
-                ],
-                rows:List.generate(schedule.length,(i){
-                  final row=schedule[i];
-                  final legacy=isLegacy;
-                  final rawAmount=legacy?_int(row['amount'])*1000:_int(row['amount']);
-                  final rawPaid=legacy?(_legacyDate(row['paid'])==null?0:rawAmount):_int(row['paid_amount']);
-                  final due=legacy?_legacyDate(row['due']):parseLegacyDate(row['due_date']?.toString());
-                  final dateController=TextEditingController(text:legacy?_dateInput(row['due']):(row['due_date']?.toString().split('T').first??''));
-                  final amountController=TextEditingController(text:legacy?' ${_int(row['amount'])}':'$rawAmount');
-                  final outstanding=(rawAmount-rawPaid).clamp(0,1<<60);
-                  final late=due!=null&&due.isBefore(DateTime.now())&&outstanding>0;
-                  final status=outstanding==0?'پرداخت‌شده':late?'معوق':'سررسیدنشده';
-                  return DataRow(cells:[
-                    DataCell(Text(faDigits('${i+1}'))),
-                    DataCell(SizedBox(width:125,child:TextField(controller:dateController,decoration:const InputDecoration(isDense:true,border:OutlineInputBorder(),hintText:'YYYY-MM-DD'),style:const TextStyle(fontSize:12)))),
-                    DataCell(SizedBox(width:105,child:TextField(controller:amountController,keyboardType:TextInputType.number,decoration:const InputDecoration(isDense:true,border:OutlineInputBorder()),style:const TextStyle(fontSize:12)))),
-                    DataCell(Text(money(rawPaid,widget.currency))),
-                    DataCell(Text(legacy?_date(row['paid']):_date(row['paid_at']))),
-                    DataCell(Text(money(outstanding,widget.currency))),
-                    DataCell(Text(status,style:TextStyle(color:late?Colors.red:outstanding==0?Colors.green:Colors.blueGrey))),
-                    DataCell(IconButton(tooltip:'ذخیره تغییرات این قسط',icon:const Icon(Icons.save_outlined),onPressed:(){
-                      final updatedAmount=int.tryParse(amountController.text.replaceAll(' ','').replaceAll(',','').trim());
-                      if(updatedAmount==null){_message('مبلغ قسط معتبر نیست.');return;}
-                      if(legacy){
-                        final next=List<Map<String,Object?>>.from(schedule);
-                        next[i]={...next[i],'due':dateController.text.trim(),'amount':updatedAmount};
-                        _saveLegacySchedule(loan,next);
-                      }else{
-                        _saveCurrentInstallment(loan,row,updatedAmount,dateController.text.trim());
-                      }
-                    })),
-                  ]);
-                }),
-              ),
-            ),
+          else ...[
+            if(!isLegacy&&schedule.any((r)=>_int(r['paid_amount'])<_int(r['amount'])))...[
+              const Text('ثبت پرداخت',style:TextStyle(fontWeight:FontWeight.bold)),
+              Row(children:[
+                Expanded(child:DropdownButtonFormField<int>(value:_paymentInstallmentId??_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['id']),isExpanded:true,decoration:const InputDecoration(labelText:'قسط',border:InputBorder.none),items:schedule.where((r)=>_int(r['paid_amount'])<_int(r['amount'])).map((r)=>DropdownMenuItem(value:_int(r['id']),child:Text('قسط ${schedule.indexOf(r)+1}'))).toList(),onChanged:(v)=>setState(()=>_paymentInstallmentId=v))),
+                const SizedBox(width:8),
+                Expanded(child:TextField(controller:_paymentAmountController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:InputBorder.none))),
+                IconButton(onPressed:_recordPayment,icon:const Icon(Icons.payments_outlined),tooltip:'ثبت پرداخت'),
+              ]),
+              const Divider(height:18),
+            ],
+            const Row(children:[Expanded(flex:1,child:Text('ردیف',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('سررسید',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:3,child:Text('مبلغ قسط',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('وضعیت',style:TextStyle(fontWeight:FontWeight.bold)))]),
+            ...List.generate(schedule.length,(i){
+              final row=schedule[i];final legacy=isLegacy;
+              final amount=legacy?_int(row['amount'])*1000:_int(row['amount']);
+              final paid=legacy?(_legacyDate(row['paid'])==null?0:amount):_int(row['paid_amount']);
+              final due=legacy?_legacyDate(row['due']):parseLegacyDate(row['due_date']?.toString());
+              final open=(amount-paid).clamp(0,1<<60);
+              final late=due!=null&&due.isBefore(DateTime.now())&&open>0;
+              return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
+                Expanded(flex:1,child:Text(faDigits('${i+1}'))),
+                Expanded(flex:2,child:Text(_date(legacy?row['due']:row['due_date']),style:const TextStyle(fontSize:12))),
+                Expanded(flex:3,child:InkWell(onTap:()async{final c=TextEditingController(text:'${_int(row['amount'])}');final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,int.tryParse(c.text.trim())),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;if(legacy){final next=List<Map<String,Object?>>.from(schedule);next[i]={...next[i],'amount':v};_saveLegacySchedule(loan,next);}else{_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');}},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
+                Expanded(flex:2,child:Text(open==0?'پرداخت‌شده':paid>0?'جزئی':late?'معوق':'نشده',style:TextStyle(fontSize:12,color:open==0?Colors.green:paid>0?Colors.orange:late?Colors.red:Colors.blueGrey))),
+              ]));
+            }),
+          ],
           const SizedBox(height:8),
           Text('برای ویرایش هر قسط، تاریخ و مبلغ را در همان ردیف تغییر بده و دکمه ذخیره را بزن.',style:TextStyle(color:Colors.blueGrey.shade600,fontSize:12)),
         ]),
@@ -340,6 +322,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     const SizedBox(height:3),
     Text(value,style:const TextStyle(fontSize:14,fontWeight:FontWeight.w700)),
   ]);
+
+  @override
+  void dispose(){_paymentAmountController.dispose();super.dispose();}
 
   @override
   Widget build(BuildContext context) {
