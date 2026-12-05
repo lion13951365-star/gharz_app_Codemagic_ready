@@ -116,6 +116,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   late List<Map<String,Object?>> loans;
   String? selectedLoanKey;
   int? _paymentInstallmentId;
+  int? _legacyPaymentInstallmentIndex;
   final TextEditingController _paymentAmountController=TextEditingController();
   final TextEditingController _legacyPaymentController=TextEditingController();
   String _loanKey(Map<String,Object?> loan)=>'${loan['history_type']}:${loan['id']}';
@@ -139,6 +140,31 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   String _date(dynamic value) {
     final parsed = _legacyDate(value);
     return parsed == null ? '—' : jalali(parsed);
+  }
+
+  int _legacyRawAmount(dynamic value){
+    if(value is Map && value['cached']!=null)return _legacyRawAmount(value['cached']);
+    if(value is num)return value.toInt();
+    return _parseAmount(value?.toString()??'');
+  }
+
+  List<Map<String,Object?>> _legacySchedule(Map<String,Object?> loan){
+    try{
+      final decoded=jsonDecode((loan['schedule_json'] as String?)??'[]');
+      if(decoded is! List)return <Map<String,Object?>>[];
+      final rows=<Map<String,Object?>>[];
+      for(var i=0;i<decoded.length;i++){
+        final raw=decoded[i];if(raw is! Map)continue;
+        final due=raw['due'];
+        final paid=raw['paid'];
+        final amount=_legacyRawAmount(raw['amount'])*1000;
+        if(amount<=0||_legacyDate(due)==null)continue;
+        final savedPaid=(raw['paid_amount'] as num?)?.toInt();
+        final paidAmount=(savedPaid??(paid==null?0:amount)).clamp(0,amount);
+        rows.add({'legacy_index':i,'due_date':due,'amount':amount,'paid_amount':paidAmount,'paid_at':paid});
+      }
+      return rows;
+    }catch(_){return <Map<String,Object?>>[];}
   }
 
   Future<void> _refresh() async {
@@ -180,6 +206,10 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
 
   int _lateCount(Map<String,Object?> loan) {
     final isLegacy=loan['history_type']=='legacy';
+    if(isLegacy){
+      final rows=_legacySchedule(loan);
+      if(rows.isNotEmpty)return rows.where((r){final due=_legacyDate(r['due_date']);return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
+    }
     final issue=parseLegacyDate((isLegacy?loan['issued_at_raw']:loan['issued_at'])?.toString());
     final principal=_int(loan['principal']);
     final remaining=_int(loan['remaining']);
@@ -226,6 +256,15 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   }
 
   Future<void> _recordPayment() async { final id=_paymentInstallmentId; final amount=_parseAmount(_paymentAmountController.text); if(id==null||amount<=0){_message('قسط و مبلغ پرداختی را مشخص کنید.');return;} try{await AppDatabase.instance.payInstallment(id,amount,DateTime.now());_paymentAmountController.clear();_paymentInstallmentId=null;await _refresh();_message('پرداخت ثبت شد.');}catch(e){_message('ثبت پرداخت انجام نشد: $e');} }
+  Future<void> _recordLegacySchedulePayment(Map<String,Object?> loan)async{
+    final rows=_legacySchedule(loan);
+    final first=rows.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']));
+    final index=_legacyPaymentInstallmentIndex??(first['legacy_index'] as int);
+    final amount=_parseAmount(_legacyPaymentController.text);
+    if(amount<=0){_message('مبلغ پرداختی را وارد کنید.');return;}
+    try{await AppDatabase.instance.payMemberLegacyInstallment(_int(loan['id']),index,amount,DateTime.now());_legacyPaymentController.clear();_legacyPaymentInstallmentIndex=null;await _refresh();_message('پرداخت قسط ثبت شد.');}
+    catch(e){_message('ثبت پرداخت انجام نشد: $e');}
+  }
   Future<void> _recordLegacyPayment(Map<String,Object?> loan)async{
     final amount=_parseAmount(_legacyPaymentController.text);
     if(amount<=0){_message('مبلغ پرداختی را وارد کنید.');return;}
@@ -238,10 +277,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final principal = _int(loan['principal']);
     final remaining = _int(loan['remaining']);
     final issue = isLegacy ? loan['issued_at_raw'] : loan['issued_at'];
-    final schedule = isLegacy ? <Map<String,Object?>>[] : (loan['installments'] as List).cast<Map<String,Object?>>();
-    final late = isLegacy
-      ? _lateCount(loan)
-      : schedule.where((r){final due=parseLegacyDate(r['due_date']?.toString());return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
+    final schedule = isLegacy ? _legacySchedule(loan) : (loan['installments'] as List).cast<Map<String,Object?>>();
+    final late = schedule.where((r){final due=_legacyDate(r['due_date']);return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
     return Card(
       margin:const EdgeInsets.only(bottom:16),
       child:Padding(
@@ -262,7 +299,22 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           ]),
           const Divider(height:24),
           _LoanHeaderEditor(loan:loan,currency:widget.currency,onSaved:_refresh),
-          if(isLegacy&&remaining>0)...[
+          if(isLegacy&&remaining>0&&schedule.isNotEmpty&&schedule.any((r)=>_int(r['paid_amount'])<_int(r['amount'])))...[
+            const Text('ثبت پرداخت قسط',style:TextStyle(fontWeight:FontWeight.bold)),
+            Row(children:[
+              Expanded(child:DropdownButtonFormField<int>(
+                value:_legacyPaymentInstallmentIndex??(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['legacy_index'] as int),
+                isExpanded:true,decoration:const InputDecoration(labelText:'قسط',border:InputBorder.none),
+                items:schedule.where((r)=>_int(r['paid_amount'])<_int(r['amount'])).map((r)=>DropdownMenuItem<int>(value:r['legacy_index'] as int,child:Text('قسط '+faDigits(((r['legacy_index'] as int)+1).toString())))).toList(),
+                onChanged:(v)=>setState(()=>_legacyPaymentInstallmentIndex=v),
+              )),
+              const SizedBox(width:8),
+              Expanded(child:TextField(controller:_legacyPaymentController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:InputBorder.none))),
+              IconButton(onPressed:()=>_recordLegacySchedulePayment(loan),icon:const Icon(Icons.payments_outlined),tooltip:'ثبت پرداخت'),
+            ]),
+            const Divider(height:18),
+          ],
+          if(isLegacy&&remaining>0&&schedule.isEmpty)...[
             const Text('ثبت بازپرداخت وام قبلی',style:TextStyle(fontWeight:FontWeight.bold)),
             Row(children:[Expanded(child:TextField(controller:_legacyPaymentController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:InputBorder.none))),const SizedBox(width:8),FilledButton.icon(onPressed:()=>_recordLegacyPayment(loan),icon:const Icon(Icons.payments_outlined),label:const Text('ثبت پرداخت'))]),
             const Divider(height:18),
@@ -285,13 +337,15 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               final row=schedule[i];
               final amount=_int(row['amount']);
               final paid=_int(row['paid_amount']).clamp(0,amount);
-              final due=parseLegacyDate(row['due_date']?.toString());
+              final due=_legacyDate(row['due_date']);
               final open=(amount-paid).clamp(0,1<<60);
               final late=due!=null&&due.isBefore(DateTime.now())&&open>0;
               return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
                 Expanded(flex:1,child:Text(faDigits('${i+1}'))),
                 Expanded(flex:2,child:Text(_date(row['due_date']),style:const TextStyle(fontSize:12))),
-                Expanded(flex:3,child:InkWell(onTap:()async{final c=TextEditingController(text:faDigits('${_int(row['amount'])}'));final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(c.text)),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
+                Expanded(flex:3,child:isLegacy
+                  ?Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)
+                  :InkWell(onTap:()async{final c=TextEditingController(text:faDigits(_int(row['amount']).toString()));final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(c.text)),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
                 Expanded(flex:2,child:Text(open==0?'پرداخت‌شده':paid>0?'جزئی':late?'معوق':'نشده',style:TextStyle(fontSize:12,color:open==0?Colors.green:paid>0?Colors.orange:late?Colors.red:Colors.blueGrey))),
               ]));
             }),
