@@ -7,10 +7,7 @@ import 'member_detail_screen.dart';
 
 class LoansScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;final bool onlyNonMember;const LoansScreen({super.key,required this.fundId,required this.currency,required this.onChanged,this.onlyNonMember=false});@override State<LoansScreen> createState()=>_LoansScreenState();}
 class _LoansScreenState extends State<LoansScreen>{
-  List<String> _groupedGroupIds(List<String> groupedKeys) =>
-      groupedKeys.map((key)=>key.split('|').first).toSet().toList();
-
-int revision=0;final search=TextEditingController();String query='';late Future<List<Map<String,Object?>>> loansFuture;@override void initState(){super.initState();loansFuture=load();}void _refresh(){if(!mounted)return;setState((){revision++;loansFuture=load();});}
+ int revision=0;final search=TextEditingController();String query='';late Future<List<Map<String,Object?>>> loansFuture;@override void initState(){super.initState();loansFuture=load();}void _refresh(){if(!mounted)return;setState((){revision++;loansFuture=load();});}
   String _normalizeSearch(String value){var v=value.toLowerCase().replaceAll(' ','').replaceAll('‌','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return v;}
   bool _matchesLoan(Map<String,Object?> loan){final q=_normalizeSearch(query);if(q.isEmpty)return true;final values=['member_name','borrower_name','loan_label','source_sheet','issued_at','issued_at_raw','note','guarantor_name','record_kind','id','principal','remaining'].map((k)=>(loan[k]??'').toString());return values.any((v)=>_normalizeSearch(v).contains(q));}
   @override void didUpdateWidget(covariant LoansScreen oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.fundId!=widget.fundId){loansFuture=load();}}
@@ -67,6 +64,8 @@ int revision=0;final search=TextEditingController();String query='';late Future<
           groupedLoans.putIfAbsent(memberKey,()=>[]).add(loan);
         }
         final groupedKeys=groupedLoans.keys.toList()..sort((a,b){final ga=a.split('|').first,gb=b.split('|').first;final c=(groupLabels[ga]??'').compareTo(groupLabels[gb]??'');return c!=0?c:(memberNames[a]??'').compareTo(memberNames[b]??'');});
+        final groupedGroupIds=groupedKeys.map((key)=>key.split('|').first).toSet().toList()
+          ..sort((a,b)=>(groupLabels[a]??'').compareTo(groupLabels[b]??''));
         int sum(List<Map<String,Object?>> a)=>a.fold<int>(0,(n,x)=>n+((x['remaining'] as num?)?.toInt()??0));
         if(widget.onlyNonMember){
           final visibleMisc=misc.where(_matchesLoan).toList();
@@ -106,8 +105,7 @@ int revision=0;final search=TextEditingController();String query='';late Future<
           Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('۸۵٪ سرمایه مؤثر و مدت نگهداری، ۱۵٪ خوش‌حسابی'),trailing:const Icon(Icons.chevron_left),onTap:assessMember)),
           const Padding(padding:EdgeInsets.fromLTRB(8,16,8,6),child:Text('وام‌های فعال اعضا • به ترتیب نزدیک‌ترین سررسید',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
           if(active.isEmpty)const ListTile(title:Text('وام فعال اعضا وجود ندارد.')),
-          ...groupedKeys.map((key)=>key.split('|').first).toSet().toList()..sort((a,b)=>(groupLabels[a]??'').compareTo(groupLabels[b]??'')),
-          ..._groupedGroupIds(groupedKeys).map((groupId){
+          ...groupedGroupIds.map((groupId){
             final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();
             final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();
             return Card(child:ExpansionTile(
