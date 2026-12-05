@@ -28,6 +28,10 @@ jobs:
         run: flutter create --platforms=android --project-name sandogh_yar --org ir.sandogh .
       - name: Remove generated template test
         run: rm -f test/widget_test.dart
+      - name: Prepare SandoghYar app icon
+        run: |
+          mkdir -p assets/images
+          base64 --decode assets/images/sandogh_icon.png.base64 > assets/images/sandogh_icon.png
       - name: Configure Android release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -54,6 +58,7 @@ jobs:
           mkdir -p assets/fonts
           curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabicui/NotoNaskhArabicUI%5Bwght%5D.ttf' -o assets/fonts/NotoNaskhArabicUI.ttf
       - run: flutter pub get
+      - run: dart run flutter_launcher_icons
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --release
