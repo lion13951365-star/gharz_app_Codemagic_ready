@@ -236,7 +236,8 @@ class _LoansScreenState extends State<LoansScreen>{
     if(memberId==null)return;
     final db=await AppDatabase.instance.database;
     final memberRows=await AppDatabase.instance.members(widget.fundId,includeInactive:true);
-    final member=memberRows.where((m)=>(m['id'] as num).toInt()==memberId).firstOrNull;
+    final matches=memberRows.where((m)=>(m['id'] as num).toInt()==memberId).toList();
+    final member=matches.isEmpty?null:matches.first;
     final name=(member?['name']??loan['member_name']??'عضو').toString();
     final currentRows=await db.query('loans',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,memberId],orderBy:'issued_at DESC,id DESC');
     final all=<Map<String,Object?>>[];
