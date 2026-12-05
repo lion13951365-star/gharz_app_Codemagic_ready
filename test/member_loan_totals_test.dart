@@ -13,4 +13,21 @@ void main() {
     expect(totalMemberLoanPrincipal(loans), 1750000);
     expect(totalMemberLoanOutstanding(loans), 650000);
   });
+
+  test('includes settled historical loans and counts paired schedule rows once', () {
+    final source = <String, Object?>{
+      'oldLoans': [
+        {'principal': 500, 'remaining': null},
+        {'principal': 200, 'remaining': 100},
+        {'principal': 300, 'remaining': 0},
+      ],
+      'loanSchedules': [
+        {'principal': 200, 'remaining': 100},
+      ],
+    };
+
+    // 500 old settled + 200 schedule/main pair; the matched main row is not doubled.
+    expect(sourceLifetimeLoanTotal(source), 700000);
+  });
+  });
 }
