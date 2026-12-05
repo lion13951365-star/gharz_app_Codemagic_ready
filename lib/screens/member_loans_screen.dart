@@ -136,13 +136,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     }
     return parseLegacyDate(value?.toString());
   }
-  bool _legacyPaid(dynamic value){
-    if(value==null)return false;
-    if(value is Map)return _legacyDate(value)!=null;
-    final raw=value.toString().trim();
-    if(raw.isEmpty||raw=='-'||raw=='—'||raw=='0')return false;
-    return _legacyDate(raw)!=null;
-  }
   int _parseAmount(String value){var v=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v)??0;}
   String _date(dynamic value) {
     final parsed = _legacyDate(value);
