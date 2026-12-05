@@ -134,10 +134,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     if(value is Map && value['date']!=null) return parseLegacyDate(value['date'].toString());
     return parseLegacyDate(value?.toString());
   }
-  String _dateInput(dynamic value) {
-    if(value is Map && value['date']!=null)return value['date'].toString();
-    return value?.toString()??'';
-  }
   String _date(dynamic value) {
     final parsed = _legacyDate(value);
     return parsed == null ? '—' : jalali(parsed);
