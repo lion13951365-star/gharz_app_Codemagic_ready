@@ -517,8 +517,10 @@ class LegacyFundImporter {
           await tx.update('legacy_loan_records',{
             'loan_label':mainRow?['label']?.toString() ??
                 (schedules.length==1 ? 'وام اصلی' : 'وام اصلی ${scheduleIndex+1}'),
-            'principal':mergedPrincipal==null?null:mergedPrincipal*_multiplier,
-            'remaining':mergedRemaining==null?null:mergedRemaining*_multiplier,
+            'principal':mergedPrincipal==null?null:
+                ((canonicalPrincipal??mainPrincipal)!=null ? mergedPrincipal : mergedPrincipal*_multiplier),
+            'remaining':mergedRemaining==null?null:
+                ((canonicalRemaining??mainRemaining)!=null ? mergedRemaining : mergedRemaining*_multiplier),
             'issued_at_raw':(canonical['issued_at_raw'] as String?)?.isNotEmpty==true
                 ? canonical['issued_at_raw'] : _dateText(schedule['date']),
             'source_row':scheduleRowNumber,
@@ -569,6 +571,69 @@ class LegacyFundImporter {
     });
   }
 
+  Future<void> _normalizeImportedMemberLoanAmounts(Database db,int fundId) async {
+    const markerKey='legacy_member_loan_amount_units_v1';
+    final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
+    if(marker.isNotEmpty)return;
+    final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
+    if(batches.isEmpty)return;
+    final sourceRows=await db.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
+    await db.transaction((tx) async {
+      for(final sourceRow in sourceRows){
+        final decoded=jsonDecode(sourceRow['cells_json'] as String);
+        if(decoded is! Map || decoded['loanSchedules'] is! List || decoded['name']==null)continue;
+        final payload=Map<String,dynamic>.from(decoded);
+        final sheet=(payload['sheet']??sourceRow['sheet_name']).toString();
+        final displayName=payload['name'].toString().trim();
+        final cleanName=displayName.replaceAll(RegExp(r'\\s*\\(\\s*\\d+\\s*سهم\\s*\\)'), '').trim();
+        var members=await tx.query('members',where:'fund_id=? AND note=?',whereArgs:[fundId,'انتقال از برگه «$sheet» در فایل اکسل صندوق'],limit:1);
+        if(members.isEmpty)members=await tx.query('members',where:'fund_id=? AND name=?',whereArgs:[fundId,cleanName],limit:1);
+        if(members.isEmpty)continue;
+        final memberId=(members.first['id'] as num).toInt();
+        final rows=await tx.query('legacy_loan_records',where:"fund_id=? AND member_id=? AND source_sheet=? AND record_kind='legacy'",whereArgs:[fundId,memberId,sheet]);
+        final bySourceRow=<int,Map<String,Object?>>{for(final row in rows)(row['source_row'] as num).toInt():row};
+        final oldLoans=payload['oldLoans'] as List;
+        final matched=<int>{};
+        final schedules=payload['loanSchedules'] as List;
+        for(var i=0;i<schedules.length;i++){
+          final raw=schedules[i];if(raw is! Map)continue;
+          final schedule=Map<String,dynamic>.from(raw);
+          final principal=_number(schedule['principal']);
+          final remaining=_number(schedule['remaining']);
+          int? match;
+          for(var j=0;j<oldLoans.length;j++){
+            if(matched.contains(j)||oldLoans[j] is! Map)continue;
+            final old=oldLoans[j] as Map;
+            if(_number(old['principal'])==principal&&_number(old['remaining'])==remaining){match=j;matched.add(j);break;}
+          }
+          final oldRow=match==null?null:oldLoans[match] as Map;
+          final sourceRow=(schedule['startRow'] as num?)?.toInt()??i+1;
+          final mainRow=(oldRow?['row'] as num?)?.toInt();
+          final record=bySourceRow[sourceRow]??(mainRow==null?null:bySourceRow[mainRow]);
+          if(record==null||principal==null||principal<=0)continue;
+          final id=(record['id'] as num).toInt();
+          final correctPrincipal=principal*_multiplier;
+          final storedPrincipal=(record['principal'] as num?)?.toInt();
+          final changes=<String,Object?>{};
+          if(storedPrincipal!=null&&storedPrincipal>correctPrincipal*100){
+            changes['principal']=correctPrincipal;
+          }
+          if(remaining!=null&&remaining>0){
+            final correctRemaining=remaining*_multiplier;
+            final storedRemaining=(record['remaining'] as num?)?.toInt();
+            if(storedRemaining!=null&&storedRemaining>correctRemaining*100){
+              final paymentRows=await tx.query('transactions',columns:['amount'],where:'fund_id=? AND member_id=? AND period LIKE ?',whereArgs:[fundId,memberId,'member-legacy-loan:$id:payment:%']);
+              final paid=paymentRows.fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
+              changes['remaining']=(correctRemaining-paid).clamp(0,correctPrincipal);
+            }
+          }
+          if(changes.isNotEmpty)await tx.update('legacy_loan_records',changes,where:'id=?',whereArgs:[id]);
+        }
+      }
+      await tx.insert('app_settings',{'key':markerKey,'value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+    });
+  }
+
   Future<void> _repairExistingImport(Database db) async {
     final summaryRows=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_summary'],limit:1);
     if (summaryRows.isEmpty) return;
@@ -576,6 +641,7 @@ class LegacyFundImporter {
     final fundId=(summary['fundId'] as num).toInt();
     final loanModelMarker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_member_loan_model_v1'],limit:1);
     if (loanModelMarker.isEmpty) await _repairImportedMemberLoans(db,fundId);
+    await _normalizeImportedMemberLoanAmounts(db,fundId);
     final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v6'],limit:1);
     if (marker.isNotEmpty) return;
     await db.transaction((tx) async {
