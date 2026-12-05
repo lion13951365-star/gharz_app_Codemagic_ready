@@ -6,7 +6,11 @@ import '../utils/formatters.dart';
 import 'member_detail_screen.dart';
 
 class LoansScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;final bool onlyNonMember;const LoansScreen({super.key,required this.fundId,required this.currency,required this.onChanged,this.onlyNonMember=false});@override State<LoansScreen> createState()=>_LoansScreenState();}
-class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=TextEditingController();String query='';late Future<List<Map<String,Object?>>> loansFuture;@override void initState(){super.initState();loansFuture=load();}void _refresh(){if(!mounted)return;setState((){revision++;loansFuture=load();});}
+class _LoansScreenState extends State<LoansScreen>{
+  List<String> _groupedGroupIds(List<String> groupedKeys) =>
+      groupedKeys.map((key)=>key.split('|').first).toSet().toList();
+
+int revision=0;final search=TextEditingController();String query='';late Future<List<Map<String,Object?>>> loansFuture;@override void initState(){super.initState();loansFuture=load();}void _refresh(){if(!mounted)return;setState((){revision++;loansFuture=load();});}
   String _normalizeSearch(String value){var v=value.toLowerCase().replaceAll(' ','').replaceAll('‌','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return v;}
   bool _matchesLoan(Map<String,Object?> loan){final q=_normalizeSearch(query);if(q.isEmpty)return true;final values=['member_name','borrower_name','loan_label','source_sheet','issued_at','issued_at_raw','note','guarantor_name','record_kind','id','principal','remaining'].map((k)=>(loan[k]??'').toString());return values.any((v)=>_normalizeSearch(v).contains(q));}
   @override void didUpdateWidget(covariant LoansScreen oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.fundId!=widget.fundId){loansFuture=load();}}
@@ -102,7 +106,26 @@ class _LoansScreenState extends State<LoansScreen>{int revision=0;final search=T
           Card(child:ListTile(leading:const Icon(Icons.insights),title:const Text('ارزیابی امتیاز و برآورد وام عضو'),subtitle:const Text('۸۵٪ سرمایه مؤثر و مدت نگهداری، ۱۵٪ خوش‌حسابی'),trailing:const Icon(Icons.chevron_left),onTap:assessMember)),
           const Padding(padding:EdgeInsets.fromLTRB(8,16,8,6),child:Text('وام‌های فعال اعضا • به ترتیب نزدیک‌ترین سررسید',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),
           if(active.isEmpty)const ListTile(title:Text('وام فعال اعضا وجود ندارد.')),
-          ...groupedKeys.map((groupKey){final groupId=groupKey.split('|').first;final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();return Card(child:ExpansionTile(initiallyExpanded:true,leading:const Icon(Icons.groups_2_outlined),title:Text(groupLabels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${faDigits(membersInGroup.length.toString())} عضو • ${faDigits(groupLoans.length.toString())} وام فعال'),children:membersInGroup.map((memberKey){final memberLoans=groupedLoans[memberKey]!;return ExpansionTile(initiallyExpanded:true,title:Text(memberNames[memberKey]??'عضو'),subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),children:memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)).toList());}).toList()));}),
+          ...groupedKeys.map((key)=>key.split('|').first).toSet().toList()..sort((a,b)=>(groupLabels[a]??'').compareTo(groupLabels[b]??'')),
+          ..._groupedGroupIds(groupedKeys).map((groupId){
+            final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();
+            final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();
+            return Card(child:ExpansionTile(
+              initiallyExpanded:true,
+              leading:const Icon(Icons.groups_2_outlined),
+              title:Text(groupLabels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),
+              subtitle:Text('${faDigits(membersInGroup.length.toString())} عضو • ${faDigits(groupLoans.length.toString())} وام فعال'),
+              children:membersInGroup.map((memberKey){
+                final memberLoans=groupedLoans[memberKey]!;
+                return ExpansionTile(
+                  initiallyExpanded:true,
+                  title:Text(memberNames[memberKey]??'عضو'),
+                  subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),
+                  children:memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)).toList(),
+                );
+              }).toList(),
+            ));
+          }),
           const Divider(height:28),
           Row(children:[const Expanded(child:Text('وام‌های متفرقه صندوق',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17))),TextButton.icon(onPressed:()=>managedDialog('miscellaneous'),icon:const Icon(Icons.add),label:const Text('افزودن ردیف'))]),
           Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو • جمع مانده: ${money(sum(misc),widget.currency)}',style:const TextStyle(fontSize:12,color:Colors.grey)),
