@@ -429,11 +429,12 @@ Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,requir
   if(baseRows.isNotEmpty){
    for(final row in linked){await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'rebuild_legacy_loan','details':'loan:$id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});}
    final accountId=baseRows.first['account_id']??(await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[old['fund_id']],orderBy:'is_default DESC,id',limit:1)).first['id'];
-   await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+   final actualPayments=linked.where((row)=>row['type']=='loan_payment'&&!((row['period'] as String?)??'').endsWith(':opening-repayment')).fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
+   await tx.delete('transactions',where:'period=? OR period=?',whereArgs:['managed-legacy-loan:$id:disbursement','managed-legacy-loan:$id:opening-repayment']);
    final issueDate=parseLegacyDate(issuedAt)??DateTime.now();
    final createdAt=DateTime.now().toIso8601String();
    await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_given','amount':principal,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:disbursement','method':'پرداخت وام','note':'پرداخت اصل وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
-   final repaid=principal-remaining;
+   final repaid=(principal-remaining-actualPayments).clamp(0,principal).toInt();
    if(repaid>0)await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_payment','amount':repaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی هنگام ثبت وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
   }else if(old['record_kind']=='legacy'&&(((old['source_sheet'] as String?)??'').replaceAll(' ','').startsWith('شماره4'))){
    await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
