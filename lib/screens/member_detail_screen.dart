@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
@@ -137,6 +138,34 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       orderBy: 'source_sheet,source_row',
     );
     final legacyLoanHistory = legacyLoans.map((row){final issue=parseLegacyDate(row['issued_at_raw'] as String?);final principal=(row['principal'] as num?)?.toInt()??0;final remaining=(row['remaining'] as num?)?.toInt()??principal;final overdue=issue==null?0:legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now()).length;return {...row,'remaining':remaining,'overdue_count':overdue,'history_type':'legacy'};}).toList();
+
+    // وام‌های تسویه‌شده‌ای که در اکسل ستون مانده ندارند، در فهرست وام‌های باز نیستند؛
+    // اما باید از ردیف‌های خام فایل اولیه در مجموع عمر وام‌ها محاسبه شوند.
+    int? sourceLifetimeTotal;
+    final batches = await db.query(
+      'import_batches',
+      where: 'source_key=?',
+      whereArgs: ['fund-imam-hasan-1405-v1'],
+      limit: 1,
+    );
+    if (batches.isNotEmpty) {
+      final sourceRows = await db.query(
+        'imported_source_rows',
+        where: 'batch_id=? AND row_number=0',
+        whereArgs: [batches.first['id']],
+      );
+      for (final sourceRow in sourceRows) {
+        try {
+          final payload = jsonDecode(sourceRow['cells_json'] as String);
+          if (payload is! Map || payload['name'] == null || payload['summary'] is! Map) continue;
+          if (normalizeLoanMemberName(payload['name'].toString()) ==
+              normalizeLoanMemberName(member['name'] as String)) {
+            sourceLifetimeTotal = sourceLifetimeLoanTotal(Map.from(payload));
+            break;
+          }
+        } catch (_) {}
+      }
+    }
     var lateInstallments=0;
     final now=DateTime.now();
     for(final loan in loans){
