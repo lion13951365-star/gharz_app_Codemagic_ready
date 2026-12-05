@@ -86,7 +86,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             _metric('سهم',(totals['share']??0)+(totals['opening_share']??0)-(totals['share_out']??0),'share',transactions,loans,outstandingLoans),
             _metric('پس‌انداز',(totals['opening_saving']??0)+(totals['saving_in']??0)-(totals['saving_out']??0),'saving',transactions,loans,outstandingLoans),
             _metric('بلاعوض',(totals['grant']??0)-(totals['grant_out']??0),'grant',transactions,loans,outstandingLoans),
-            _metric('وام',totalLoanPrincipal,'loan',transactions,allLoans,outstandingLoans,
+            _metric('وام',totalLoanPrincipal,'loan',transactions,allLoans,outstandingLoans,memberName:member['name'] as String,
               subtitle:'مانده بدهی فعلی: ${money(currentLoanDebt,widget.currency)}'),
             const SizedBox(height:8),const Card(child:ListTile(leading:Icon(Icons.info_outline),title:Text('مشاهده جزئیات'),subtitle:Text('برای دیدن گردش‌ها و ریزاطلاعات، بخش موردنظر را انتخاب کنید.'))),
           ]),
@@ -331,12 +331,12 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   }
 
   Widget _detailLine(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Row(children:[SizedBox(width:112,child:Text(label,style:const TextStyle(color:Colors.grey))),Expanded(child:Text(value,style:const TextStyle(fontWeight:FontWeight.w600)))]));
-  Widget _metric(String title,int amount,String section,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans,{String? subtitle})=>Card(child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>_openSection(section,title,transactions,loans,outstandingLoans),child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(width:8),const Icon(Icons.chevron_left,color:Colors.grey)]),if(subtitle!=null)...[const SizedBox(height:6),Text(subtitle,style:const TextStyle(color:Colors.grey,fontSize:12))]]))));
-  Future<void> _openSection(String section,String title,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans)async{
+  Widget _metric(String title,int amount,String section,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans,{String? subtitle,String memberName='عضو'})=>Card(child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>_openSection(section,title,transactions,loans,outstandingLoans,memberName),child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(width:8),const Icon(Icons.chevron_left,color:Colors.grey)]),if(subtitle!=null)...[const SizedBox(height:6),Text(subtitle,style:const TextStyle(color:Colors.grey,fontSize:12))]]))));
+  Future<void> _openSection(String section,String title,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans,String memberName)async{
     if(section=='loan'){
       await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberLoansScreen(
         fundId:widget.fundId,memberId:widget.memberId,
-        memberName: 'عضو',
+        memberName: memberName,
         currency:widget.currency,loans:loans,
       )));
       if(mounted)setState(()=>revision++);
