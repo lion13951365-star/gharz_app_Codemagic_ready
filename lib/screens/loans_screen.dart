@@ -4,6 +4,7 @@ import '../data/app_database.dart';
 import '../services/credit_service.dart';
 import '../utils/formatters.dart';
 import 'member_detail_screen.dart';
+import 'member_loans_screen.dart';
 
 class LoansScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;final bool onlyNonMember;const LoansScreen({super.key,required this.fundId,required this.currency,required this.onChanged,this.onlyNonMember=false});@override State<LoansScreen> createState()=>_LoansScreenState();}
 class _LoansScreenState extends State<LoansScreen>{
@@ -230,19 +231,72 @@ class _LoansScreenState extends State<LoansScreen>{
     }
     return out;
   }
+  Future<void> openMemberLoans(Map<String,Object?> loan)async{
+    final memberId=(loan['member_id'] as num?)?.toInt();
+    if(memberId==null)return;
+    final db=await AppDatabase.instance.database;
+    final memberRows=await AppDatabase.instance.members(widget.fundId,includeInactive:true);
+    final member=memberRows.where((m)=>(m['id'] as num).toInt()==memberId).firstOrNull;
+    final name=(member?['name']??loan['member_name']??'عضو').toString();
+    final currentRows=await db.query('loans',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,memberId],orderBy:'issued_at DESC,id DESC');
+    final all=<Map<String,Object?>>[];
+    for(final current in currentRows){
+      final installments=await db.query('installments',where:'loan_id=?',whereArgs:[current['id']],orderBy:'due_date,id');
+      final remaining=installments.fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()).clamp(0,1<<60).toInt());
+      all.add({...current,'installments':installments,'remaining':remaining,'history_type':'app'});
+    }
+    final legacyRows=await db.query('legacy_loan_records',where:"fund_id=? AND member_id=? AND record_kind='legacy'",whereArgs:[widget.fundId,memberId],orderBy:'source_sheet,source_row');
+    all.addAll(legacyRows.map((row)=>{..._decorateLegacy(row),'history_type':'legacy'}));
+    if(!mounted)return;
+    await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberLoansScreen(
+      fundId:widget.fundId,memberId:memberId,memberName:name,currency:widget.currency,loans:all,
+    )));
+    if(mounted){_refresh();widget.onChanged();}
+  }
+
   Widget currentLoanCard(Map<String,Object?> l,{bool showMember=true}){
-    final installments=l['installments'] as List<Map<String,Object?>>;final principal=(l['principal'] as num?)?.toInt()??0;final remaining=(l['remaining'] as num?)?.toInt()??0;
-    final overdue=installments.where((i){final due=DateTime.tryParse(i['due_date'] as String? ?? '');return due!=null&&due.isBefore(DateTime.now())&&(i['paid_amount'] as num)<(i['amount'] as num);}).length;
+    final installments=l['installments'] as List<Map<String,Object?>>;
+    final principal=(l['principal'] as num?)?.toInt()??0;
+    final remaining=(l['remaining'] as num?)?.toInt()??0;
+    final overdue=installments.where((i){
+      final due=DateTime.tryParse(i['due_date'] as String? ?? '');
+      return due!=null&&due.isBefore(DateTime.now())&&(i['paid_amount'] as num)<(i['amount'] as num);
+    }).length;
     final next=_date(l['next_due']?.toString());
-    return Card(child:ExpansionTile(
+    return Card(child:ListTile(
       leading:const Icon(Icons.account_balance_wallet,color:Colors.green),
-      title:Text(showMember?'${l['member_name']} • وام شماره ${l['id']}':'وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),
+      title:Text(showMember?' ${l['member_name']} • وام شماره ${l['id']}':'وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),
       subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\nمعوق: ${faDigits(overdue.toString())} قسط • سررسید بعدی: ${next==null?'—':jalali(next)}'),
-      trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money(remaining,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),PopupMenuButton<String>(onSelected:(v){if(v=='edit')editCurrentLoan(l);if(v=='delete')deleteCurrentLoan(l);if(v=='member')openMember(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام')),PopupMenuItem(value:'member',child:Text('پرونده عضو'))])]),
-      children:[ListTile(leading:const Icon(Icons.payments_outlined),title:const Text('پرداخت چند قسط یکجا'),onTap:()=>payCurrentLoan(l)),...installments.map((i){final amount=(i['amount'] as num).toInt(),paid=(i['paid_amount'] as num).toInt();final due=DateTime.parse(i['due_date'] as String);final status=paid>=amount?'پرداخت‌شده':due.isBefore(DateTime.now())?'معوق':'سررسیدنشده';return ListTile(title:Text('سررسید ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)} • $status'),trailing:paid<amount?IconButton(icon:const Icon(Icons.payment),onPressed:()=>pay(i)):const Icon(Icons.check_circle,color:Colors.green));})],
+      trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+        Text(money(remaining,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),
+        const SizedBox(width:5),const Icon(Icons.chevron_left),
+      ]),
+      onTap:()=>openMemberLoans(l),
     ));
   }
-  Widget activeLegacyCard(Map<String,Object?> l){final principal=(l['principal'] as num?)?.toInt()??0;final remaining=(l['remaining'] as num?)?.toInt()??0;final overdue=(l['legacy_overdue'] as List<Map<String,Object?>>? ?? const []).length;final date=_dateValue(l['issued_at_raw']);return Card(child:ExpansionTile(leading:const Icon(Icons.history),title:Text(l['loan_label'] as String? ?? 'وام قبلی شماره ${l['id']??''}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${l['member_name']??l['borrower_name']??'عضو'} • اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\n${date==null?'تاریخ ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),trailing:(l['id']==null)?null:PopupMenuButton<String>(onSelected:(v){if(v=='pay')payManaged(l);if(v=='edit')managedDialog('miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت پرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))]),children:[ListTile(title:const Text('اصل وام'),trailing:Text(money(principal,widget.currency))),ListTile(title:const Text('مانده بدهی'),trailing:Text(money(remaining,widget.currency))),ListTile(title:const Text('اقساط معوق'),trailing:Text(faDigits(overdue.toString())))]));}
+  Widget activeLegacyCard(Map<String,Object?> l){
+    final principal=(l['principal'] as num?)?.toInt()??0;
+    final remaining=(l['remaining'] as num?)?.toInt()??0;
+    final overdue=(l['legacy_overdue'] as List<Map<String,Object?>>? ?? const []).length;
+    final date=_dateValue(l['issued_at_raw']);
+    final memberLoan=l['member_id']!=null;
+    if(memberLoan){
+      return Card(child:ListTile(
+        leading:const Icon(Icons.history,color:Colors.teal),
+        title:Text('${l['member_name']??l['borrower_name']??'عضو'} • ${l['loan_label']??'وام قبلی'}',style:const TextStyle(fontWeight:FontWeight.bold)),
+        subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\n${date==null?'تاریخ ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),
+        trailing:const Icon(Icons.chevron_left),
+        onTap:()=>openMemberLoans(l),
+      ));
+    }
+    return Card(child:ExpansionTile(
+      leading:const Icon(Icons.history),
+      title:Text(l['loan_label'] as String? ?? 'وام قبلی شماره ${l['id']??''}',style:const TextStyle(fontWeight:FontWeight.bold)),
+      subtitle:Text('${l['member_name']??l['borrower_name']??'عضو'} • اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\n${date==null?'تاریخ ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),
+      trailing:(l['id']==null)?null:PopupMenuButton<String>(onSelected:(v){if(v=='pay')payManaged(l);if(v=='edit')managedDialog('miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت پرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))]),
+      children:[ListTile(title:const Text('اصل وام'),trailing:Text(money(principal,widget.currency))),ListTile(title:const Text('مانده بدهی'),trailing:Text(money(remaining,widget.currency))),ListTile(title:const Text('اقساط معوق'),trailing:Text(faDigits(overdue.toString())))],
+    ));
+  }
   Widget managedCard(Map<String,Object?> l,bool personal)=>Card(child:ListTile(leading:Icon(personal?Icons.account_balance_wallet:Icons.receipt_long),title:Text((l['borrower_name']??'وام‌گیرنده').toString()),subtitle:Text('اصل: ${money((l['principal'] as num?)?.toInt()??0,widget.currency)} • مانده: ${money((l['remaining'] as num?)?.toInt()??0,widget.currency)} • ${l['issued_at_raw']??''}'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='pay')payManaged(l);if(v=='edit')managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت دریافت قسط')),PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))]),onTap:()=>managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l)));
   Future<void> managedDialog(String kind,{Map<String,Object?>? loan})async{
     final List<dynamic> existingSchedule = () { try { return jsonDecode((loan?['schedule_json'] as String?) ?? '[]') as List<dynamic>; } catch (_) { return <dynamic>[]; } }();
