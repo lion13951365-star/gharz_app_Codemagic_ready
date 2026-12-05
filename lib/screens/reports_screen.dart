@@ -122,6 +122,41 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return total * 1000;
   }
 
+  DateTime? _reportDate(dynamic value) {
+    if (value is Map && value['date'] != null) return parseLegacyDate(value['date'].toString());
+    return parseLegacyDate(value?.toString());
+  }
+
+  int _legacyLateInstallmentCount(Map<String,Object?> loan, DateTime cutoffExclusive) {
+    final rawSchedule = (loan['schedule_json'] as String?) ?? '[]';
+    var parsedDueDates = 0;
+    var lateCount = 0;
+    try {
+      final decoded = jsonDecode(rawSchedule);
+      if (decoded is List) {
+        for (final raw in decoded) {
+          if (raw is! Map) continue;
+          final due = _reportDate(raw['due']);
+          if (due == null) continue;
+          parsedDueDates++;
+          final paid = _reportDate(raw['paid']);
+          if (paid == null && due.isBefore(cutoffExclusive)) lateCount++;
+        }
+      }
+    } catch (_) {}
+    if (parsedDueDates > 0) return lateCount;
+    final issue = parseLegacyDate(loan['issued_at_raw'] as String?);
+    final principal = (loan['principal'] as num?)?.toInt() ?? 0;
+    final remaining = (loan['remaining'] as num?)?.toInt();
+    if (issue == null || principal <= 0 || remaining == null) return 0;
+    return legacyOverdueDueDates(
+      issueDate: issue,
+      principal: principal,
+      remaining: remaining,
+      asOf: cutoffExclusive.subtract(const Duration(milliseconds: 1)),
+    ).length;
+  }
+
   Future<Map<String, Object?>> _loadReportData() async {
     final db = await AppDatabase.instance.database;
     final fundRows = await db.query('funds', where: 'id=?', whereArgs: [widget.fundId], limit: 1);
@@ -215,11 +250,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       }
       var legacyLateCount=0;
       for(final oldLoan in memberLegacyLoans){
-        final issue=parseLegacyDate(oldLoan['issued_at_raw'] as String?);
-        final principal=(oldLoan['principal'] as num?)?.toInt()??0;
-        final remaining=(oldLoan['remaining'] as num?)?.toInt();
-        if(issue==null||remaining==null)continue;
-        legacyLateCount+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:cutoff).length;
+        legacyLateCount += _legacyLateInstallmentCount(oldLoan, cutoffExclusive);
       }
       final lateInstallments=currentLateCount+legacyLateCount;
 
