@@ -150,20 +150,24 @@ class LegacyFundImporter {
         });
 
         final oldLoans = m['oldLoans'] as List<dynamic>;
-        for (final rawLoan in oldLoans) {
-          final l = rawLoan as Map<String,dynamic>;
-          final principal = _number(l['principal']);
-          final remaining = _number(l['remaining']);
-          await _insertLegacyLoan(tx,fundId,memberId,cleanName,l['label']?.toString()??'وام قبلی',
-            principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-            '',sheet,(l['row'] as num).toInt(),'legacy',const []);
-          legacyLoanCount++;
-        }
         final schedules = m['loanSchedules'] as List<dynamic>;
-        for (final rawSchedule in schedules) {
-          final l = rawSchedule as Map<String,dynamic>;
+        final matchedMainRows = <int>{};
+        for (var scheduleIndex = 0; scheduleIndex < schedules.length; scheduleIndex++) {
+          final l = schedules[scheduleIndex] as Map<String,dynamic>;
           final principal = _number(l['principal']);
           final remaining = _number(l['remaining']);
+          int? matchedIndex;
+          for (var i = 0; i < oldLoans.length; i++) {
+            if (matchedMainRows.contains(i)) continue;
+            final mainRow = oldLoans[i] as Map<String,dynamic>;
+            if (_number(mainRow['principal']) == principal &&
+                _number(mainRow['remaining']) == remaining) {
+              matchedIndex = i;
+              matchedMainRows.add(i);
+              break;
+            }
+          }
+          final mainRow = matchedIndex == null ? null : oldLoans[matchedIndex] as Map<String,dynamic>;
           final scheduleRows = (l['installments'] as List<dynamic>).map((x) {
             final row = x as Map<String,dynamic>;
             return <String,dynamic>{
@@ -174,19 +178,38 @@ class LegacyFundImporter {
           final issueDate = _date(l['date']);
           if (issueDate != null && principal != null && principal > 0) {
             await movement('loan_given',principal*_multiplier,issueDate.value,
-              'وام قدیمی واردشده از برگه $sheet؛ تاریخ اصلی: ${l['date']}');
+              'وام ثبت‌شده در برگه $sheet؛ تاریخ اصلی: ${l['date']}');
           }
           for (final installment in scheduleRows) {
             final paidDate = _date(installment['paid']);
             final paidAmount = _number(installment['amount']);
             if (paidDate != null && paidAmount != null && paidAmount > 0) {
               await movement('loan_payment',paidAmount*_multiplier,paidDate.value,
-                'قسط پرداخت‌شده از جدول اکسل؛ وام برگه $sheet؛ تاریخ اصلی: ${installment['paid']}؛ ردیف ${installment['row']}');
+                'قسط پرداخت‌شده وام برگه $sheet؛ تاریخ اصلی: ${installment['paid']}؛ ردیف ${installment['row']}');
             }
           }
-          await _insertLegacyLoan(tx,fundId,memberId,cleanName,'وام با جدول اقساط',
-            principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
+          final label = mainRow?['label']?.toString() ??
+              (schedules.length == 1 ? 'وام اصلی' : 'وام اصلی ${scheduleIndex + 1}');
+          await _insertLegacyLoan(tx,fundId,memberId,cleanName,label,
+            principal==null?null:principal*_multiplier,
+            remaining==null?null:remaining*_multiplier,
             _dateText(l['date']),sheet,(l['startRow'] as num).toInt(),'legacy',scheduleRows);
+          legacyLoanCount++;
+        }
+        // ردیف‌های فعالِ جدول وام که جدول اقساط جداگانه ندارند، وام مستقل‌اند.
+        // ردیف‌های تسویه‌شده (مانده صفر یا فاقد مانده) در سابقه کل وام‌ها می‌مانند،
+        // اما به‌عنوان بدهی فعال وارد فهرست وام‌ها نمی‌شوند.
+        for (var i = 0; i < oldLoans.length; i++) {
+          if (matchedMainRows.contains(i)) continue;
+          final l = oldLoans[i] as Map<String,dynamic>;
+          final principal = _number(l['principal']);
+          final remaining = _number(l['remaining']);
+          if (remaining == null || remaining == 0) continue;
+          await _insertLegacyLoan(tx,fundId,memberId,cleanName,
+            l['label']?.toString() ?? 'وام قبلی',
+            principal == null ? null : principal*_multiplier,
+            remaining*_multiplier,'',sheet,(l['row'] as num).toInt(),
+            'legacy',const []);
           legacyLoanCount++;
         }
       }
@@ -402,11 +425,93 @@ class LegacyFundImporter {
     } catch (_) { return null; }
   }
 
+  Future<void> _repairImportedMemberLoans(Database db, int fundId) async {
+    final batches = await db.query('import_batches',
+      where:'source_key=?',whereArgs:[_sourceKey],limit:1);
+    if (batches.isEmpty) return;
+    final sourceRows = await db.query('imported_source_rows',
+      where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
+    await db.transaction((tx) async {
+      for (final sourceRow in sourceRows) {
+        final decoded = jsonDecode(sourceRow['cells_json'] as String);
+        if (decoded is! Map || decoded['loanSchedules'] is! List ||
+            decoded['oldLoans'] is! List || decoded['name'] == null) continue;
+        final payload = Map<String,dynamic>.from(decoded);
+        final sheet = (payload['sheet'] ?? sourceRow['sheet_name']).toString();
+        final displayName = payload['name'].toString().trim();
+        final cleanName = displayName.replaceAll(RegExp(r'\\s*\\(\\s*\\d+\\s*سهم\\s*\\)'), '').trim();
+        var memberRows = await tx.query('members',
+          where:'fund_id=? AND note=?',whereArgs:[
+            fundId,'انتقال از برگه «$sheet» در فایل اکسل صندوق',
+          ],limit:1);
+        if (memberRows.isEmpty) {
+          memberRows = await tx.query('members',
+            where:'fund_id=? AND name=?',whereArgs:[fundId,cleanName],limit:1);
+        }
+        if (memberRows.isEmpty) continue;
+        final memberId = (memberRows.first['id'] as num).toInt();
+        await tx.delete('legacy_loan_records',
+          where:'fund_id=? AND member_id=? AND source_sheet=? AND record_kind=?',
+          whereArgs:[fundId,memberId,sheet,'legacy']);
+        final oldLoans = payload['oldLoans'] as List;
+        final schedules = payload['loanSchedules'] as List;
+        final matchedMainRows = <int>{};
+        for (var scheduleIndex=0;scheduleIndex<schedules.length;scheduleIndex++) {
+          final raw = schedules[scheduleIndex];
+          if (raw is! Map) continue;
+          final schedule = Map<String,dynamic>.from(raw);
+          final principal = _number(schedule['principal']);
+          final remaining = _number(schedule['remaining']);
+          int? matchedIndex;
+          for (var i=0;i<oldLoans.length;i++) {
+            if (matchedMainRows.contains(i) || oldLoans[i] is! Map) continue;
+            final mainRow = oldLoans[i] as Map;
+            if (_number(mainRow['principal']) == principal &&
+                _number(mainRow['remaining']) == remaining) {
+              matchedIndex=i;
+              matchedMainRows.add(i);
+              break;
+            }
+          }
+          final mainRow = matchedIndex==null ? null : oldLoans[matchedIndex] as Map;
+          final installments = (schedule['installments'] as List? ?? const [])
+              .map((item) => Map<String,dynamic>.from(item as Map)).toList();
+          final label = mainRow?['label']?.toString() ??
+              (schedules.length==1 ? 'وام اصلی' : 'وام اصلی ${scheduleIndex+1}');
+          await _insertLegacyLoan(tx,fundId,memberId,cleanName,label,
+            principal==null?null:principal*_multiplier,
+            remaining==null?null:remaining*_multiplier,
+            _dateText(schedule['date']),sheet,
+            (schedule['startRow'] as num?)?.toInt() ?? scheduleIndex+1,
+            'legacy',installments);
+        }
+        for (var i=0;i<oldLoans.length;i++) {
+          if (matchedMainRows.contains(i) || oldLoans[i] is! Map) continue;
+          final old = oldLoans[i] as Map;
+          final principal = _number(old['principal']);
+          final remaining = _number(old['remaining']);
+          if (remaining == null || remaining == 0) continue;
+          await _insertLegacyLoan(tx,fundId,memberId,cleanName,
+            old['label']?.toString() ?? 'وام قبلی',
+            principal==null?null:principal*_multiplier,
+            remaining*_multiplier,'',sheet,
+            (old['row'] as num?)?.toInt() ?? i+1,'legacy',const []);
+        }
+      }
+      await tx.insert('app_settings',{
+        'key':'legacy_member_loan_model_v1',
+        'value':DateTime.now().toIso8601String(),
+      },conflictAlgorithm:ConflictAlgorithm.replace);
+    });
+  }
+
   Future<void> _repairExistingImport(Database db) async {
     final summaryRows=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_summary'],limit:1);
     if (summaryRows.isEmpty) return;
     final summary=jsonDecode(summaryRows.first['value'] as String) as Map<String,dynamic>;
     final fundId=(summary['fundId'] as num).toInt();
+    final loanModelMarker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_member_loan_model_v1'],limit:1);
+    if (loanModelMarker.isEmpty) await _repairImportedMemberLoans(db,fundId);
     final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v6'],limit:1);
     if (marker.isNotEmpty) return;
     await db.transaction((tx) async {
