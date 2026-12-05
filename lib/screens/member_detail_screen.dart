@@ -150,7 +150,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     final legacyLoanHistory = legacyLoans.map((row){
       final issue=parseLegacyDate(row['issued_at_raw'] as String?);
       final principal=(row['principal'] as num?)?.toInt()??0;
-      final remaining=(row['remaining'] as num?)?.toInt()??principal;
+      final remaining=(row['remaining'] as num?)?.toInt()??0;
       var parsedDates=0;
       var overdue=0;
       if(remaining>0){
