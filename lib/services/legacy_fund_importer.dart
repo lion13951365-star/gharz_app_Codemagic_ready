@@ -528,10 +528,11 @@ class LegacyFundImporter {
           if (scheduleExisting != null && mainExisting != null &&
               (scheduleExisting['id'] as num).toInt() != (mainExisting['id'] as num).toInt()) {
             final duplicateId = (mainExisting['id'] as num).toInt();
-            await tx.update('transactions',{
-              'period':"REPLACE(period,'member-legacy-loan:$duplicateId:','member-legacy-loan:$canonicalId:')",
-            },where:'fund_id=? AND period LIKE ?',
-              whereArgs:[fundId,'member-legacy-loan:$duplicateId:%']);
+            await tx.rawUpdate(
+              'UPDATE transactions SET period=REPLACE(period, ?, ?) WHERE fund_id=? AND period LIKE ?',
+              ['member-legacy-loan:$duplicateId:','member-legacy-loan:$canonicalId:',
+                fundId,'member-legacy-loan:$duplicateId:%'],
+            );
             await tx.update('audit_log',{'entity_id':canonicalId},
               where:'entity=? AND entity_id=?',whereArgs:['member_legacy_loan',duplicateId]);
             await tx.delete('legacy_loan_records',where:'id=?',whereArgs:[duplicateId]);
