@@ -439,7 +439,7 @@ class LegacyFundImporter {
         final payload = Map<String,dynamic>.from(decoded);
         final sheet = (payload['sheet'] ?? sourceRow['sheet_name']).toString();
         final displayName = payload['name'].toString().trim();
-        final cleanName = displayName.replaceAll(RegExp(r'\\s*\\(\\s*\\d+\\s*سهم\\s*\\)'), '').trim();
+        final cleanName = displayName.replaceAll(RegExp(r'\s*\(\s*\d+\s*سهم\s*\)'), '').trim();
         var memberRows = await tx.query('members',
           where:'fund_id=? AND note=?',whereArgs:[
             fundId,'انتقال از برگه «$sheet» در فایل اکسل صندوق',
