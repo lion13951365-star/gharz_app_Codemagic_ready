@@ -113,7 +113,7 @@ class PdfReportService {
             pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
               pw.Text('گزارش مالی اعضای صندوق', textDirection: pw.TextDirection.rtl,
                 style: pw.TextStyle(font: font, fontSize: 28 * scale,
-                  fontWeight: pw.FontWeight.bold, color: navy)),
+                  fontWeight: pw.FontWeight.bold, color: pdf.PdfColors.white)),
               pw.SizedBox(height: 3),
               pw.Text(groupName, textDirection: pw.TextDirection.rtl,
                 style: pw.TextStyle(font: font, fontSize: 19 * scale,
