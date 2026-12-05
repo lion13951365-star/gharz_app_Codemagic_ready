@@ -27,7 +27,7 @@ class _AppShellState extends State<AppShell>{
   else{await db.update('app_settings',{'value':'$value'},where:'key=?',whereArgs:['last_selected_fund_id']);}
   if(!mounted)return;
   final fs=await AppDatabase.instance.funds();
-  setState(()=>{fundId=value,currency:fs.firstWhere((f)=>f['id']==value)['currency'] as String,revision++});
+  setState((){fundId=value;currency=fs.firstWhere((f)=>f['id']==value)['currency'] as String;revision++;});
  }
  @override void initState(){super.initState();reload();}
 @override Widget build(BuildContext context){if(fundId==null)return const Scaffold(body:Center(child:CircularProgressIndicator()));final pages=[dashboard(),MembersScreen(fundId:fundId!,currency:currency,onChanged:reload),TransactionsScreen(fundId:fundId!,currency:currency,onChanged:reload),LoansScreen(fundId:fundId!,currency:currency,onChanged:reload),ToolsScreen(fundId:fundId!,onChanged:reload)];return Scaffold(appBar:AppBar(title:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('صندوق‌یار',style:TextStyle(fontWeight:FontWeight.w900,fontSize:21)),Text('مدیریت شفاف صندوق‌های شما',style:TextStyle(fontSize:11,color:Colors.grey))]),actions:[IconButton(onPressed:reload,icon:const Icon(Icons.refresh))]),body:IndexedStack(index:tab,children:pages),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const[NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'اعضا'),NavigationDestination(icon:Icon(Icons.receipt_long_outlined),label:'تراکنش'),NavigationDestination(icon:Icon(Icons.account_balance_outlined),label:'وام‌ها'),NavigationDestination(icon:Icon(Icons.settings_outlined),label:'ابزارها')]));}
