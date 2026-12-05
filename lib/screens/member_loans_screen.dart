@@ -30,6 +30,17 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
     note=TextEditingController(text:(legacy?widget.loan['guarantor_name']:widget.loan['note'])?.toString()??'');
   }
 
+  @override
+  void didUpdateWidget(covariant _LoanHeaderEditor oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.loan['id']!=widget.loan['id']||oldWidget.loan['principal']!=widget.loan['principal']||oldWidget.loan['remaining']!=widget.loan['remaining']||oldWidget.loan['issued_at']!=widget.loan['issued_at']||oldWidget.loan['issued_at_raw']!=widget.loan['issued_at_raw']){
+      principal.text='${(widget.loan['principal'] as num?)?.toInt()??0}';
+      remaining.text='${(widget.loan['remaining'] as num?)?.toInt()??0}';
+      date.text=(legacy?widget.loan['issued_at_raw']:widget.loan['issued_at'])?.toString().split('T').first??'';
+      note.text=(legacy?widget.loan['guarantor_name']:widget.loan['note'])?.toString()??'';
+    }
+  }
+
   Future<void> save()async{
     final p=_value(principal.text),r=_value(remaining.text);
     final d=parseLegacyDate(date.text);
