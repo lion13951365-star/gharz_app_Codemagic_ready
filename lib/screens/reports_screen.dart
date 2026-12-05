@@ -142,7 +142,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
           if (due == null) continue;
           parsedDueDates++;
           final paid = _reportDate(raw['paid']);
-          if (paid == null && due.isBefore(cutoffExclusive)) lateCount++;
+          final rawAmount = raw['amount'];
+          final factor = raw['unit'] == 'toman' ? 1 : 1000;
+          final amount = (rawAmount is num ? rawAmount.toInt() : _sourceNumber(rawAmount) ?? 0) * factor;
+          final paidAmount = (raw['paid_amount'] as num?)?.toInt() ?? (paid == null ? 0 : amount);
+          if (paidAmount < amount && due.isBefore(cutoffExclusive)) lateCount++;
         }
       }
     } catch (_) {}
