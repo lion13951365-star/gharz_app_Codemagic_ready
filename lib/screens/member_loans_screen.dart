@@ -194,9 +194,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));
   }
 
-  Widget _editableCell(String value, TextEditingController controller, {double width=110}) =>
-    SizedBox(width:width,child:TextField(controller:controller,keyboardType:TextInputType.number,decoration:const InputDecoration(isDense:true,border:OutlineInputBorder(),contentPadding:EdgeInsets.symmetric(horizontal:7,vertical:8))));
-
   int _lateCount(Map<String,Object?> loan) {
     final isLegacy=loan['history_type']=='legacy';
     final schedule=isLegacy?_legacyRows(loan):(loan['installments'] as List).cast<Map<String,Object?>>();
