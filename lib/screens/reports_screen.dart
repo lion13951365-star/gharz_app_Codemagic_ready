@@ -74,7 +74,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
+  bool _capturingExport=false;
   double get _exportScale => (ThemeSettings.fontScale.value.clamp(1.0, 1.7) * 1.15).toDouble();
+  double get _previewScale => _capturingExport ? _exportScale : ThemeSettings.fontScale.value.clamp(1.0, 1.7).toDouble();
 
   int? _sourceNumber(dynamic value) {
     if (value is num) return value.toInt();
@@ -337,7 +339,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(title, style: TextStyle(color: const Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 19 * _exportScale)),
+          Text(title, style: TextStyle(color: const Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 19 * _previewScale)),
           const SizedBox(height: 8),
           Text(value, textAlign: TextAlign.right, style: TextStyle(color: const Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 23 * _exportScale)),
         ]),
@@ -356,7 +358,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     ),
     child: Text(value, textAlign: TextAlign.center, style: TextStyle(
-      fontSize: (header ? 20.0 : 19.0) * _exportScale,
+      fontSize: (header ? 20.0 : 19.0) * _previewScale,
       fontWeight: header || bold ? FontWeight.bold : FontWeight.w600,
       color: const Color(0xFF192F50),
     )),
@@ -582,7 +584,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
 
   Future<void> exportPng() async {
+    if(mounted)setState(()=>_capturingExport=true);
+    await WidgetsBinding.instance.endOfFrame;
     final bytes = await capture.capture(pixelRatio: 2);
+    if(mounted)setState(()=>_capturingExport=false);
     if (bytes == null) return;
     final directory = await getTemporaryDirectory();
     final file = File('${directory.path}/sandogh_yar_group_report.png');
