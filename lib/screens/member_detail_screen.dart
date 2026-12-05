@@ -336,7 +336,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     if(section=='loan'){
       await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberLoansScreen(
         fundId:widget.fundId,memberId:widget.memberId,
-        memberName: (await AppDatabase.instance.member(widget.memberId))?['name']?.toString() ?? 'عضو',
+        memberName: 'عضو',
         currency:widget.currency,loans:loans,
       )));
       if(mounted)setState(()=>revision++);
