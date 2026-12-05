@@ -195,16 +195,14 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         } catch (_) {}
       }
     }
-    // معوقات وام‌های جاری از جدول واقعی اقساط وام محاسبه می‌شود، نه تخمین ۲۵ قسطی.
+    // معوقات بر اساس فرمول اکسل: ۲۵ قسط، اولین سررسید ماه بعد و کسر اقساط پرداخت‌شده از مانده.
     var lateInstallments=0;
-    final now=DateTime.now();
+    final asOf=DateTime.now();
     for(final loan in loans){
-      final installments=loan['installments'] as List<Map<String,Object?>>;
-      lateInstallments+=installments.where((row){
-        final due=DateTime.tryParse(row['due_date'] as String? ?? '');
-        return due!=null&&due.isBefore(now)&&
-          ((row['paid_amount'] as num?)?.toInt()??0)<((row['amount'] as num?)?.toInt()??0);
-      }).length;
+      final issue=parseLegacyDate(loan['issued_at'] as String?);
+      final principal=(loan['principal'] as num?)?.toInt()??0;
+      final remaining=(loan['remaining'] as num?)?.toInt()??principal;
+      if(issue!=null&&principal>0){lateInstallments+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:asOf).length;}
     }
     for(final loan in legacyLoanHistory){lateInstallments+=(loan['overdue_count'] as int?)??0;}
 
