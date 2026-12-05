@@ -193,7 +193,59 @@ Future<void> updateMemberLegacyLoanSchedule(int id,{required String scheduleJson
   await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'schedule_update','details':'remaining:$remaining','created_at':DateTime.now().toIso8601String()});
  });
 }
-Future<void> payInstallment(int id,int amount,DateTime date,{int? accountId})async{final db=await database;final preRows=await db.query('installments',where:'id=?',whereArgs:[id]);if(preRows.isEmpty)throw StateError('قسط پیدا نشد');final pre=preRows.first;final preLoanRows=await db.query('loans',where:'id=?',whereArgs:[pre['loan_id']]);if(preLoanRows.isEmpty)throw StateError('وام مربوط به قسط پیدا نشد');final preLoan=preLoanRows.first;final resolvedAccount=accountId??await defaultAccountId(preLoan['fund_id'] as int);await db.transaction((tx)async{final rows=await tx.query('installments',where:'id=?',whereArgs:[id]);if(rows.isEmpty)throw StateError('قسط پیدا نشد');final r=rows.first;final due=(r['amount'] as int)-(r['paid_amount'] as int);if(amount<=0||due<=0)throw ArgumentError('این قسط تسویه شده یا مبلغ پرداختی نامعتبر است');final paid=(r['paid_amount'] as int)+amount;await tx.update('installments',{'paid_amount':paid,'paid_at':paid>=(r['amount'] as int)?date.toIso8601String():null},where:'id=?',whereArgs:[id]);final loan=(await tx.query('loans',where:'id=?',whereArgs:[r['loan_id']])).first;await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'loan_id':loan['id'],'date':date.toIso8601String(),'period':'','method':'پرداخت قسط','note':'پرداخت قسط وام شماره ${r['loan_id']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[r['loan_id']])).first['count'] as int;if(open==0){await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[r['loan_id']]);}await tx.insert('audit_log',{'entity':'installment','entity_id':id,'action':'payment','details':'$amount','created_at':DateTime.now().toIso8601String()});});}
+Future<void> ensureMemberLoanInstallments(int fundId,int memberId)async{
+ final d=await database;
+ await d.transaction((tx)async{
+  final loans=await tx.query('loans',where:'fund_id=? AND member_id=?',whereArgs:[fundId,memberId],orderBy:'issued_at,id');
+  for(final loan in loans){
+   final loanId=(loan['id'] as num).toInt();
+   var rows=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
+   if(rows.isEmpty){
+    final principal=(loan['principal'] as num?)?.toInt()??0;
+    final count=(loan['installment_count'] as num?)?.toInt()??0;
+    final interval=(loan['interval_months'] as num?)?.toInt()??1;
+    final issue=DateTime.tryParse((loan['issued_at']??'').toString());
+    if(principal>0&&count>0&&interval>0&&issue!=null){
+     final base=principal~/count,rem=principal%count;
+     for(var i=0;i<count;i++){
+      final month=DateTime(issue.year,issue.month+(i+1)*interval,1);
+      final last=DateTime(month.year,month.month+1,0).day;
+      final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
+      await tx.insert('installments',{'loan_id':loanId,'due_date':due.toIso8601String(),'amount':base+(i==count-1?rem:0),'paid_amount':0});
+     }
+     rows=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
+    }
+   }
+   final payments=await tx.query('transactions',where:"loan_id=? AND type='loan_payment'",whereArgs:[loanId],orderBy:'date,id');
+   if(payments.isEmpty||rows.isEmpty)continue;
+   var paymentIndex=0;
+   var paymentLeft=(payments.first['amount'] as num?)?.toInt()??0;
+   var lastPaymentDate=(payments.first['date']??'').toString();
+   for(final installment in rows){
+    final amount=(installment['amount'] as num?)?.toInt()??0;
+    var allocated=0;
+    var paidAt='';
+    while(allocated<amount&&paymentIndex<payments.length){
+     if(paymentLeft<=0){
+      paymentIndex++;
+      if(paymentIndex>=payments.length)break;
+      paymentLeft=(payments[paymentIndex]['amount'] as num?)?.toInt()??0;
+      lastPaymentDate=(payments[paymentIndex]['date']??'').toString();
+      continue;
+     }
+     final take=(amount-allocated)<paymentLeft?(amount-allocated):paymentLeft;
+     allocated+=take;
+     paymentLeft-=take;
+     paidAt=lastPaymentDate;
+    }
+    await tx.update('installments',{'paid_amount':allocated,'paid_at':allocated>=amount&&allocated>0?paidAt:null},where:'id=?',whereArgs:[installment['id']]);
+   }
+   final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[loanId])).first['count'] as int;
+   await tx.update('loans',{'status':open==0?'closed':'active'},where:'id=?',whereArgs:[loanId]);
+  }
+ });
+}
+Future<void> payInstallment(int id,int amount,DateTime date,{int? accountId})async{final db=await database;final preRows=await db.query('installments',where:'id=?',whereArgs:[id]);if(preRows.isEmpty)throw StateError('قسط پیدا نشد');final pre=preRows.first;final preLoanRows=await db.query('loans',where:'id=?',whereArgs:[pre['loan_id']]);if(preLoanRows.isEmpty)throw StateError('وام مربوط به قسط پیدا نشد');final preLoan=preLoanRows.first;final resolvedAccount=accountId??await defaultAccountId(preLoan['fund_id'] as int);await db.transaction((tx)async{final rows=await tx.query('installments',where:'id=?',whereArgs:[id]);if(rows.isEmpty)throw StateError('قسط پیدا نشد');final r=rows.first;final due=(r['amount'] as int)-(r['paid_amount'] as int);if(amount<=0||due<=0||amount>due)throw ArgumentError('مبلغ پرداختی باید بیشتر از صفر و حداکثر برابر مانده همین قسط باشد.');final paid=(r['paid_amount'] as int)+amount;await tx.update('installments',{'paid_amount':paid,'paid_at':paid>=(r['amount'] as int)?date.toIso8601String():null},where:'id=?',whereArgs:[id]);final loan=(await tx.query('loans',where:'id=?',whereArgs:[r['loan_id']])).first;await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'loan_id':loan['id'],'date':date.toIso8601String(),'period':'','method':'پرداخت قسط','note':'پرداخت قسط وام شماره ${r['loan_id']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[r['loan_id']])).first['count'] as int;if(open==0){await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[r['loan_id']]);}await tx.insert('audit_log',{'entity':'installment','entity_id':id,'action':'payment','details':'$amount','created_at':DateTime.now().toIso8601String()});});}
 
 
 Future<int> totalLoansIssued(int fundId)async{
