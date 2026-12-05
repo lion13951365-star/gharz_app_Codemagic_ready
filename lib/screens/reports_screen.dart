@@ -248,7 +248,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           final due=DateTime.tryParse(row['due_date'] as String? ?? '');
           final amount=(row['amount'] as num?)?.toInt()??0;
           final paid=(row['paid_amount'] as num?)?.toInt()??0;
-          return due!=null&&due.isBefore(cutoff)&&paid<amount;
+          return due!=null&&due.isBefore(cutoffExclusive)&&paid<amount;
         }).length;
       }
       var legacyLateCount=0;
