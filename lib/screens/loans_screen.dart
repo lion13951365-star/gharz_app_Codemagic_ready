@@ -163,7 +163,7 @@ class _LoansScreenState extends State<LoansScreen>{
   Map<String,Object?> _decorateLegacy(Map<String,Object?> loan){
     final issue=_dateValue(loan['issued_at_raw']);
     final principal=(loan['principal'] as num?)?.toInt()??0;
-    final remaining=(loan['remaining'] as num?)?.toInt()??principal;
+    final remaining=(loan['remaining'] as num?)?.toInt()??0;
     final lateRows=<Map<String,Object?>>[];
     DateTime? next;
     if(remaining<=0)return {...loan,'legacy_overdue':lateRows,'next_due':null,'is_legacy':true};
