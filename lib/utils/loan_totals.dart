@@ -12,6 +12,9 @@ int totalMemberLoanPrincipal(Iterable<Map<String, Object?>> loans) {
 int totalMemberLoanOutstanding(Iterable<Map<String, Object?>> loans) {
   return loans.fold<int>(
     0,
-    (sum, loan) => sum + ((loan['remaining'] as num?)?.toInt() ?? 0).clamp(0, 1 << 62),
+    (sum, loan) {
+      final remaining = (loan['remaining'] as num?)?.toInt() ?? 0;
+      return sum + (remaining > 0 ? remaining : 0);
+    },
   );
 }
