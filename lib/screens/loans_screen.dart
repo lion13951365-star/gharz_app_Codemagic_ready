@@ -381,7 +381,7 @@ class _LoansScreenState extends State<LoansScreen>{
   Future<void> settleLegacy(Map<String,Object?> loan)async{
     final remaining=(loan['remaining'] as num?)?.toInt()??0;
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تسویه کامل وام'),content:Text('مانده ${money(remaining,widget.currency)} به‌عنوان بازپرداخت کامل ثبت شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))]));
-    if(ok==true){try{if(remaining>0){if(loan['member_id']!=null)await AppDatabase.instance.payMemberLegacyLoan(loan['id'] as int,remaining,DateTime.now());else await AppDatabase.instance.payManagedLegacyLoan(loan['id'] as int,remaining,DateTime.now());}if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
+    if(ok==true){try{if(remaining>0){await AppDatabase.instance.settleLegacyLoan(loan['id'] as int,DateTime.now());}if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
   }
   Future<void> payManagedInstallment(Map<String,Object?> loan,Map<String,Object?> installment)async{
     final remaining=(installment['amount'] as int)-(installment['paid_amount'] as int);
