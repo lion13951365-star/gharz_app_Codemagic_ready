@@ -29,7 +29,7 @@ class PdfReportService {
       alignment: pw.Alignment.center,
       child: pw.Text(value, textDirection: pw.TextDirection.rtl,
         textAlign: pw.TextAlign.center,
-        style: pw.TextStyle(font: font, fontSize: 20 * scale,
+        style: pw.TextStyle(font: font, fontSize: 22 * scale,
           fontWeight: pw.FontWeight.bold, color: navy)),
     );
     pw.Widget dataCell(String value, {bool bold = false, double size = 17}) => pw.Container(
@@ -37,7 +37,7 @@ class PdfReportService {
       alignment: pw.Alignment.center,
       child: pw.Text(value, textDirection: pw.TextDirection.rtl,
         textAlign: pw.TextAlign.center,
-        style: pw.TextStyle(font: font, fontSize: (size + 2) * scale,
+        style: pw.TextStyle(font: font, fontSize: (size + 4) * scale,
           fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal, color: navy)),
     );
     pw.Widget summaryCard(String label, String value) => pw.Expanded(
@@ -49,11 +49,11 @@ class PdfReportService {
           borderRadius: pw.BorderRadius.circular(7)),
         child: pw.Column(children: [
           pw.Text(label, textDirection: pw.TextDirection.rtl,
-            style: pw.TextStyle(font: font, fontSize: 19 * scale,
+            style: pw.TextStyle(font: font, fontSize: 21 * scale,
               color: pdf.PdfColor.fromHex('#64748B'))),
           pw.SizedBox(height: 5),
           pw.Text(value, textDirection: pw.TextDirection.rtl,
-            style: pw.TextStyle(font: font, fontSize: 18 * scale,
+            style: pw.TextStyle(font: font, fontSize: 20 * scale,
               fontWeight: pw.FontWeight.bold, color: teal)),
         ]),
       ),
