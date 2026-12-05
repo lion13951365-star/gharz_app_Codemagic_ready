@@ -18,3 +18,57 @@ int totalMemberLoanOutstanding(Iterable<Map<String, Object?>> loans) {
     },
   );
 }
+
+/// خواندن عددهای ذخیره‌شده در فایل اکسل واردشده؛ بعضی سلول‌ها مقدار cached دارند.
+int? sourceLoanNumber(dynamic value) {
+  if (value is num) return value.toInt();
+  if (value is Map && value['cached'] != null) {
+    return sourceLoanNumber(value['cached']);
+  }
+  if (value is String) {
+    return int.tryParse(value.replaceAll(',', '').replaceAll('٬', '').trim());
+  }
+  return null;
+}
+
+/// مجموع عمر وام‌های فایل اولیه؛ جدول وام و جدول اقساط یک وام فقط یک بار شمرده می‌شوند.
+int sourceLifetimeLoanTotal(Map payload) {
+  final oldLoans = payload['oldLoans'] is List ? payload['oldLoans'] as List : const [];
+  final schedules = payload['loanSchedules'] is List ? payload['loanSchedules'] as List : const [];
+  final matchedOldRows = <int>{};
+  var total = 0;
+  for (final rawSchedule in schedules) {
+    if (rawSchedule is! Map) continue;
+    final principal = sourceLoanNumber(rawSchedule['principal']);
+    final remaining = sourceLoanNumber(rawSchedule['remaining']);
+    for (var i = 0; i < oldLoans.length; i++) {
+      if (matchedOldRows.contains(i) || oldLoans[i] is! Map) continue;
+      final mainRow = oldLoans[i] as Map;
+      if (sourceLoanNumber(mainRow['principal']) == principal &&
+          sourceLoanNumber(mainRow['remaining']) == remaining) {
+        matchedOldRows.add(i);
+        break;
+      }
+    }
+    total += principal != null && principal > 0
+        ? principal
+        : (remaining != null && remaining > 0 ? remaining : 0);
+  }
+  for (var i = 0; i < oldLoans.length; i++) {
+    if (matchedOldRows.contains(i) || oldLoans[i] is! Map) continue;
+    final old = oldLoans[i] as Map;
+    final principal = sourceLoanNumber(old['principal']);
+    final remaining = sourceLoanNumber(old['remaining']);
+    if (remaining == null && principal != null && principal > 0) {
+      total += principal;
+    } else if (remaining != null && remaining != 0) {
+      total += principal != null && principal > 0 ? principal : remaining.abs();
+    }
+  }
+  // مبالغ فایل اصلی بر حسب هزار تومان ثبت شده‌اند.
+  return total * 1000;
+}
+
+/// یکسان‌سازی نام برای تطبیق عضو با ردیف‌های فایل اولیه.
+String normalizeLoanMemberName(String value) =>
+    value.replaceAll(' ', '').replaceAll('‌', '');
