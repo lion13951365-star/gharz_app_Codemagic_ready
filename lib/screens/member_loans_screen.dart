@@ -130,6 +130,10 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     if(value is Map && value['date']!=null) return parseLegacyDate(value['date'].toString());
     return parseLegacyDate(value?.toString());
   }
+  String _dateInput(dynamic value) {
+    if(value is Map && value['date']!=null)return value['date'].toString();
+    return value?.toString()??'';
+  }
   String _date(dynamic value) {
     final parsed = _legacyDate(value);
     return parsed == null ? '—' : jalali(parsed);
@@ -243,7 +247,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                   final rawAmount=legacy?_int(row['amount'])*1000:_int(row['amount']);
                   final rawPaid=legacy?(parseLegacyDate(row['paid']?.toString())==null?0:rawAmount):_int(row['paid_amount']);
                   final due=legacy?_legacyDate(row['due']):parseLegacyDate(row['due_date']?.toString());
-                  final dateController=TextEditingController(text:legacy?(row['due']?.toString()??''):(row['due_date']?.toString().split('T').first??''));
+                  final dateController=TextEditingController(text:legacy?_dateInput(row['due']):(row['due_date']?.toString().split('T').first??''));
                   final amountController=TextEditingController(text:legacy?' ${_int(row['amount'])}':'$rawAmount');
                   final outstanding=(rawAmount-rawPaid).clamp(0,1<<60);
                   final late=due!=null&&due.isBefore(DateTime.now())&&outstanding>0;
