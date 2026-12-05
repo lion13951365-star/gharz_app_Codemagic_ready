@@ -26,7 +26,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
     super.initState();
     principal=TextEditingController(text:faDigits('${(widget.loan['principal'] as num?)?.toInt()??0}'));
     remaining=TextEditingController(text:faDigits('${(widget.loan['remaining'] as num?)?.toInt()??0}'));
-    date=TextEditingController(text:(legacy?widget.loan['issued_at_raw']:widget.loan['issued_at'])?.toString().split('T').first??'');
+    date=TextEditingController(text:faDigits((legacy?widget.loan['issued_at_raw']:widget.loan['issued_at'])?.toString().split('T').first??''));
     note=TextEditingController(text:(legacy?widget.loan['guarantor_name']:widget.loan['note'])?.toString()??'');
   }
 
@@ -36,7 +36,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
     if(oldWidget.loan['id']!=widget.loan['id']||oldWidget.loan['principal']!=widget.loan['principal']||oldWidget.loan['remaining']!=widget.loan['remaining']||oldWidget.loan['issued_at']!=widget.loan['issued_at']||oldWidget.loan['issued_at_raw']!=widget.loan['issued_at_raw']||oldWidget.loan['note']!=widget.loan['note']||oldWidget.loan['guarantor_name']!=widget.loan['guarantor_name']){
       principal.text=faDigits('${(widget.loan['principal'] as num?)?.toInt()??0}');
       remaining.text=faDigits('${(widget.loan['remaining'] as num?)?.toInt()??0}');
-      date.text=(legacy?widget.loan['issued_at_raw']:widget.loan['issued_at'])?.toString().split('T').first??'';
+      date.text=faDigits((legacy?widget.loan['issued_at_raw']:widget.loan['issued_at'])?.toString().split('T').first??'');
       note.text=(legacy?widget.loan['guarantor_name']:widget.loan['note'])?.toString()??'';
     }
   }
@@ -316,7 +316,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
                 Expanded(flex:1,child:Text(faDigits('${i+1}'))),
                 Expanded(flex:2,child:Text(_date(legacy?row['due']:row['due_date']),style:const TextStyle(fontSize:12))),
-                Expanded(flex:3,child:InkWell(onTap:()async{final c=TextEditingController(text:'${_int(row['amount'])}');final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,int.tryParse(c.text.trim())),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;if(legacy){final next=List<Map<String,Object?>>.from(schedule);next[i]={...next[i],'amount':v};_saveLegacySchedule(loan,next);}else{_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');}},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
+                Expanded(flex:3,child:InkWell(onTap:()async{final c=TextEditingController(text:faDigits('${_int(row['amount'])}'));final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(c.text)),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;if(legacy){final next=List<Map<String,Object?>>.from(schedule);next[i]={...next[i],'amount':v};_saveLegacySchedule(loan,next);}else{_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');}},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
                 Expanded(flex:2,child:Text(open==0?'پرداخت‌شده':paid>0?'جزئی':late?'معوق':'نشده',style:TextStyle(fontSize:12,color:open==0?Colors.green:paid>0?Colors.orange:late?Colors.red:Colors.blueGrey))),
               ]));
             }),
