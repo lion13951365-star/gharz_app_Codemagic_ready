@@ -45,7 +45,8 @@ class IntroGate extends StatefulWidget {
 class _IntroGateState extends State<IntroGate> {
   late final Map<String, String> quote;
   late final Future<Uint8List> iconBytes;
-  bool finished = false;
+  bool ready = false;
+  bool entered = false;
 
   @override
   void initState() {
@@ -67,9 +68,7 @@ class _IntroGateState extends State<IntroGate> {
     } catch (error) {
       debugPrint('App initialization failed: $error');
     }
-    // صفحه آغازین تا پایان آماده‌سازی و دست‌کم ۵٫۵ ثانیه نمایش داده می‌شود.
-    await Future<void>.delayed(const Duration(milliseconds: 5500));
-    if (mounted) setState(() => finished = true);
+    if (mounted) setState(() => ready = true);
   }
 
   Future<Uint8List> _loadIcon() async {
@@ -82,7 +81,7 @@ class _IntroGateState extends State<IntroGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (finished) return const PinGate();
+    if (entered) return const PinGate();
     return Scaffold(
       body: Container(
         width: double.infinity,
@@ -159,10 +158,26 @@ class _IntroGateState extends State<IntroGate> {
                         const Text('با هم، راهی برای امید و آرامش می‌سازیم', textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 14, color: Colors.white70, fontWeight: FontWeight.w500)),
                         const SizedBox(height: 22),
-                        SizedBox(width: 118, child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: const LinearProgressIndicator(minHeight: 4, backgroundColor: Color(0x5577A79B), color: Color(0xFFE3C27A)),
-                        )),
+                        if (!ready)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: SizedBox(width: 28,height: 28,child: CircularProgressIndicator(strokeWidth: 2.5,color: Color(0xFFE3C27A))),
+                          )
+                        else
+                          SizedBox(
+                            width: 220,
+                            height: 50,
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFE3C27A),
+                                foregroundColor: const Color(0xFF173F39),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              onPressed: () => setState(() => entered = true),
+                              icon: const Icon(Icons.login_rounded),
+                              label: const Text('ورود به برنامه',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)),
+                            ),
+                          ),
                       ],
                     ),
                   ),
