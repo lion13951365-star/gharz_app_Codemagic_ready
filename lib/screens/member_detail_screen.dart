@@ -154,10 +154,10 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         if(schedule is List){
           for(final raw in schedule){
             if(raw is! Map)continue;
-            final due=parseLegacyDate(raw['due']?.toString());
+            final due=raw['due'] is Map && raw['due']['date']!=null ? parseLegacyDate(raw['due']['date'].toString()) : parseLegacyDate(raw['due']?.toString());
             if(due==null)continue;
             parsedDates++;
-            final paid=parseLegacyDate(raw['paid']?.toString());
+            final paid=raw['paid'] is Map && raw['paid']['date']!=null ? parseLegacyDate(raw['paid']['date'].toString()) : parseLegacyDate(raw['paid']?.toString());
             if(paid==null&&due.isBefore(DateTime.now()))overdue++;
           }
         }
