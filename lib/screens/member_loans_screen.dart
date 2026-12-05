@@ -181,23 +181,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     }
   }
 
-  Future<void> _saveLegacySchedule(Map<String,Object?> loan, List<Map<String,Object?>> schedule) async {
-    final encoded = jsonEncode(schedule);
-    final principal = schedule.fold<int>(0,(sum,row)=>sum+_int(row['amount'])*1000);
-    final remaining = schedule.fold<int>(0,(sum,row){
-      final paid = _legacyPaid(row['paid']);
-      return sum + (paid ? 0 : _int(row['amount']) * 1000);
-    });
-    try {
-      await AppDatabase.instance.updateMemberLegacyLoanSchedule(
-        _int(loan['id']), scheduleJson:encoded, principal:principal, remaining:remaining,
-      );
-      await _refresh();
-    } catch (error) {
-      _message('ذخیره جدول اقساط انجام نشد: $error');
-    }
-  }
-
   void _message(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));
@@ -263,7 +246,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final principal = _int(loan['principal']);
     final remaining = _int(loan['remaining']);
     final issue = isLegacy ? loan['issued_at_raw'] : loan['issued_at'];
-    final schedule = isLegacy ? _legacyRows(loan) : (loan['installments'] as List).cast<Map<String,Object?>>();
+    final schedule = isLegacy ? <Map<String,Object?>>[] : (loan['installments'] as List).cast<Map<String,Object?>>();
     final late = isLegacy
       ? schedule.where((r){final due=_legacyDate(r['due']);return due!=null&&due.isBefore(DateTime.now())&&!_legacyPaid(r['paid']);}).length
       : schedule.where((r){final due=parseLegacyDate(r['due_date']?.toString());return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
@@ -293,7 +276,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
             const Divider(height:18),
           ],
           if(schedule.isEmpty)
-            const Padding(padding:EdgeInsets.all(12),child:Text('برای این وام جدول اقساط ثبت نشده است.'))
+            Padding(padding:const EdgeInsets.all(12),child:Text(isLegacy?'این وام از سوابق قبلی است و جدول اقساط ندارد.':'برای این وام جدول اقساط ثبت نشده است.'))
           else ...[
             if(!isLegacy&&schedule.any((r)=>_int(r['paid_amount'])<_int(r['amount'])))...[
               const Text('ثبت پرداخت',style:TextStyle(fontWeight:FontWeight.bold)),
@@ -326,14 +309,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         ]),
       ),
     );
-  }
-
-  List<Map<String,Object?>> _legacyRows(Map<String,Object?> loan) {
-    try {
-      final raw=jsonDecode((loan['schedule_json'] as String?)??'[]');
-      if(raw is List) return raw.whereType<Map>().map((e)=>Map<String,Object?>.from(e)).toList();
-    } catch (_) {}
-    return [];
   }
 
   Widget _summary(String label,String value)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
