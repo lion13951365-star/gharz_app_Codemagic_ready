@@ -216,6 +216,26 @@ Future<void> ensureMemberLoanInstallments(int fundId,int memberId)async{
      rows=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
     }
    }
+   final expectedCount=(loan['installment_count'] as num?)?.toInt()??0;
+   if(rows.isNotEmpty&&expectedCount>rows.length){
+    final principal=(loan['principal'] as num?)?.toInt()??0;
+    final scheduled=rows.fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
+    final missing=expectedCount-rows.length;
+    final remainder=principal-scheduled;
+    final interval=(loan['interval_months'] as num?)?.toInt()??1;
+    final issue=DateTime.tryParse((loan['issued_at']??'').toString());
+    if(remainder>=missing&&interval>0&&issue!=null){
+     final base=remainder~/missing,rem=remainder%missing;
+     for(var i=0;i<missing;i++){
+      final n=rows.length+i+1;
+      final month=DateTime(issue.year,issue.month+n*interval,1);
+      final last=DateTime(month.year,month.month+1,0).day;
+      final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
+      await tx.insert('installments',{'loan_id':loanId,'due_date':due.toIso8601String(),'amount':base+(i==missing-1?rem:0),'paid_amount':0});
+     }
+     rows=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
+    }
+   }
    final payments=await tx.query('transactions',where:"loan_id=? AND type='loan_payment'",whereArgs:[loanId],orderBy:'date,id');
    if(payments.isEmpty||rows.isEmpty)continue;
    var paymentIndex=0;
