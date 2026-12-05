@@ -3,6 +3,88 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
 
+class _LoanHeaderEditor extends StatefulWidget {
+  final Map<String,Object?> loan;
+  final String currency;
+  final Future<void> Function() onSaved;
+  const _LoanHeaderEditor({required this.loan,required this.currency,required this.onSaved});
+  @override
+  State<_LoanHeaderEditor> createState()=>_LoanHeaderEditorState();
+}
+
+class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
+  late final TextEditingController principal;
+  late final TextEditingController remaining;
+  late final TextEditingController date;
+  late final TextEditingController note;
+  bool saving=false;
+  bool get legacy=>widget.loan['history_type']=='legacy';
+  int _value(String text)=>int.tryParse(text.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim())??0;
+
+  @override
+  void initState(){
+    super.initState();
+    principal=TextEditingController(text:'${(widget.loan['principal'] as num?)?.toInt()??0}');
+    remaining=TextEditingController(text:'${(widget.loan['remaining'] as num?)?.toInt()??0}');
+    date=TextEditingController(text:(legacy?widget.loan['issued_at_raw']:widget.loan['issued_at'])?.toString().split('T').first??'');
+    note=TextEditingController(text:(legacy?widget.loan['guarantor_name']:widget.loan['note'])?.toString()??'');
+  }
+
+  Future<void> save()async{
+    final p=_value(principal.text),r=_value(remaining.text);
+    final d=parseLegacyDate(date.text);
+    if(p<=0||d==null||(legacy&&(r<0||r>p))){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ‌ها یا تاریخ وام معتبر نیست.')));
+      return;
+    }
+    setState(()=>saving=true);
+    try{
+      if(legacy){
+        await AppDatabase.instance.updateMemberLegacyLoan(
+          (widget.loan['id'] as num).toInt(),
+          borrowerName:(widget.loan['borrower_name']??'').toString(),
+          principal:p,remaining:r,issuedAt:d.toIso8601String(),note:note.text.trim(),
+        );
+      }else{
+        await AppDatabase.instance.updateLoan(
+          (widget.loan['id'] as num).toInt(),
+          principal:p,issuedAt:d,note:note.text.trim(),
+        );
+      }
+      await widget.onSaved();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اطلاعات وام ذخیره شد.')));
+    }catch(error){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ذخیره انجام نشد: $error')));
+    }finally{if(mounted)setState(()=>saving=false);}
+  }
+
+  Widget field(String label,TextEditingController c,{double width=150,bool numeric=false})=>SizedBox(
+    width:width,
+    child:TextField(controller:c,keyboardType:numeric?TextInputType.number:TextInputType.text,
+      decoration:InputDecoration(labelText:label,isDense:true,border:const OutlineInputBorder(),contentPadding:const EdgeInsets.symmetric(horizontal:9,vertical:10))),
+  );
+
+  @override
+  Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    const Text('اطلاعات اصلی وام • قابل ویرایش',style:TextStyle(fontWeight:FontWeight.w700)),
+    const SizedBox(height:8),
+    SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+      field('اصل وام (${widget.currency})',principal,numeric:true),
+      const SizedBox(width:8),
+      if(legacy)...[field('مانده بدهی',remaining,numeric:true),const SizedBox(width:8)],
+      field('تاریخ وام',date,width:135),
+      const SizedBox(width:8),
+      field('توضیحات',note,width:190),
+      const SizedBox(width:8),
+      FilledButton.icon(onPressed:saving?null:save,icon:const Icon(Icons.save_outlined),label:Text(saving?'در حال ذخیره':'ذخیره اطلاعات')),
+    ])),
+    const SizedBox(height:10),
+  ]);
+
+  @override
+  void dispose(){principal.dispose();remaining.dispose();date.dispose();note.dispose();super.dispose();}
+}
+
 class MemberLoansScreen extends StatefulWidget {
   final int fundId;
   final int memberId;
@@ -121,6 +203,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
             _summary('تعداد اقساط',faDigits(schedule.length.toString())),
           ]),
           const Divider(height:24),
+          _LoanHeaderEditor(loan:loan,currency:widget.currency,onSaved:_refresh),
           if(schedule.isEmpty)
             const Padding(padding:EdgeInsets.all(12),child:Text('برای این وام جدول اقساط ثبت نشده است.'))
           else
