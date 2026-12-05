@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
 import '../utils/loan_totals.dart';
+import 'member_loans_screen.dart';
 
 class MemberDetailScreen extends StatefulWidget {
   final int fundId;
@@ -142,7 +143,30 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       whereArgs: [widget.fundId, widget.memberId],
       orderBy: 'source_sheet,source_row',
     );
-    final legacyLoanHistory = legacyLoans.map((row){final issue=parseLegacyDate(row['issued_at_raw'] as String?);final principal=(row['principal'] as num?)?.toInt()??0;final remaining=(row['remaining'] as num?)?.toInt()??principal;final overdue=issue==null?0:legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now()).length;return {...row,'remaining':remaining,'overdue_count':overdue,'history_type':'legacy'};}).toList();
+    final legacyLoanHistory = legacyLoans.map((row){
+      final issue=parseLegacyDate(row['issued_at_raw'] as String?);
+      final principal=(row['principal'] as num?)?.toInt()??0;
+      final remaining=(row['remaining'] as num?)?.toInt()??principal;
+      var parsedDates=0;
+      var overdue=0;
+      try{
+        final schedule=jsonDecode((row['schedule_json'] as String?)??'[]');
+        if(schedule is List){
+          for(final raw in schedule){
+            if(raw is! Map)continue;
+            final due=parseLegacyDate(raw['due']?.toString());
+            if(due==null)continue;
+            parsedDates++;
+            final paid=parseLegacyDate(raw['paid']?.toString());
+            if(paid==null&&due.isBefore(DateTime.now()))overdue++;
+          }
+        }
+      }catch(_){}
+      if(parsedDates==0&&issue!=null){
+        overdue=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now()).length;
+      }
+      return {...row,'remaining':remaining,'overdue_count':overdue,'history_type':'legacy'};
+    }).toList();
 
     // وام‌های تسویه‌شده‌ای که در اکسل ستون مانده ندارند، در فهرست وام‌های باز نیستند؛
     // اما باید از ردیف‌های خام فایل اولیه در مجموع عمر وام‌ها محاسبه شوند.
@@ -171,14 +195,16 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         } catch (_) {}
       }
     }
+    // معوقات وام‌های جاری از جدول واقعی اقساط وام محاسبه می‌شود، نه تخمین ۲۵ قسطی.
     var lateInstallments=0;
     final now=DateTime.now();
     for(final loan in loans){
-      final issue=parseLegacyDate(loan['issued_at'] as String?);
-      final principal=(loan['principal'] as num?)?.toInt()??0;
-      final remaining=(loan['remaining'] as num?)?.toInt()??principal;
-      if(issue==null)continue;
-      lateInstallments+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:now).length;
+      final installments=loan['installments'] as List<Map<String,Object?>>;
+      lateInstallments+=installments.where((row){
+        final due=DateTime.tryParse(row['due_date'] as String? ?? '');
+        return due!=null&&due.isBefore(now)&&
+          ((row['paid_amount'] as num?)?.toInt()??0)<((row['amount'] as num?)?.toInt()??0);
+      }).length;
     }
     for(final loan in legacyLoanHistory){lateInstallments+=(loan['overdue_count'] as int?)??0;}
 
@@ -307,6 +333,15 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   Widget _detailLine(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Row(children:[SizedBox(width:112,child:Text(label,style:const TextStyle(color:Colors.grey))),Expanded(child:Text(value,style:const TextStyle(fontWeight:FontWeight.w600)))]));
   Widget _metric(String title,int amount,String section,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans,{String? subtitle})=>Card(child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>_openSection(section,title,transactions,loans,outstandingLoans),child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(width:8),const Icon(Icons.chevron_left,color:Colors.grey)]),if(subtitle!=null)...[const SizedBox(height:6),Text(subtitle,style:const TextStyle(color:Colors.grey,fontSize:12))]]))));
   Future<void> _openSection(String section,String title,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans)async{
+    if(section=='loan'){
+      await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberLoansScreen(
+        fundId:widget.fundId,memberId:widget.memberId,
+        memberName: (await AppDatabase.instance.member(widget.memberId))?['name']?.toString() ?? 'عضو',
+        currency:widget.currency,loans:loans,
+      )));
+      if(mounted)setState(()=>revision++);
+      return;
+    }
     const types={'share':{'share','opening_share','share_out'},'saving':{'opening_saving','saving_in','saving_out'},'grant':{'grant','grant_out','donation'},'loan':{'loan_given','loan_payment'}};
     final rows=transactions.where((r)=>(types[section]??{}).contains(r['type'])).toList();
     await Navigator.push(context,MaterialPageRoute(builder:(pageContext)=>Scaffold(
