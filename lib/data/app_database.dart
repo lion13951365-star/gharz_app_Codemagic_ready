@@ -180,15 +180,15 @@ Future<void> updateInstallmentSchedule(int id,{required int amount,required Date
   await tx.insert('audit_log',{'entity':'installment','entity_id':id,'action':'update','details':'amount:$amount • due:${dueDate.toIso8601String()}','created_at':DateTime.now().toIso8601String()});
  });
 }
-Future<void> updateMemberLegacyLoanSchedule(int id,{required String scheduleJson,required int remaining})async{
- if(remaining<0)throw ArgumentError('مانده وام معتبر نیست.');
+Future<void> updateMemberLegacyLoanSchedule(int id,{required String scheduleJson,required int principal,required int remaining})async{
+ if(remaining<0||principal<=0||remaining>principal)throw ArgumentError('اصل یا مانده وام معتبر نیست.');
  final d=await database;
  await d.transaction((tx)async{
   final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);
   if(rows.isEmpty)throw StateError('وام پیدا نشد.');
   final loan=rows.first;
   final oldRemaining=(loan['remaining'] as num?)?.toInt()??0;
-  await tx.update('legacy_loan_records',{'schedule_json':scheduleJson,'remaining':remaining},where:'id=?',whereArgs:[id]);
+  await tx.update('legacy_loan_records',{'schedule_json':scheduleJson,'principal':principal,'remaining':remaining},where:'id=?',whereArgs:[id]);
   await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),(loan['member_id'] as num).toInt(),remaining-oldRemaining);
   await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'schedule_update','details':'remaining:$remaining','created_at':DateTime.now().toIso8601String()});
  });
