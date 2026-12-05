@@ -76,7 +76,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   bool _capturingExport=false;
   double get _exportScale => (ThemeSettings.fontScale.value.clamp(1.0, 1.7) * 1.15).toDouble();
-  double get _previewScale => _capturingExport ? _exportScale : ThemeSettings.fontScale.value.clamp(1.0, 1.7).toDouble();
+  double get _previewScale => 1.0;
 
   int? _sourceNumber(dynamic value) {
     if (value is num) return value.toInt();
@@ -358,7 +358,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     ),
     child: Text(value, textAlign: TextAlign.center, style: TextStyle(
-      fontSize: (header ? 20.0 : 19.0) * _previewScale,
+      fontSize: (header ? 14.0 : 13.0) * _previewScale,
       fontWeight: header || bold ? FontWeight.bold : FontWeight.w600,
       color: const Color(0xFF192F50),
     )),
@@ -584,14 +584,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
 
   Future<void> exportPng() async {
-    if(mounted)setState(()=>_capturingExport=true);
-    await WidgetsBinding.instance.endOfFrame;
-    final bytes = await capture.capture(pixelRatio: 2);
-    if(mounted)setState(()=>_capturingExport=false);
-    if (bytes == null) return;
-    final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/sandogh_yar_group_report.png');
-    await file.writeAsBytes(bytes, flush: true);
-    await Share.shareXFiles([XFile(file.path)]);
+    try {
+      if(mounted)setState(()=>_capturingExport=true);
+      await WidgetsBinding.instance.endOfFrame;
+      final bytes = await capture.capture(pixelRatio: 1.25);
+      if (bytes == null) throw StateError('تصویر گزارش ساخته نشد.');
+      final directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/sandogh_yar_group_report.png');
+      await file.writeAsBytes(bytes, flush: true);
+      await Share.shareXFiles([XFile(file.path)]);
+    } catch (error) {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ساخت یا اشتراک‌گذاری تصویر انجام نشد: $error')));
+    } finally {
+      if(mounted)setState(()=>_capturingExport=false);
+    }
   }
 }
