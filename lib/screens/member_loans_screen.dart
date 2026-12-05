@@ -248,7 +248,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final issue = isLegacy ? loan['issued_at_raw'] : loan['issued_at'];
     final schedule = isLegacy ? <Map<String,Object?>>[] : (loan['installments'] as List).cast<Map<String,Object?>>();
     final late = isLegacy
-      ? schedule.where((r){final due=_legacyDate(r['due']);return due!=null&&due.isBefore(DateTime.now())&&!_legacyPaid(r['paid']);}).length
+      ? _lateCount(loan)
       : schedule.where((r){final due=parseLegacyDate(r['due_date']?.toString());return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
     return Card(
       margin:const EdgeInsets.only(bottom:16),
