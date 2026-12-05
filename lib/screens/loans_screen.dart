@@ -148,14 +148,40 @@ class _LoansScreenState extends State<LoansScreen>{
     final issue=_dateValue(loan['issued_at_raw']);
     final principal=(loan['principal'] as num?)?.toInt()??0;
     final remaining=(loan['remaining'] as num?)?.toInt()??principal;
-    final overdueDates=issue==null?const <DateTime>[]:legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now());
-    final installment=(principal/25).round();
-    final lateRows=overdueDates.asMap().entries.map((entry)=><String,Object?>{
-      'due_date':entry.value.toIso8601String(),'unpaid':installment,'loan_id':loan['id'],
-      'loan_label':loan['loan_label']??'وام قبلی','installment_number':entry.key+1,
-    }).toList();
+    final lateRows=<Map<String,Object?>>[];
     DateTime? next;
-    if(issue!=null&&principal>0){
+    var parsedScheduleDates=0;
+    final rawSchedule=(loan['schedule_json'] as String?)??'[]';
+    try{
+      final decoded=jsonDecode(rawSchedule);
+      if(decoded is List){
+        for(var i=0;i<decoded.length;i++){
+          final raw=decoded[i];
+          if(raw is! Map)continue;
+          final due=_dateValue(raw['due']);
+          if(due==null)continue;
+          parsedScheduleDates++;
+          final paid=_dateValue(raw['paid']);
+          final rawAmount=raw['amount'];
+          final amount=(rawAmount is num?rawAmount.toInt():_parseMoney(rawAmount?.toString()??'')??0)*1000;
+          if(paid==null&&due.isBefore(DateTime.now())){
+            lateRows.add({
+              'due_date':due.toIso8601String(),'unpaid':amount,'loan_id':loan['id'],
+              'loan_label':loan['loan_label']??'وام قبلی','installment_number':i+1,
+            });
+          }else if(paid==null&&!due.isBefore(DateTime.now())&&(next==null||due.isBefore(next))){
+            next=due;
+          }
+        }
+      }
+    }catch(_){}
+    if(parsedScheduleDates==0&&issue!=null&&principal>0){
+      final overdueDates=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now());
+      final installment=(principal/25).round();
+      lateRows.addAll(overdueDates.asMap().entries.map((entry)=><String,Object?>{
+        'due_date':entry.value.toIso8601String(),'unpaid':installment,'loan_id':loan['id'],
+        'loan_label':loan['loan_label']??'وام قبلی','installment_number':entry.key+1,
+      }));
       final base=(principal/25).round().clamp(1,1<<30);
       final paidCount=((principal-remaining)~/base).clamp(0,25);
       for(var i=paidCount+1;i<=25;i++){
