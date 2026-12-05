@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/loan_totals.dart';
 
 class MemberDetailScreen extends StatefulWidget {
   final int fundId;
@@ -56,16 +57,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final legacyLoans = data['legacyLoans'] as List<Map<String,Object?>>;
         final allLoans = <Map<String,Object?>>[...loans.map((loan)=>{...loan,'history_type':'app'}),...legacyLoans.map((loan)=>{...loan,'history_type':'legacy'})];
         final outstandingLoans = allLoans.where((loan)=>((loan['remaining'] as num?)?.toInt()??0)>0).toList();
-        // مجموع اصل همه وام‌ها: وام‌های جاری، قبلی و تسویه‌شده؛
-        // در سوابق قدیمیِ فاقد اصل، مانده ثبت‌شده مبنا قرار می‌گیرد.
-        final totalLoanPrincipal = allLoans.fold<int>(0, (sum, loan) {
-          final principal = (loan['principal'] as num?)?.toInt() ?? 0;
-          final remaining = (loan['remaining'] as num?)?.toInt() ?? 0;
-          return sum + (principal > 0 ? principal : remaining);
-        });
-        final currentLoanDebt = outstandingLoans.fold<int>(
-          0, (sum, loan) => sum + ((loan['remaining'] as num?)?.toInt() ?? 0),
-        );
+        // اصل وام‌های جاری و همه سوابق قبلی، حتی وام‌های تسویه‌شده.
+        final totalLoanPrincipal = totalMemberLoanPrincipal(allLoans);
+        final currentLoanDebt = totalMemberLoanOutstanding(allLoans);
         
         return Scaffold(
           appBar: AppBar(
