@@ -99,7 +99,7 @@ class PdfReportService {
         // هر بخش جداگانه به MultiPage داده می‌شود تا سربرگ باعث انتقال کل جدول
         // به صفحه دوم و خالی ماندن صفحه اول نشود.
         pw.Container(
-          color: pageBg,
+          color: navy,
           padding: const pw.EdgeInsets.all(10),
           child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
