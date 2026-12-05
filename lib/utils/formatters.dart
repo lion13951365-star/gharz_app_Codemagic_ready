@@ -40,4 +40,21 @@ DateTime? parseLegacyDate(String? value){
  }catch(_){return null;}
 }
 
-const labels={'share':'سهم ماهانه','share_out':'اصلاح کاهشی سهم','opening_share':'مانده قبلی سهم','opening_loan':'مانده اولیه وام','donation':'نذر حضرت مهدی (عج)','opening_saving':'موجودی ابتدای دوره','opening_balance':'موجودی ابتدای دوره صندوق','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','grant_out':'اصلاح کاهشی بلاعوض','loan_payment':'پرداخت قسط وام','loan_given':'پرداخت وام','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
+const labels={'share':'سهم ماهانه','share_out':'اصلاح کاهشی سهم','opening_share':'مانده قبلی سهم','opening_loan':'مانده اولیه وام','donation':'نذر و کمک متفرقه','misc_donation':'دریافت بلاعوض متفرقه','misc_donation_out':'هزینه از بلاعوض متفرقه','opening_saving':'موجودی ابتدای دوره','opening_balance':'موجودی ابتدای دوره صندوق','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','grant_out':'اصلاح کاهشی بلاعوض','loan_payment':'پرداخت قسط وام','loan_given':'پرداخت وام','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
+
+/// محاسبه معوقات وام‌های قدیمی بر مبنای ۲۵ قسط ماهانه از ماه بعد از پرداخت وام.
+List<DateTime> legacyOverdueDueDates({required DateTime issueDate,required int principal,required int remaining,required DateTime asOf}) {
+  if(principal<=0||remaining<0||remaining>principal)return const [];
+  final installment=(principal/25).round();
+  if(installment<=0)return const [];
+  final paidCount=((principal-remaining)~/installment).clamp(0,25);
+  final cutoff=DateTime(asOf.year,asOf.month,asOf.day);
+  final overdue=<DateTime>[];
+  for(var i=1;i<=25;i++){
+    final month=DateTime(issueDate.year,issueDate.month+i,1);
+    final last=DateTime(month.year,month.month+1,0).day;
+    final due=DateTime(month.year,month.month,issueDate.day>last?last:issueDate.day);
+    if(!due.isAfter(cutoff)&&i>paidCount)overdue.add(due);
+  }
+  return overdue;
+}

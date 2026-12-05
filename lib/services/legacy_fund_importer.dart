@@ -8,6 +8,8 @@ import '../data/app_database.dart';
 class LegacyFundImporter {
   static const _sourceKey = 'fund-imam-hasan-1405-v1';
   static const _multiplier = 1000;
+  // Cell K2 in the source workbook (4,077,430 thousand toman).
+  static const _excelLifetimeLoanTotal = 4077430000;
   static const _months = <String,int>{
     'فروردین':1,'اردیبهشت':2,'خرداد':3,'تیر':4,'مرداد':5,'شهریور':6,
     'مهر':7,'آبان':8,'آذر':9,'دی':10,'بهمن':11,'اسفند':12,
@@ -37,6 +39,11 @@ class LegacyFundImporter {
         'description':'اطلاعات منتقل‌شده از فایل اکسل صندوق',
         'currency':'تومان',
       }, where:'id=?', whereArgs:[fundId]);
+    }
+
+    final defaultAccounts = await db.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
+    if(defaultAccounts.isEmpty){
+      await db.insert('fund_accounts',{'fund_id':fundId,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':now.toIso8601String()});
     }
 
     await db.transaction((tx) async {
@@ -108,11 +115,11 @@ class LegacyFundImporter {
         memberIds[sheet] = memberId;
         memberNameIds[cleanName.replaceAll(' ','').replaceAll('‌','')] = memberId;
 
-        Future<void> movement(String type,int amount,DateTime date,String note) async {
+        Future<void> movement(String type,int amount,DateTime date,String note,{String period='imported'}) async {
           if (amount<=0) return;
           await tx.insert('transactions',{
             'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,
-            'date':date.toIso8601String(),'period':'imported','method':'ورود از اکسل',
+            'date':date.toIso8601String(),'period':period,'method':'ورود از اکسل',
             'note':note,'created_at':now.toIso8601String(),
           });
           transactionCount++;
@@ -124,17 +131,17 @@ class LegacyFundImporter {
             'سابقه سهم از اکسل؛ تاریخ درج‌شده: ${r['raw']}${r['inferred']==true?' (سال با فرض ۱۴۰۵ تفسیر شده)':''}؛ ردیف ${r['row']}');
         }
         final shareResidual = totalShare-shareNet;
-        if (shareResidual>0) await movement('opening_share',shareResidual*_multiplier,now,'مانده تجمیعی سهم از اکسل؛ سوابق فاقد تاریخ در آرشیو منبع حفظ شده‌اند.');
-        if (shareResidual<0) await movement('share_out',(-shareResidual)*_multiplier,now,'تعدیل مانده سهم مطابق جمع نهایی فایل اکسل.');
+        if (shareResidual>0) await movement('opening_share',shareResidual*_multiplier,now,'مانده تجمیعی سهم از اکسل؛ سوابق فاقد تاریخ در آرشیو منبع حفظ شده‌اند.',period:'imported-opening');
+        if (shareResidual<0) await movement('share_out',(-shareResidual)*_multiplier,now,'تعدیل مانده سهم مطابق جمع نهایی فایل اکسل.',period:'imported-opening');
         for (final r in parsedSavings) {
           final amount = r['amount'] as int;
           await movement(amount<0?'saving_out':'saving_in',amount.abs()*_multiplier,r['date'] as DateTime,
             'سابقه پس‌انداز از اکسل؛ تاریخ درج‌شده: ${r['raw']}${r['inferred']==true?' (سال با فرض ۱۴۰۵ تفسیر شده)':''}؛ ردیف ${r['row']}');
         }
         final savingResidual = totalSaving-savingNet;
-        if (savingResidual>0) await movement('opening_saving',savingResidual*_multiplier,now,'مانده تجمیعی پس‌انداز از اکسل.');
-        if (savingResidual<0) await movement('saving_out',(-savingResidual)*_multiplier,now,'تعدیل مانده پس‌انداز مطابق جمع نهایی فایل اکسل.');
-        if (totalGrant>0 && cleanName.replaceAll(' ','').replaceAll('‌','')!='محمداستادحسینی') await movement('grant',totalGrant*_multiplier,now,'جمع بلاعوض ثبت‌شده در برگه اکسل؛ جزئیات خام در سوابق واردشده نگهداری شده است.');
+        if (savingResidual>0) await movement('opening_saving',savingResidual*_multiplier,now,'مانده تجمیعی پس‌انداز از اکسل.',period:'imported-opening');
+        if (savingResidual<0) await movement('saving_out',(-savingResidual)*_multiplier,now,'تعدیل مانده پس‌انداز مطابق جمع نهایی فایل اکسل.',period:'imported-opening');
+        if (totalGrant>0 && cleanName.replaceAll(' ','').replaceAll('‌','')!='محمداستادحسینی') await movement('grant',totalGrant*_multiplier,now,'جمع بلاعوض ثبت‌شده در برگه اکسل؛ جزئیات خام در سوابق واردشده نگهداری شده است.',period:'imported-opening');
         if (debt>0) await movement('opening_loan',debt*_multiplier,now,'مانده بدهی فعلی طبق خلاصه فایل اکسل؛ تاریخچه وام‌ها در سوابق قدیمی حفظ شده است.');
 
         final sourcePayload = jsonEncode(m);
@@ -143,20 +150,24 @@ class LegacyFundImporter {
         });
 
         final oldLoans = m['oldLoans'] as List<dynamic>;
-        for (final rawLoan in oldLoans) {
-          final l = rawLoan as Map<String,dynamic>;
-          final principal = _number(l['principal']);
-          final remaining = _number(l['remaining']);
-          await _insertLegacyLoan(tx,fundId,memberId,cleanName,l['label']?.toString()??'وام قبلی',
-            principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-            '',sheet,(l['row'] as num).toInt(),'legacy',const []);
-          legacyLoanCount++;
-        }
         final schedules = m['loanSchedules'] as List<dynamic>;
-        for (final rawSchedule in schedules) {
-          final l = rawSchedule as Map<String,dynamic>;
+        final matchedMainRows = <int>{};
+        for (var scheduleIndex = 0; scheduleIndex < schedules.length; scheduleIndex++) {
+          final l = schedules[scheduleIndex] as Map<String,dynamic>;
           final principal = _number(l['principal']);
           final remaining = _number(l['remaining']);
+          int? matchedIndex;
+          for (var i = 0; i < oldLoans.length; i++) {
+            if (matchedMainRows.contains(i)) continue;
+            final mainRow = oldLoans[i] as Map<String,dynamic>;
+            if (_number(mainRow['principal']) == principal &&
+                _number(mainRow['remaining']) == remaining) {
+              matchedIndex = i;
+              matchedMainRows.add(i);
+              break;
+            }
+          }
+          final mainRow = matchedIndex == null ? null : oldLoans[matchedIndex] as Map<String,dynamic>;
           final scheduleRows = (l['installments'] as List<dynamic>).map((x) {
             final row = x as Map<String,dynamic>;
             return <String,dynamic>{
@@ -167,19 +178,38 @@ class LegacyFundImporter {
           final issueDate = _date(l['date']);
           if (issueDate != null && principal != null && principal > 0) {
             await movement('loan_given',principal*_multiplier,issueDate.value,
-              'وام قدیمی واردشده از برگه $sheet؛ تاریخ اصلی: ${l['date']}');
+              'وام ثبت‌شده در برگه $sheet؛ تاریخ اصلی: ${l['date']}');
           }
           for (final installment in scheduleRows) {
             final paidDate = _date(installment['paid']);
             final paidAmount = _number(installment['amount']);
             if (paidDate != null && paidAmount != null && paidAmount > 0) {
               await movement('loan_payment',paidAmount*_multiplier,paidDate.value,
-                'قسط پرداخت‌شده از جدول اکسل؛ وام برگه $sheet؛ تاریخ اصلی: ${installment['paid']}؛ ردیف ${installment['row']}');
+                'قسط پرداخت‌شده وام برگه $sheet؛ تاریخ اصلی: ${installment['paid']}؛ ردیف ${installment['row']}');
             }
           }
-          await _insertLegacyLoan(tx,fundId,memberId,cleanName,'وام با جدول اقساط',
-            principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-            l['date']?.toString()??'',sheet,(l['startRow'] as num).toInt(),'legacy',scheduleRows);
+          final label = mainRow?['label']?.toString() ??
+              (schedules.length == 1 ? 'وام اصلی' : 'وام اصلی ${scheduleIndex + 1}');
+          await _insertLegacyLoan(tx,fundId,memberId,cleanName,label,
+            principal==null?null:principal*_multiplier,
+            remaining==null?null:remaining*_multiplier,
+            _dateText(l['date']),sheet,(l['startRow'] as num).toInt(),'legacy',scheduleRows);
+          legacyLoanCount++;
+        }
+        // ردیف‌های فعالِ جدول وام که جدول اقساط جداگانه ندارند، وام مستقل‌اند.
+        // ردیف‌های تسویه‌شده (مانده صفر یا فاقد مانده) در سابقه کل وام‌ها می‌مانند،
+        // اما به‌عنوان بدهی فعال وارد فهرست وام‌ها نمی‌شوند.
+        for (var i = 0; i < oldLoans.length; i++) {
+          if (matchedMainRows.contains(i)) continue;
+          final l = oldLoans[i] as Map<String,dynamic>;
+          final principal = _number(l['principal']);
+          final remaining = _number(l['remaining']);
+          if (remaining == null || remaining == 0) continue;
+          await _insertLegacyLoan(tx,fundId,memberId,cleanName,
+            l['label']?.toString() ?? 'وام قبلی',
+            principal == null ? null : principal*_multiplier,
+            remaining*_multiplier,'',sheet,(l['row'] as num).toInt(),
+            'legacy',const []);
           legacyLoanCount++;
         }
       }
@@ -202,13 +232,14 @@ class LegacyFundImporter {
           for (final raw in (grantHistory['rows'] as List<dynamic>)) {
             final row = raw as Map<String,dynamic>;
             final amount = _number(row['amount']);
-            final date = _date(row['date']);
-            if (amount == null || amount <= 0 || date == null) continue;
+            final parsedDate = _date(row['date']);
+            if (amount == null || amount <= 0) continue;
             datedGrantTotal += amount;
             await tx.insert('transactions',{
               'fund_id':fundId,'member_id':grantMemberId,'type':'grant','amount':amount*_multiplier,
-              'date':date.value.toIso8601String(),'period':'imported-grant','method':'ورود از اکسل',
-              'note':'سابقه بلاعوض از برگه ${grantHistory['sheet']}؛ تاریخ اصلی: ${row['date']}؛ ردیف ${row['row']}',
+              'date':(parsedDate?.value??now).toIso8601String(),
+              'period':parsedDate==null?'imported-grant-opening':'imported-grant','method':'ورود از اکسل',
+              'note':'سابقه بلاعوض از برگه ${grantHistory['sheet']}؛ تاریخ اصلی: ${row['date']}${parsedDate==null?' (تاریخ دقیق نامشخص)':''}؛ ردیف ${row['row']}',
               'created_at':now.toIso8601String(),
             });
             transactionCount++;
@@ -226,26 +257,19 @@ class LegacyFundImporter {
         }
       }
 
-      // Nذر حضرت مهدی is kept as a separate account, not mixed with member shares.
-      final nazrGroup = await tx.insert('member_groups',{
-        'fund_id':fundId,'name':'نذر و امور خیر','sort_order':order,'color':0xFFB7791F,
-      });
-      final nazrId = await tx.insert('members',{
-        'fund_id':fundId,'code':'XL-NAZR','name':'نذر حضرت مهدی (عج)','phone':'',
-        'note':'حساب مستقل نذر؛ جدا از سهم و پس‌انداز اعضا',
-        'joined_at':now.toIso8601String(),'group_id':nazrGroup,
-      });
+      // نذرها در دفتر مستقل کمک‌های بلاعوض متفرقه ثبت می‌شوند، نه به‌عنوان عضو صندوق.
       var donationNet = 0;
       for (final raw in (package['donations'] as List<dynamic>)) {
         final r = raw as Map<String,dynamic>;
         final amount = _number(r['amount']);
-        final date = _date(r['date']);
-        if (amount==null || amount<=0 || date==null) continue;
+        final parsedDate = _date(r['date']);
+        if (amount==null || amount<=0) continue;
         donationNet += amount;
         await tx.insert('transactions',{
-          'fund_id':fundId,'member_id':nazrId,'type':'donation','amount':amount*_multiplier,
-          'date':date.value.toIso8601String(),'period':'nazr','method':'ورود از اکسل',
-          'note':'نذر حضرت مهدی (عج)؛ اهداکننده: ${r['donor']??'نامشخص'}؛ تاریخ اصلی: ${r['date']}',
+          'fund_id':fundId,'member_id':null,'type':'misc_donation','amount':amount*_multiplier,
+          'date':(parsedDate?.value??now).toIso8601String(),
+          'period':parsedDate==null?'nazr-opening':'nazr','method':'ورود از اکسل',
+          'note':'نذر حضرت مهدی (عج)؛ اهداکننده: ${r['donor']??'نامشخص'}؛ تاریخ اصلی: ${r['date']}${parsedDate==null?' (تاریخ دقیق نامشخص)':''}',
           'created_at':now.toIso8601String(),
         });
         transactionCount++;
@@ -253,13 +277,15 @@ class LegacyFundImporter {
       final nazrTotal = _number(package['donationTotal']) ?? donationNet;
       if (nazrTotal-donationNet>0) {
         await tx.insert('transactions',{
-          'fund_id':fundId,'member_id':nazrId,'type':'donation','amount':(nazrTotal-donationNet)*_multiplier,
+          'fund_id':fundId,'member_id':null,'type':'misc_donation','amount':(nazrTotal-donationNet)*_multiplier,
           'date':now.toIso8601String(),'period':'nazr-opening','method':'ورود از اکسل',
           'note':'مانده قبلی نذر؛ تاریخ دقیق در فایل مشخص نشده است.',
           'created_at':now.toIso8601String(),
         });
         transactionCount++;
       }
+
+      final auxiliaryFundId = await tx.insert('auxiliary_funds',{'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':0,'active':1,'created_at':now.toIso8601String()});
 
       for (final raw in (package['guarantees'] as List<dynamic>)) {
         final g = raw as Map<String,dynamic>;
@@ -275,9 +301,11 @@ class LegacyFundImporter {
         linkedMember = memberNameIds[normalizedBorrower];
         final sourceSheet = g['sheet'] as String;
         final recordKind = sourceSheet.contains('حسین زاده') ? 'husseinzadeh' : 'legacy';
+        if(recordKind=='legacy') linkedMember=null; // این پنج وام متعلق به غیرعضوهای صندوق اصلی‌اند.
         await _insertLegacyLoan(tx,fundId,linkedMember,borrower,'وام ${sourceSheet}',
           principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-          g['date']?.toString()??'',sourceSheet,1,recordKind,schedule,guarantorName:guarantor);
+          _dateText(g['date']),sourceSheet,1,recordKind,schedule,guarantorName:guarantor,
+          auxiliaryFundId:recordKind=='husseinzadeh'?auxiliaryFundId:null);
         await tx.insert('imported_source_rows',{
           'batch_id':batchId,'sheet_name':g['sheet'],'row_number':0,'cells_json':jsonEncode(g),
         });
@@ -294,14 +322,18 @@ class LegacyFundImporter {
           'row_number':0,'cells_json':jsonEncode(grantHistory),
         });
       }
-      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':57500000},conflictAlgorithm:ConflictAlgorithm.ignore);
+      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+      await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('app_settings',{'key':'legacy_hz_capital_$fundId','value':'57500000'},conflictAlgorithm:ConflictAlgorithm.replace);
+      final defaultAccount = await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
+      if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':33215000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
       await tx.update('import_batches',{
-        'member_count':memberIds.length+1,
+        'member_count':memberIds.length,
         'source_row_count':memberIds.length+(package['guarantees'] as List).length+1,
       },where:'id=?',whereArgs:[batchId]);
       await tx.insert('app_settings',{'key':'legacy_import_summary','value':jsonEncode({
         'fundId':fundId,'members':memberIds.length,'transactions':transactionCount,
-        'legacyLoans':legacyLoanCount,'groups':groupIds.length+1,
+        'legacyLoans':legacyLoanCount,'groups':groupIds.length,
       })},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
@@ -309,12 +341,12 @@ class LegacyFundImporter {
   Future<void> _insertLegacyLoan(
     Transaction tx,int fundId,int? memberId,String borrower,String label,
     int? principal,int? remaining,String dateRaw,String sheet,int row,
-    String kind,List<dynamic> schedule,{String guarantorName=''}) async {
+    String kind,List<dynamic> schedule,{String guarantorName='',int? auxiliaryFundId}) async {
     await tx.insert('legacy_loan_records',{
       'fund_id':fundId,'member_id':memberId,'borrower_name':borrower,
       'guarantor_name':guarantorName,'loan_label':label,'principal':principal,
       'remaining':remaining,'issued_at_raw':dateRaw,'source_sheet':sheet,
-      'source_row':row,'record_kind':kind,'schedule_json':jsonEncode(schedule),
+      'source_row':row,'record_kind':kind,'schedule_json':jsonEncode(schedule),'auxiliary_fund_id':auxiliaryFundId,
     });
   }
 
@@ -337,6 +369,13 @@ class LegacyFundImporter {
       result=result.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);
     }
     return result;
+  }
+
+  String _dateText(dynamic value) {
+    if(value is Map && value['date']!=null)return value['date'].toString();
+    final raw=value?.toString().trim()??'';
+    final wrapped=RegExp(r'^\{date:\s*([^,}]+)').firstMatch(raw);
+    return wrapped?.group(1)?.trim()??raw;
   }
 
   _ParsedDate? _date(dynamic value) {
@@ -386,19 +425,219 @@ class LegacyFundImporter {
     } catch (_) { return null; }
   }
 
+  Future<void> _repairImportedMemberLoans(Database db, int fundId) async {
+    final batches = await db.query('import_batches',
+      where:'source_key=?',whereArgs:[_sourceKey],limit:1);
+    if (batches.isEmpty) return;
+    final sourceRows = await db.query('imported_source_rows',
+      where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
+    await db.transaction((tx) async {
+      for (final sourceRow in sourceRows) {
+        final decoded = jsonDecode(sourceRow['cells_json'] as String);
+        if (decoded is! Map || decoded['loanSchedules'] is! List ||
+            decoded['oldLoans'] is! List || decoded['name'] == null) continue;
+        final payload = Map<String,dynamic>.from(decoded);
+        final sheet = (payload['sheet'] ?? sourceRow['sheet_name']).toString();
+        final displayName = payload['name'].toString().trim();
+        final cleanName = displayName.replaceAll(RegExp(r'\s*\(\s*\d+\s*سهم\s*\)'), '').trim();
+        var memberRows = await tx.query('members',
+          where:'fund_id=? AND note=?',whereArgs:[
+            fundId,'انتقال از برگه «$sheet» در فایل اکسل صندوق',
+          ],limit:1);
+        if (memberRows.isEmpty) {
+          memberRows = await tx.query('members',
+            where:'fund_id=? AND name=?',whereArgs:[fundId,cleanName],limit:1);
+        }
+        if (memberRows.isEmpty) continue;
+        final memberId = (memberRows.first['id'] as num).toInt();
+        final existingRows = await tx.query('legacy_loan_records',
+          where:'fund_id=? AND member_id=? AND source_sheet=? AND record_kind=?',
+          whereArgs:[fundId,memberId,sheet,'legacy']);
+        final existingBySourceRow = <int,Map<String,Object?>>{};
+        for (final row in existingRows) {
+          final sourceRowNumber = (row['source_row'] as num?)?.toInt();
+          if (sourceRowNumber != null) existingBySourceRow[sourceRowNumber] = row;
+        }
+
+        final oldLoans = payload['oldLoans'] as List;
+        final schedules = payload['loanSchedules'] as List;
+        final matchedMainRows = <int>{};
+        for (var scheduleIndex=0;scheduleIndex<schedules.length;scheduleIndex++) {
+          final raw = schedules[scheduleIndex];
+          if (raw is! Map) continue;
+          final schedule = Map<String,dynamic>.from(raw);
+          final principal = _number(schedule['principal']);
+          final remaining = _number(schedule['remaining']);
+          int? matchedIndex;
+          for (var i=0;i<oldLoans.length;i++) {
+            if (matchedMainRows.contains(i) || oldLoans[i] is! Map) continue;
+            final mainRow = oldLoans[i] as Map;
+            if (_number(mainRow['principal']) == principal &&
+                _number(mainRow['remaining']) == remaining) {
+              matchedIndex=i;
+              matchedMainRows.add(i);
+              break;
+            }
+          }
+          final mainRow = matchedIndex==null ? null : oldLoans[matchedIndex] as Map;
+          final scheduleRowNumber = (schedule['startRow'] as num?)?.toInt() ?? scheduleIndex+1;
+          final mainRowNumber = (mainRow?['row'] as num?)?.toInt();
+          final scheduleExisting = existingBySourceRow[scheduleRowNumber];
+          final mainExisting = mainRowNumber==null ? null : existingBySourceRow[mainRowNumber];
+          // در نسخه‌های قبلی ممکن است کاربر روی یکی از دو ردیف تکراری پرداخت یا ویرایش انجام داده باشد.
+          // همان رکورد موجود را نگه می‌داریم و ماندهٔ پرداخت‌شده را به رکورد واحد منتقل می‌کنیم.
+          final canonical = scheduleExisting ?? mainExisting;
+          if (canonical == null) continue; // اگر کاربر وام را حذف کرده، دوباره ایجادش نمی‌کنیم.
+          final canonicalId = (canonical['id'] as num).toInt();
+          final sourcePrincipal = principal;
+          final canonicalPrincipal = (canonical['principal'] as num?)?.toInt();
+          final mainPrincipal = (mainExisting?['principal'] as num?)?.toInt();
+          var mergedPrincipal = canonicalPrincipal ?? mainPrincipal ?? sourcePrincipal;
+          if (canonicalPrincipal == sourcePrincipal && mainPrincipal != null &&
+              mainPrincipal != sourcePrincipal) mergedPrincipal = mainPrincipal;
+          final sourceRemaining = remaining;
+          final canonicalRemaining = (canonical['remaining'] as num?)?.toInt();
+          final mainRemaining = (mainExisting?['remaining'] as num?)?.toInt();
+          int? mergedRemaining;
+          if (canonicalRemaining == null) {
+            mergedRemaining = mainRemaining ?? sourceRemaining;
+          } else if (mainRemaining == null) {
+            mergedRemaining = canonicalRemaining;
+          } else if (canonicalRemaining == sourceRemaining && mainRemaining != sourceRemaining) {
+            mergedRemaining = mainRemaining;
+          } else if (mainRemaining == sourceRemaining && canonicalRemaining != sourceRemaining) {
+            mergedRemaining = canonicalRemaining;
+          } else {
+            mergedRemaining = canonicalRemaining < mainRemaining ? canonicalRemaining : mainRemaining;
+          }
+          final sourceInstallments = (schedule['installments'] as List? ?? const [])
+              .map((item) => Map<String,dynamic>.from(item as Map)).toList();
+          final canonicalSchedule = (canonical['schedule_json'] as String?) ?? '[]';
+          final hasCanonicalSchedule = canonicalSchedule != '[]' && canonicalSchedule.isNotEmpty;
+          await tx.update('legacy_loan_records',{
+            'loan_label':mainRow?['label']?.toString() ??
+                (schedules.length==1 ? 'وام اصلی' : 'وام اصلی ${scheduleIndex+1}'),
+            'principal':mergedPrincipal==null?null:mergedPrincipal*_multiplier,
+            'remaining':mergedRemaining==null?null:mergedRemaining*_multiplier,
+            'issued_at_raw':(canonical['issued_at_raw'] as String?)?.isNotEmpty==true
+                ? canonical['issued_at_raw'] : _dateText(schedule['date']),
+            'source_row':scheduleRowNumber,
+            'schedule_json':hasCanonicalSchedule ? canonicalSchedule : jsonEncode(sourceInstallments),
+          },where:'id=?',whereArgs:[canonicalId]);
+
+          if (scheduleExisting != null && mainExisting != null &&
+              (scheduleExisting['id'] as num).toInt() != (mainExisting['id'] as num).toInt()) {
+            final duplicateId = (mainExisting['id'] as num).toInt();
+            await tx.rawUpdate(
+              'UPDATE transactions SET period=REPLACE(period, ?, ?) WHERE fund_id=? AND period LIKE ?',
+              ['member-legacy-loan:$duplicateId:','member-legacy-loan:$canonicalId:',
+                fundId,'member-legacy-loan:$duplicateId:%'],
+            );
+            await tx.update('audit_log',{'entity_id':canonicalId},
+              where:'entity=? AND entity_id=?',whereArgs:['member_legacy_loan',duplicateId]);
+            await tx.delete('legacy_loan_records',where:'id=?',whereArgs:[duplicateId]);
+          }
+        }
+
+        // وام‌های قبلیِ فعال که جدول اقساط جدا ندارند، مستقل باقی می‌مانند.
+        // ردیف با مانده صفر یا بدون مانده، بدهی فعال نیست و وارد فهرست نمی‌شود.
+        for (var i=0;i<oldLoans.length;i++) {
+          if (matchedMainRows.contains(i) || oldLoans[i] is! Map) continue;
+          final old = oldLoans[i] as Map;
+          final sourceRemaining = _number(old['remaining']);
+          final sourceRowNumber = (old['row'] as num?)?.toInt() ?? i+1;
+          final existing = existingBySourceRow[sourceRowNumber];
+          if (sourceRemaining == null || sourceRemaining == 0) {
+            if (existing != null) {
+              await tx.delete('legacy_loan_records',
+                where:'id=?',whereArgs:[existing['id']]);
+            }
+            continue;
+          }
+          if (existing == null) continue; // حذف قبلی کاربر حفظ می‌شود.
+          final currentRemaining = (existing['remaining'] as num?)?.toInt() ?? 0;
+          if (currentRemaining == 0) {
+            await tx.delete('legacy_loan_records',
+              where:'id=?',whereArgs:[existing['id']]);
+          }
+        }
+      }
+      await tx.insert('app_settings',{
+        'key':'legacy_member_loan_model_v1',
+        'value':DateTime.now().toIso8601String(),
+      },conflictAlgorithm:ConflictAlgorithm.replace);
+    });
+  }
+
   Future<void> _repairExistingImport(Database db) async {
     final summaryRows=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_summary'],limit:1);
     if (summaryRows.isEmpty) return;
     final summary=jsonDecode(summaryRows.first['value'] as String) as Map<String,dynamic>;
     final fundId=(summary['fundId'] as num).toInt();
-    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v2'],limit:1);
+    final loanModelMarker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_member_loan_model_v1'],limit:1);
+    if (loanModelMarker.isEmpty) await _repairImportedMemberLoans(db,fundId);
+    final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v6'],limit:1);
     if (marker.isNotEmpty) return;
     await db.transaction((tx) async {
       await tx.update('legacy_loan_records',{'record_kind':'husseinzadeh'},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
       await tx.update('legacy_loan_records',{'record_kind':'legacy'},where:"fund_id=? AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%'",whereArgs:[fundId]);
+      // شماره‌های غیرعضو صندوق اصلی در فهرست مستقل وام‌های غیرعضو مدیریت می‌شوند.
+      await tx.update('legacy_loan_records',{'member_id':null},where:"fund_id=? AND record_kind='legacy' AND source_sheet LIKE 'شماره%' AND auxiliary_fund_id IS NULL",whereArgs:[fundId]);
+      var auxiliaryRows=await tx.query('auxiliary_funds',
+        where:'fund_id=? AND (name=? OR name=?)',
+        whereArgs:[fundId,'صندوق حسین‌زاده','صندوق حسین زاده'],
+        orderBy:'id',limit:1);
+      late final int auxiliaryFundId;
+      if(auxiliaryRows.isEmpty){
+        auxiliaryFundId=await tx.insert('auxiliary_funds',{
+          'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':0,
+          'active':1,'created_at':DateTime.now().toIso8601String(),
+        });
+      }else{
+        auxiliaryFundId=(auxiliaryRows.first['id'] as num).toInt();
+        await tx.update('auxiliary_funds',{'opening_balance':0,'active':1},
+          where:'id=?',whereArgs:[auxiliaryFundId]);
+      }
+      await tx.update('legacy_loan_records',{'auxiliary_fund_id':auxiliaryFundId},
+        where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
+      await tx.update('transactions',{'type':'misc_donation','member_id':null},where:"fund_id=? AND (type='donation' OR member_id IN (SELECT id FROM members WHERE code='XL-NAZR'))",whereArgs:[fundId]);
+      await tx.update('transactions',{
+        'period':'nazr-opening',
+        'note':'نذر حضرت مهدی (عج)؛ اهداکننده: علی‌پور؛ تاریخ اصلی: قبلا (تاریخ دقیق نامشخص)',
+      },where:"fund_id=? AND type='misc_donation' AND note LIKE '%مانده قبلی نذر%'",
+        whereArgs:[fundId]);
+      await tx.delete('members',where:"fund_id=? AND code='XL-NAZR'",whereArgs:[fundId]);
+      await tx.delete('member_groups',where:"fund_id=? AND name='نذر و امور خیر' AND id NOT IN (SELECT DISTINCT group_id FROM members WHERE group_id IS NOT NULL)",whereArgs:[fundId]);
+      await tx.insert('app_settings',{'key':'legacy_hz_capital_$fundId','value':'57500000'},conflictAlgorithm:ConflictAlgorithm.replace);
       final controls=await tx.query('fund_control_settings',where:'fund_id=?',whereArgs:[fundId],limit:1);
+      await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
       if (controls.isEmpty) {
-        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':57500000},conflictAlgorithm:ConflictAlgorithm.ignore);
+        await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+      } else {
+        final recordedBank=(controls.first['bank_balance'] as num).toInt();
+        final recordedPersonalCapital=(controls.first['personal_capital'] as num).toInt();
+        final controlChanges=<String,Object?>{};
+        if(recordedBank==0 || recordedBank==4715000) controlChanges['bank_balance']=33215000;
+        if(recordedPersonalCapital==57500000) controlChanges['personal_capital']=0;
+        if(controlChanges.isNotEmpty){
+          await tx.update('fund_control_settings',controlChanges,
+            where:'fund_id=?',whereArgs:[fundId]);
+        }
+      }
+      final defaultAccounts=await tx.query('fund_accounts',
+        where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
+      if(defaultAccounts.isNotEmpty){
+        final opening=(defaultAccounts.first['opening_balance'] as num).toInt();
+        if(opening==0 || opening==4715000){
+          await tx.update('fund_accounts',{'opening_balance':33215000},
+            where:'id=?',whereArgs:[defaultAccounts.first['id']]);
+        }
+      }
+      final legacyRows=await tx.query('legacy_loan_records',where:'fund_id=?',whereArgs:[fundId]);
+      for(final loan in legacyRows){
+        final raw=(loan['issued_at_raw'] as String?)??'';
+        final normalized=_dateText(raw);
+        if(normalized!=raw){await tx.update('legacy_loan_records',{'issued_at_raw':normalized},where:'id=?',whereArgs:[loan['id']]);}
       }
       final rows=await tx.query('transactions',where:'fund_id=?',whereArgs:[fundId]);
       for (final row in rows) {
@@ -430,7 +669,29 @@ class LegacyFundImporter {
           }
         }
       }
-      await tx.insert('app_settings',{'key':'legacy_import_repair_v2','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+      final defaultAccount=await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
+      if(defaultAccount.isNotEmpty){
+        final opening=(defaultAccount.first['opening_balance'] as num).toInt();
+        if(opening==0 || opening==4715000){
+          await tx.update('fund_accounts',{'opening_balance':33215000},where:'id=?',whereArgs:[defaultAccount.first['id']]);
+        }
+        final oldAuxRows=await tx.query('auxiliary_fund_transactions',where:'fund_id=?',whereArgs:[fundId]);
+        for(final auxTx in oldAuxRows){
+          final auxId=(auxTx['id'] as num).toInt();
+          final existing=await tx.query('transactions',where:'fund_id=? AND period=?',whereArgs:[fundId,'aux-migration:$auxId'],limit:1);
+          if(existing.isNotEmpty)continue;
+          final oldType=auxTx['type'] as String;
+          final mapped={'income':'adjustment_in','expense':'adjustment_out','loan_given':'loan_given','loan_payment':'loan_payment'}[oldType];
+          if(mapped==null)continue;
+          await tx.insert('transactions',{
+            'fund_id':fundId,'member_id':null,'type':mapped,'amount':auxTx['amount'],
+            'date':auxTx['date'],'period':'aux-migration:$auxId','method':'نقدی',
+            'note':'انتقال سابقه وام/گردش متفرقه به حساب یکپارچه: ${auxTx['note']??''}',
+            'account_id':defaultAccount.first['id'],'created_at':DateTime.now().toIso8601String(),
+          });
+        }
+      }
+      await tx.insert('app_settings',{'key':'legacy_import_repair_v6','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
   }
 

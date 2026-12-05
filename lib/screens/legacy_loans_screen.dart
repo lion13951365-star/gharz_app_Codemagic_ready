@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
@@ -9,7 +10,7 @@ class LegacyLoansScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('خلاصه سوابق وام اکسل')),
+    appBar:AppBar(title:const Text('سوابق وام‌های قدیمی صندوق اصلی')),
     body:FutureBuilder<Map<String,Object?>>(
       future:_load(),
       builder:(context,s){
@@ -18,12 +19,10 @@ class LegacyLoansScreen extends StatelessWidget {
         final data=s.data!;
         final total=data['memberTotal'] as int;
         final rows=data['independent'] as List<Map<String,Object?>>;
-        final main=rows.where((x)=>x['record_kind']!='husseinzadeh').toList();
-        final personal=rows.where((x)=>x['record_kind']=='husseinzadeh').toList();
-        Widget rowCard(Map<String,Object?> row,bool isPersonal)=>Card(child:ExpansionTile(
-          leading:Icon(isPersonal?Icons.account_balance_wallet_outlined:Icons.receipt_long_outlined),
+        Widget rowCard(Map<String,Object?> row)=>Card(child:ExpansionTile(
+          leading:const Icon(Icons.receipt_long_outlined),
           title:Text((row['borrower_name'] as String?)??'وام‌گیرنده'),
-          subtitle:Text('${isPersonal?'صندوق شخصی حسین‌زاده':'وام متفرقه صندوق'} • ${row['source_sheet']}'),
+          subtitle:Text('وام متفرقه صندوق اصلی • ${row['source_sheet']}'),
           children:[
             ListTile(title:const Text('شرح'),subtitle:Text((row['loan_label'] as String?)??'')),
             ListTile(title:const Text('اصل وام'),trailing:Text(row['principal']==null?'ثبت نشده':money((row['principal'] as num).toInt(),currency))),
@@ -34,17 +33,14 @@ class LegacyLoansScreen extends StatelessWidget {
         return ListView(padding:const EdgeInsets.all(12),children:[
           Card(child:ListTile(
             leading:const Icon(Icons.insights,color:Colors.teal),
-            title:const Text('مجموع وام‌های قبلی پرداخت‌شده به اعضا طبق اکسل',style:TextStyle(fontWeight:FontWeight.bold)),
-            subtitle:const Text('سوابق قدیمی اعضا به‌صورت یک مبلغ تجمیعی نمایش داده می‌شود تا نام‌ها و برگه‌های تکراری دیده نشوند.'),
+            title:const Text('مجموع وام‌های قبلی پرداخت‌شده به اعضا',style:TextStyle(fontWeight:FontWeight.bold)),
+            subtitle:const Text('جمع مبالغ وام‌های پیشین اعضا؛ وام‌های متفرقه جداگانه نمایش داده می‌شوند.'),
             isThreeLine:true,
             trailing:Text(money(total,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
           )),
           const Padding(padding:EdgeInsets.fromLTRB(8,18,8,6),child:Text('وام‌های متفرقه صندوق اصلی',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))),
-          if(main.isEmpty)const ListTile(title:Text('وام متفرقه‌ای ثبت نشده است.')),
-          ...main.map((x)=>rowCard(x,false)),
-          const Padding(padding:EdgeInsets.fromLTRB(8,18,8,6),child:Text('وام‌های صندوق شخصی آقای حسین‌زاده',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))),
-          if(personal.isEmpty)const ListTile(title:Text('وامی ثبت نشده است.')),
-          ...personal.map((x)=>rowCard(x,true)),
+          if(rows.isEmpty)const ListTile(title:Text('وام متفرقه‌ای ثبت نشده است.')),
+          ...rows.map(rowCard),
         ]);
       },
     ),
@@ -52,12 +48,29 @@ class LegacyLoansScreen extends StatelessWidget {
 
   Future<Map<String,Object?>> _load()async{
     final db=await AppDatabase.instance.database;
-    final total=await AppDatabase.instance.totalLoansIssued(fundId);
-    final appRows=await db.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
-    final current=(appRows.first['total'] as num).toInt();
-    final ordinaryRows=await db.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
-    final ordinary=(ordinaryRows.first['total'] as num).toInt();
-    final rows=await db.query('legacy_loan_records',where:'fund_id=? AND member_id IS NULL AND record_kind IN (?,?)',whereArgs:[fundId,'legacy','husseinzadeh'],orderBy:"CASE WHEN record_kind='husseinzadeh' THEN 1 ELSE 0 END,source_sheet,source_row");
-    return {'memberTotal':total-current-ordinary,'independent':rows};
+    var memberTotal=0;
+    final batches=await db.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
+    if(batches.isNotEmpty){
+      final sourceRows=await db.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
+      for(final sourceRow in sourceRows){
+        try{
+          final payload=jsonDecode(sourceRow['cells_json'] as String);
+          if(payload is! Map || payload['summary'] is! Map) continue;
+          dynamic raw=(payload['summary'] as Map)['loanTotal'];
+          while(raw is Map) raw=raw['cached'];
+          final value=raw is num?raw.toInt():int.tryParse((raw?.toString()??'').replaceAll(',','').replaceAll('٬',''));
+          if(value!=null) memberTotal+=value*1000;
+        }catch(_){}
+      }
+    }else{
+      final total=await AppDatabase.instance.totalLoansIssued(fundId);
+      final appRows=await db.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
+      final current=(appRows.first['total'] as num).toInt();
+      final ordinaryRows=await db.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
+      final ordinary=(ordinaryRows.first['total'] as num).toInt();
+      memberTotal=total-current-ordinary;
+    }
+    final rows=await db.query('legacy_loan_records',where:'fund_id=? AND auxiliary_fund_id IS NULL AND member_id IS NULL AND record_kind IN (?,?)',whereArgs:[fundId,'legacy','miscellaneous'],orderBy:'source_sheet,source_row');
+    return {'memberTotal':memberTotal,'independent':rows};
   }
 }

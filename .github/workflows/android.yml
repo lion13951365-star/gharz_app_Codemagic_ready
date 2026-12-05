@@ -1,4 +1,5 @@
 name: SandoghYar Android
+# Build trigger for the latest reconciled financial and reporting changes
 on:
   workflow_dispatch:
   push:

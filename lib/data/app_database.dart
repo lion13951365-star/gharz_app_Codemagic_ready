@@ -1,25 +1,25 @@
-import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
-class AppDatabase { AppDatabase._(); static final instance=AppDatabase._(); Database? _db; Future<Database> get database async { if(_db!=null)return _db!; final root=await getDatabasesPath(); _db=await openDatabase(p.join(root,'sandogh_yar.db'),version:7,onConfigure:(d)async{await d.execute('PRAGMA foreign_keys=ON');},onUpgrade:(d,oldVersion,newVersion)async{if(oldVersion<2){await d.execute('CREATE INDEX IF NOT EXISTS idx_transactions_fund_member_date ON transactions(fund_id,member_id,date,id)');await d.execute('CREATE INDEX IF NOT EXISTS idx_transactions_fund_member_type_date ON transactions(fund_id,member_id,type,date)');}if(oldVersion<3){await d.execute('CREATE TABLE member_groups(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,name TEXT NOT NULL,color INTEGER NOT NULL DEFAULT 0xFF147D72,sort_order INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute('ALTER TABLE members ADD COLUMN group_id INTEGER REFERENCES member_groups(id) ON DELETE SET NULL');}if(oldVersion<4){await d.execute('CREATE TABLE import_batches(id INTEGER PRIMARY KEY AUTOINCREMENT,source_key TEXT NOT NULL UNIQUE,source_name TEXT NOT NULL,imported_at TEXT NOT NULL,member_count INTEGER NOT NULL DEFAULT 0,source_row_count INTEGER NOT NULL DEFAULT 0)');await d.execute('CREATE TABLE imported_source_rows(id INTEGER PRIMARY KEY AUTOINCREMENT,batch_id INTEGER NOT NULL,sheet_name TEXT NOT NULL,row_number INTEGER NOT NULL,cells_json TEXT NOT NULL,FOREIGN KEY(batch_id) REFERENCES import_batches(id) ON DELETE CASCADE,UNIQUE(batch_id,sheet_name,row_number))');await d.execute('CREATE TABLE legacy_loan_records(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,member_id INTEGER,borrower_name TEXT NOT NULL,guarantor_name TEXT DEFAULT \'\',loan_label TEXT DEFAULT \'\',principal INTEGER,remaining INTEGER,issued_at_raw TEXT DEFAULT \'\',source_sheet TEXT NOT NULL,source_row INTEGER NOT NULL,record_kind TEXT NOT NULL DEFAULT \'legacy\',schedule_json TEXT DEFAULT \'[]\',FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(member_id) REFERENCES members(id) ON DELETE SET NULL)');}if(oldVersion<5){await d.execute('CREATE TABLE fund_control_settings(fund_id INTEGER PRIMARY KEY,bank_balance INTEGER NOT NULL DEFAULT 0,unclaimed_adjustment INTEGER NOT NULL DEFAULT 0,personal_capital INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');}if(oldVersion<6){await d.execute('CREATE INDEX IF NOT EXISTS idx_legacy_loans_fund_kind ON legacy_loan_records(fund_id,record_kind,source_sheet)');}if(oldVersion<7){await d.execute('CREATE TABLE fund_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,name TEXT NOT NULL,opening_balance INTEGER NOT NULL DEFAULT 0,is_default INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute("CREATE TABLE account_transfers(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,from_account_id INTEGER NOT NULL,to_account_id INTEGER NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,note TEXT DEFAULT '',created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(from_account_id) REFERENCES fund_accounts(id),FOREIGN KEY(to_account_id) REFERENCES fund_accounts(id))");await d.execute('ALTER TABLE transactions ADD COLUMN account_id INTEGER REFERENCES fund_accounts(id) ON DELETE SET NULL');final funds=await d.query('funds');for(final fund in funds){final id=fund['id'] as int;final controls=await d.query('fund_control_settings',where:'fund_id=?',whereArgs:[id],limit:1);final opening=controls.isEmpty?0:(controls.first['bank_balance'] as num).toInt();await d.insert('fund_accounts',{'fund_id':id,'name':'حساب پیش‌فرض','opening_balance':opening,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});}}},onCreate:(d,v)async{
+import '../utils/formatters.dart';
+class AppDatabase { AppDatabase._(); static final instance=AppDatabase._(); Database? _db; Future<Database> get database async { if(_db!=null)return _db!; final root=await getDatabasesPath(); _db=await openDatabase(p.join(root,'sandogh_yar.db'),version:10,onConfigure:(d)async{await d.execute('PRAGMA foreign_keys=ON');},onUpgrade:(d,oldVersion,newVersion)async{if(oldVersion<2){await d.execute('CREATE INDEX IF NOT EXISTS idx_transactions_fund_member_date ON transactions(fund_id,member_id,date,id)');await d.execute('CREATE INDEX IF NOT EXISTS idx_transactions_fund_member_type_date ON transactions(fund_id,member_id,type,date)');}if(oldVersion<3){await d.execute('CREATE TABLE member_groups(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,name TEXT NOT NULL,color INTEGER NOT NULL DEFAULT 0xFF147D72,sort_order INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute('ALTER TABLE members ADD COLUMN group_id INTEGER REFERENCES member_groups(id) ON DELETE SET NULL');}if(oldVersion<4){await d.execute('CREATE TABLE import_batches(id INTEGER PRIMARY KEY AUTOINCREMENT,source_key TEXT NOT NULL UNIQUE,source_name TEXT NOT NULL,imported_at TEXT NOT NULL,member_count INTEGER NOT NULL DEFAULT 0,source_row_count INTEGER NOT NULL DEFAULT 0)');await d.execute('CREATE TABLE imported_source_rows(id INTEGER PRIMARY KEY AUTOINCREMENT,batch_id INTEGER NOT NULL,sheet_name TEXT NOT NULL,row_number INTEGER NOT NULL,cells_json TEXT NOT NULL,FOREIGN KEY(batch_id) REFERENCES import_batches(id) ON DELETE CASCADE,UNIQUE(batch_id,sheet_name,row_number))');await d.execute('CREATE TABLE legacy_loan_records(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,member_id INTEGER,borrower_name TEXT NOT NULL,guarantor_name TEXT DEFAULT \'\',loan_label TEXT DEFAULT \'\',principal INTEGER,remaining INTEGER,issued_at_raw TEXT DEFAULT \'\',source_sheet TEXT NOT NULL,source_row INTEGER NOT NULL,record_kind TEXT NOT NULL DEFAULT \'legacy\',schedule_json TEXT DEFAULT \'[]\',auxiliary_fund_id INTEGER,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(member_id) REFERENCES members(id) ON DELETE SET NULL)');}if(oldVersion<5){await d.execute('CREATE TABLE fund_control_settings(fund_id INTEGER PRIMARY KEY,bank_balance INTEGER NOT NULL DEFAULT 0,unclaimed_adjustment INTEGER NOT NULL DEFAULT 0,personal_capital INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');}if(oldVersion<6){await d.execute('CREATE INDEX IF NOT EXISTS idx_legacy_loans_fund_kind ON legacy_loan_records(fund_id,record_kind,source_sheet)');}if(oldVersion<7){await d.execute('CREATE TABLE fund_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,name TEXT NOT NULL,opening_balance INTEGER NOT NULL DEFAULT 0,is_default INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute("CREATE TABLE account_transfers(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,from_account_id INTEGER NOT NULL,to_account_id INTEGER NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,note TEXT DEFAULT '',created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(from_account_id) REFERENCES fund_accounts(id),FOREIGN KEY(to_account_id) REFERENCES fund_accounts(id))");await d.execute('ALTER TABLE transactions ADD COLUMN account_id INTEGER REFERENCES fund_accounts(id) ON DELETE SET NULL');final funds=await d.query('funds');for(final fund in funds){final id=fund['id'] as int;final controls=await d.query('fund_control_settings',where:'fund_id=?',whereArgs:[id],limit:1);final opening=controls.isEmpty?0:(controls.first['bank_balance'] as num).toInt();await d.insert('fund_accounts',{'fund_id':id,'name':'حساب پیش‌فرض','opening_balance':opening,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});}}if(oldVersion<8){await d.execute('CREATE TABLE auxiliary_funds(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,name TEXT NOT NULL,opening_balance INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute('CREATE TABLE auxiliary_fund_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,auxiliary_fund_id INTEGER NOT NULL,type TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,note TEXT DEFAULT \'\',created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(auxiliary_fund_id) REFERENCES auxiliary_funds(id) ON DELETE CASCADE)');final legacyColumns=await d.rawQuery('PRAGMA table_info(legacy_loan_records)');if(!legacyColumns.any((c)=>c['name']=='auxiliary_fund_id')){await d.execute('ALTER TABLE legacy_loan_records ADD COLUMN auxiliary_fund_id INTEGER REFERENCES auxiliary_funds(id) ON DELETE SET NULL');}final funds=await d.query('funds');for(final fund in funds){final id=fund['id'] as int;final settings=await d.query('fund_control_settings',where:'fund_id=?',whereArgs:[id],limit:1);final capital=settings.isEmpty?0:(settings.first['personal_capital'] as num).toInt();final legacy=await d.query('legacy_loan_records',where:'fund_id=? AND record_kind=?',whereArgs:[id,'husseinzadeh'],limit:1);if(capital>0||legacy.isNotEmpty){final aux=await d.insert('auxiliary_funds',{'fund_id':id,'name':'صندوق حسین‌زاده','opening_balance':capital,'active':1,'created_at':DateTime.now().toIso8601String()});await d.update('legacy_loan_records',{'auxiliary_fund_id':aux},where:'fund_id=? AND record_kind=?',whereArgs:[id,'husseinzadeh']);await d.update('fund_control_settings',{'personal_capital':0},where:'fund_id=?',whereArgs:[id]);}await d.update('transactions',{'type':'misc_donation','member_id':null},where:'fund_id=? AND type=?',whereArgs:[id,'donation']);await d.delete('members',where:'fund_id=? AND code=?',whereArgs:[id,'XL-NAZR']);await d.delete('member_groups',where:'fund_id=? AND name=? AND id NOT IN (SELECT DISTINCT group_id FROM members WHERE group_id IS NOT NULL)',whereArgs:[id,'نذر و امور خیر']);}}if(oldVersion<9){final columns=await d.rawQuery('PRAGMA table_info(legacy_loan_records)');if(!columns.any((c)=>c['name']=='auxiliary_fund_id')){await d.execute('ALTER TABLE legacy_loan_records ADD COLUMN auxiliary_fund_id INTEGER REFERENCES auxiliary_funds(id) ON DELETE SET NULL');}}if(oldVersion<10){final columns=await d.rawQuery('PRAGMA table_info(transactions)');if(!columns.any((c)=>c['name']=='loan_id')){await d.execute('ALTER TABLE transactions ADD COLUMN loan_id INTEGER REFERENCES loans(id) ON DELETE CASCADE');}await d.execute("UPDATE transactions SET loan_id=(SELECT l.id FROM loans l WHERE transactions.type='loan_given' AND transactions.note=('وام شماره '||l.id||' - '||COALESCE(l.note,'')) LIMIT 1) WHERE type='loan_given' AND loan_id IS NULL");await d.execute("UPDATE transactions SET loan_id=(SELECT l.id FROM loans l WHERE transactions.type='loan_payment' AND transactions.note=('پرداخت قسط وام شماره '||l.id) LIMIT 1) WHERE type='loan_payment' AND loan_id IS NULL");await d.execute('CREATE INDEX IF NOT EXISTS idx_transactions_loan_id ON transactions(loan_id)');}},onCreate:(d,v)async{
 await d.execute('CREATE TABLE funds(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,description TEXT DEFAULT \'\',currency TEXT NOT NULL DEFAULT \'تومان\',share_period TEXT NOT NULL DEFAULT \'monthly\',start_date TEXT NOT NULL,archived INTEGER DEFAULT 0,share_amount INTEGER DEFAULT 0,score_lookback INTEGER DEFAULT 12,score_target INTEGER DEFAULT 10000000,weight_saving REAL DEFAULT 50,weight_share REAL DEFAULT 20,weight_repayment REAL DEFAULT 30,loan_multiplier REAL DEFAULT 3,loan_cap INTEGER DEFAULT 0,grant_counts_saving INTEGER DEFAULT 0)');
 await d.execute('CREATE TABLE member_groups(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,name TEXT NOT NULL,color INTEGER NOT NULL DEFAULT 0xFF147D72,sort_order INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');
 await d.execute('CREATE TABLE members(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,code TEXT NOT NULL,name TEXT NOT NULL,phone TEXT DEFAULT \'\',joined_at TEXT NOT NULL,note TEXT DEFAULT \'\',active INTEGER DEFAULT 1,group_id INTEGER,FOREIGN KEY(fund_id) REFERENCES funds(id),FOREIGN KEY(group_id) REFERENCES member_groups(id) ON DELETE SET NULL)');
-await d.execute('CREATE TABLE transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,member_id INTEGER,type TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,period TEXT DEFAULT \'\',method TEXT DEFAULT \'نقدی\',note TEXT DEFAULT \'\',created_at TEXT NOT NULL,account_id INTEGER REFERENCES fund_accounts(id) ON DELETE SET NULL,FOREIGN KEY(fund_id) REFERENCES funds(id),FOREIGN KEY(member_id) REFERENCES members(id))');
+await d.execute('CREATE TABLE transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,member_id INTEGER,type TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,period TEXT DEFAULT \'\',method TEXT DEFAULT \'نقدی\',note TEXT DEFAULT \'\',created_at TEXT NOT NULL,account_id INTEGER REFERENCES fund_accounts(id) ON DELETE SET NULL,loan_id INTEGER REFERENCES loans(id) ON DELETE CASCADE,FOREIGN KEY(fund_id) REFERENCES funds(id),FOREIGN KEY(member_id) REFERENCES members(id))');
 await d.execute('CREATE TABLE loans(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,member_id INTEGER NOT NULL,principal INTEGER NOT NULL,issued_at TEXT NOT NULL,installment_count INTEGER NOT NULL,interval_months INTEGER DEFAULT 1,note TEXT DEFAULT \'\',status TEXT DEFAULT \'active\')');
 await d.execute('CREATE TABLE installments(id INTEGER PRIMARY KEY AUTOINCREMENT,loan_id INTEGER NOT NULL,due_date TEXT NOT NULL,amount INTEGER NOT NULL,paid_amount INTEGER DEFAULT 0,paid_at TEXT,FOREIGN KEY(loan_id) REFERENCES loans(id) ON DELETE CASCADE)');
 await d.execute('CREATE TABLE audit_log(id INTEGER PRIMARY KEY AUTOINCREMENT,entity TEXT NOT NULL,entity_id INTEGER NOT NULL,action TEXT NOT NULL,details TEXT DEFAULT \'\',created_at TEXT NOT NULL)');
-await d.execute('CREATE TABLE app_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)');await d.execute('CREATE TABLE fund_control_settings(fund_id INTEGER PRIMARY KEY,bank_balance INTEGER NOT NULL DEFAULT 0,unclaimed_adjustment INTEGER NOT NULL DEFAULT 0,personal_capital INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute('CREATE TABLE import_batches(id INTEGER PRIMARY KEY AUTOINCREMENT,source_key TEXT NOT NULL UNIQUE,source_name TEXT NOT NULL,imported_at TEXT NOT NULL,member_count INTEGER NOT NULL DEFAULT 0,source_row_count INTEGER NOT NULL DEFAULT 0)');await d.execute('CREATE TABLE imported_source_rows(id INTEGER PRIMARY KEY AUTOINCREMENT,batch_id INTEGER NOT NULL,sheet_name TEXT NOT NULL,row_number INTEGER NOT NULL,cells_json TEXT NOT NULL,FOREIGN KEY(batch_id) REFERENCES import_batches(id) ON DELETE CASCADE,UNIQUE(batch_id,sheet_name,row_number))');await d.execute('CREATE TABLE legacy_loan_records(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,member_id INTEGER,borrower_name TEXT NOT NULL,guarantor_name TEXT DEFAULT \'\',loan_label TEXT DEFAULT \'\',principal INTEGER,remaining INTEGER,issued_at_raw TEXT DEFAULT \'\',source_sheet TEXT NOT NULL,source_row INTEGER NOT NULL,record_kind TEXT NOT NULL DEFAULT \'legacy\',schedule_json TEXT DEFAULT \'[]\',FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(member_id) REFERENCES members(id) ON DELETE SET NULL)');
-await d.execute('CREATE INDEX IF NOT EXISTS idx_transactions_fund_member_date ON transactions(fund_id,member_id,date,id)');
+await d.execute('CREATE TABLE app_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)');await d.execute('CREATE TABLE fund_control_settings(fund_id INTEGER PRIMARY KEY,bank_balance INTEGER NOT NULL DEFAULT 0,unclaimed_adjustment INTEGER NOT NULL DEFAULT 0,personal_capital INTEGER NOT NULL DEFAULT 0,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute('CREATE TABLE import_batches(id INTEGER PRIMARY KEY AUTOINCREMENT,source_key TEXT NOT NULL UNIQUE,source_name TEXT NOT NULL,imported_at TEXT NOT NULL,member_count INTEGER NOT NULL DEFAULT 0,source_row_count INTEGER NOT NULL DEFAULT 0)');await d.execute('CREATE TABLE imported_source_rows(id INTEGER PRIMARY KEY AUTOINCREMENT,batch_id INTEGER NOT NULL,sheet_name TEXT NOT NULL,row_number INTEGER NOT NULL,cells_json TEXT NOT NULL,FOREIGN KEY(batch_id) REFERENCES import_batches(id) ON DELETE CASCADE,UNIQUE(batch_id,sheet_name,row_number))');await d.execute('CREATE TABLE legacy_loan_records(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,member_id INTEGER,borrower_name TEXT NOT NULL,guarantor_name TEXT DEFAULT \'\',loan_label TEXT DEFAULT \'\',principal INTEGER,remaining INTEGER,issued_at_raw TEXT DEFAULT \'\',source_sheet TEXT NOT NULL,source_row INTEGER NOT NULL,record_kind TEXT NOT NULL DEFAULT \'legacy\',schedule_json TEXT DEFAULT \'[]\',auxiliary_fund_id INTEGER REFERENCES auxiliary_funds(id) ON DELETE SET NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(member_id) REFERENCES members(id) ON DELETE SET NULL)');
+await d.execute('CREATE TABLE auxiliary_funds(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,name TEXT NOT NULL,opening_balance INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute('CREATE TABLE auxiliary_fund_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,auxiliary_fund_id INTEGER NOT NULL,type TEXT NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,note TEXT DEFAULT \'\',created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(auxiliary_fund_id) REFERENCES auxiliary_funds(id) ON DELETE CASCADE)');await d.execute('CREATE INDEX IF NOT EXISTS idx_transactions_fund_member_date ON transactions(fund_id,member_id,date,id)');
 await d.execute('CREATE INDEX IF NOT EXISTS idx_transactions_fund_member_type_date ON transactions(fund_id,member_id,type,date)');
 await d.execute('CREATE TABLE fund_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,name TEXT NOT NULL,opening_balance INTEGER NOT NULL DEFAULT 0,is_default INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)');await d.execute("CREATE TABLE account_transfers(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,from_account_id INTEGER NOT NULL,to_account_id INTEGER NOT NULL,amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,note TEXT DEFAULT '',created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(from_account_id) REFERENCES fund_accounts(id),FOREIGN KEY(to_account_id) REFERENCES fund_accounts(id))");final fundId=await d.insert('funds',{'name':'صندوق اصلی','description':'صندوق پیش‌فرض','currency':'تومان','start_date':DateTime.now().toIso8601String()});await d.insert('fund_accounts',{'fund_id':fundId,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()}); }); return _db!; }
-Future<List<Map<String,Object?>>> accounts(int fundId,{bool includeInactive=false})async{final d=await database;final rows=await d.rawQuery("SELECT a.*,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.fund_id=a.fund_id AND (x.from_account_id=a.id OR x.to_account_id=a.id)),0) balance FROM fund_accounts a WHERE a.fund_id=? ${includeInactive?'':'AND a.active=1'} ORDER BY a.is_default DESC,a.id",[fundId]);return rows;}
+Future<List<Map<String,Object?>>> accounts(int fundId,{bool includeInactive=false})async{final d=await database;final rows=await d.rawQuery("SELECT a.*,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','misc_donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','misc_donation_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.fund_id=a.fund_id AND (x.from_account_id=a.id OR x.to_account_id=a.id)),0) balance FROM fund_accounts a WHERE a.fund_id=? ${includeInactive?'':'AND a.active=1'} ORDER BY a.is_default DESC,a.id",[fundId]);return rows;}
 Future<int> defaultAccountId(int fundId)async{final d=await database;final rows=await d.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);if(rows.isNotEmpty)return rows.first['id'] as int;return d.insert('fund_accounts',{'fund_id':fundId,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});}
 Future<int> addAccount(int fundId,String name,{int openingBalance=0})async{final d=await database;return d.insert('fund_accounts',{'fund_id':fundId,'name':name.trim(),'opening_balance':openingBalance,'is_default':0,'active':1,'created_at':DateTime.now().toIso8601String()});}
 Future<void> updateAccount(int id,{required String name,required int openingBalance})async{final d=await database;await d.update('fund_accounts',{'name':name.trim(),'opening_balance':openingBalance},where:'id=?',whereArgs:[id]);}
 Future<void> setDefaultAccount(int fundId,int accountId)async{final d=await database;await d.transaction((tx)async{await tx.update('fund_accounts',{'is_default':0},where:'fund_id=?',whereArgs:[fundId]);await tx.update('fund_accounts',{'is_default':1,'active':1},where:'id=? AND fund_id=?',whereArgs:[accountId,fundId]);});}
 Future<void> archiveAccount(int id)async{final d=await database;final row=(await d.query('fund_accounts',where:'id=?',whereArgs:[id])).first;if((row['is_default'] as int)==1)throw StateError('حساب پیش‌فرض قابل غیرفعال‌سازی نیست.');final accountRows=await accounts(row['fund_id'] as int);final current=accountRows.firstWhere((x)=>x['id']==id);if((current['balance'] as num).toInt()!=0)throw StateError('ابتدا موجودی این حساب را به حساب دیگری منتقل کنید.');final used=(await d.rawQuery('SELECT COUNT(*) n FROM transactions WHERE account_id=?',[id])).first['n'] as int;final transfers=(await d.rawQuery('SELECT COUNT(*) n FROM account_transfers WHERE from_account_id=? OR to_account_id=?',[id,id])).first['n'] as int;if(used>0||transfers>0)throw StateError('این حساب سابقه تراکنش یا انتقال دارد و فقط می‌توان آن را غیرفعال کرد.');await d.update('fund_accounts',{'active':0},where:'id=?',whereArgs:[id]);}
-Future<int> transferBetweenAccounts({required int fundId,required int fromAccountId,required int toAccountId,required int amount,required DateTime date,String note=''})async{if(fromAccountId==toAccountId||amount<=0)throw ArgumentError('حساب‌ها یا مبلغ انتقال معتبر نیستند.');final d=await database;return d.transaction((tx)async{final rows=await tx.rawQuery("SELECT a.id,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.from_account_id=a.id OR x.to_account_id=a.id),0) balance FROM fund_accounts a WHERE a.fund_id=? AND a.active=1",[fundId]);final from=rows.firstWhere((r)=>r['id']==fromAccountId,orElse:()=>{});final to=rows.firstWhere((r)=>r['id']==toAccountId,orElse:()=>{});if(from.isEmpty||to.isEmpty)throw StateError('حساب انتخاب‌شده معتبر نیست.');if((from['balance'] as num).toInt()<amount)throw StateError('موجودی حساب مبدأ کافی نیست.');return tx.insert('account_transfers',{'fund_id':fundId,'from_account_id':fromAccountId,'to_account_id':toAccountId,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});});}
+Future<int> transferBetweenAccounts({required int fundId,required int fromAccountId,required int toAccountId,required int amount,required DateTime date,String note=''})async{if(fromAccountId==toAccountId||amount<=0)throw ArgumentError('حساب‌ها یا مبلغ انتقال معتبر نیستند.');final d=await database;return d.transaction((tx)async{final rows=await tx.rawQuery("SELECT a.id,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','misc_donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','misc_donation_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.from_account_id=a.id OR x.to_account_id=a.id),0) balance FROM fund_accounts a WHERE a.fund_id=? AND a.active=1",[fundId]);final from=rows.firstWhere((r)=>r['id']==fromAccountId,orElse:()=>{});final to=rows.firstWhere((r)=>r['id']==toAccountId,orElse:()=>{});if(from.isEmpty||to.isEmpty)throw StateError('حساب انتخاب‌شده معتبر نیست.');if((from['balance'] as num).toInt()<amount)throw StateError('موجودی حساب مبدأ کافی نیست.');return tx.insert('account_transfers',{'fund_id':fundId,'from_account_id':fromAccountId,'to_account_id':toAccountId,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});});}
 Future<List<Map<String,Object?>>> accountTransfers(int fundId)=>database.then((d)=>d.rawQuery('SELECT x.*,f.name from_name,t.name to_name FROM account_transfers x JOIN fund_accounts f ON f.id=x.from_account_id JOIN fund_accounts t ON t.id=x.to_account_id WHERE x.fund_id=? ORDER BY x.date DESC,x.id DESC',[fundId]));
 Future<int> totalAccountBalance(int fundId)async{final rows=await accounts(fundId);return rows.fold<int>(0,(sum,row)=>sum+(row['balance'] as num).toInt());}
 Future<List<Map<String,Object?>>> funds()=>database.then((d)=>d.query('funds',where:'archived=0',orderBy:'id DESC'));
@@ -32,8 +32,76 @@ Future<void> deleteGroup(int groupId)=>database.then((d)=>d.delete('member_group
 Future<List<Map<String,Object?>>> transactions(int id)=>database.then((d)=>d.rawQuery('SELECT t.*,m.name member_name,a.name account_name FROM transactions t LEFT JOIN members m ON m.id=t.member_id LEFT JOIN fund_accounts a ON a.id=t.account_id WHERE t.fund_id=? ORDER BY t.date DESC,t.id DESC',[id]));
 Future<Map<String,int>> totals(int id)async{final rows=await (await database).rawQuery('SELECT type,SUM(amount) total FROM transactions WHERE fund_id=? GROUP BY type',[id]);return {for(final r in rows)r['type'] as String:(r['total'] as num).toInt()};}
 Future<Map<String,int>> fundControlSettings(int id)async{final d=await database;final rows=await d.query('fund_control_settings',where:'fund_id=?',whereArgs:[id],limit:1);if(rows.isNotEmpty)return {for(final e in rows.first.entries)if(e.key!='fund_id')e.key:(e.value as num).toInt()};return {'bank_balance':0,'unclaimed_adjustment':0,'personal_capital':0};}
-Future<void> saveFundControl(int id,{required int bankBalance,required int unclaimedAdjustment,required int personalCapital})async{final d=await database;await d.transaction((tx)async{await tx.insert('fund_control_settings',{'fund_id':id,'bank_balance':bankBalance,'unclaimed_adjustment':unclaimedAdjustment,'personal_capital':personalCapital},conflictAlgorithm:ConflictAlgorithm.replace);final rows=await tx.rawQuery("SELECT a.id,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.from_account_id=a.id OR x.to_account_id=a.id),0) balance FROM fund_accounts a WHERE a.fund_id=? AND a.is_default=1",[id]);if(rows.isNotEmpty){final current=(rows.first['balance'] as num).toInt();final opening=(await tx.query('fund_accounts',columns:['opening_balance'],where:'id=?',whereArgs:[rows.first['id']])).first['opening_balance'] as int;await tx.update('fund_accounts',{'opening_balance':opening+bankBalance-current},where:'id=?',whereArgs:[rows.first['id']]);}});}
-Future<Map<String,int>> fundReconciliation(int id)async{final d=await database;final t=await totals(id);final control=await fundControlSettings(id);final active=(await d.rawQuery('SELECT COALESCE(SUM(i.amount-i.paid_amount),0) total FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=?',[id])).first['total'] as num;final ordinary=(await d.rawQuery("SELECT COALESCE(SUM(remaining),0) total FROM legacy_loan_records WHERE fund_id=? AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%') OR record_kind='miscellaneous')",[id])).first['total'] as num;final personal=(await d.rawQuery("SELECT COALESCE(SUM(remaining),0) total FROM legacy_loan_records WHERE fund_id=? AND record_kind='husseinzadeh'",[id])).first['total'] as num;final shareGrant=(t['share']??0)+(t['opening_share']??0)+(t['grant']??0)-(t['grant_out']??0)+(t['donation']??0)-(t['share_out']??0);final saving=(t['saving_in']??0)+(t['opening_saving']??0)-(t['saving_out']??0);final memberDebt=(t['opening_loan']??0)+active.toInt();final ordinaryDebt=ordinary.toInt();final personalCapital=control['personal_capital']??0;final personalOutstanding=personal.toInt();final personalAvailable=personalCapital-personalOutstanding;final unclaimed=control['unclaimed_adjustment']??0;final calculated=shareGrant+saving-memberDebt-ordinaryDebt+unclaimed+personalAvailable;final bank=await totalAccountBalance(id);final totalIssued=await totalLoansIssued(id);return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-bank,'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'saving':saving,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable};}
+Future<void> saveFundControl(int id,{required int bankBalance,required int unclaimedAdjustment,required int personalCapital})async{final d=await database;await d.transaction((tx)async{await tx.insert('fund_control_settings',{'fund_id':id,'bank_balance':bankBalance,'unclaimed_adjustment':unclaimedAdjustment,'personal_capital':personalCapital},conflictAlgorithm:ConflictAlgorithm.replace);final rows=await tx.rawQuery("SELECT a.id,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','misc_donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','misc_donation_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.from_account_id=a.id OR x.to_account_id=a.id),0) balance FROM fund_accounts a WHERE a.fund_id=? AND a.is_default=1",[id]);if(rows.isNotEmpty){final current=(rows.first['balance'] as num).toInt();final opening=(await tx.query('fund_accounts',columns:['opening_balance'],where:'id=?',whereArgs:[rows.first['id']])).first['opening_balance'] as int;await tx.update('fund_accounts',{'opening_balance':opening+bankBalance-current},where:'id=?',whereArgs:[rows.first['id']]);}});}
+Future<Map<String,int>> fundReconciliation(int id)async{
+ final d=await database;
+ final t=await totals(id);
+ final control=await fundControlSettings(id);
+ final active=(await d.rawQuery('SELECT COALESCE(SUM(i.amount-i.paid_amount),0) total FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=?',[id])).first['total'] as num;
+ final ordinary=(await d.rawQuery("SELECT COALESCE(SUM(remaining),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%' AND source_sheet NOT LIKE '%شماره4%' AND source_sheet NOT LIKE '%شماره 4%') OR record_kind='miscellaneous')",[id])).first['total'] as num;
+ final shareGrant=(t['share']??0)+(t['opening_share']??0)+(t['grant']??0)-(t['grant_out']??0)-(t['share_out']??0);
+ final saving=(t['saving_in']??0)+(t['opening_saving']??0)-(t['saving_out']??0);
+ final memberDebt=(t['opening_loan']??0)+active.toInt();
+ final ordinaryDebt=ordinary.toInt();
+ final capitalRows=await d.query('app_settings',where:'key=?',whereArgs:['legacy_hz_capital_$id'],limit:1);
+ final personalCapital=capitalRows.isEmpty?0:(int.tryParse(capitalRows.first['value'] as String)??0);
+ final auxiliaryRowsForDebt=await auxiliaryFunds(id,includeInactive:true);
+ var personalOutstanding=0;
+ for(final auxiliary in auxiliaryRowsForDebt){
+  final balance=await auxiliaryFundBalance((auxiliary['id'] as num).toInt());
+  personalOutstanding+=balance['loanOutstanding']??0;
+ }
+ final personalAvailable=personalCapital-personalOutstanding;
+ final unclaimed=control['unclaimed_adjustment']??0;
+ final miscDonation=(t['misc_donation']??t['donation']??0)-(t['misc_donation_out']??0);
+ final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
+ final calculated=shareGrant+saving+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
+ final bank=await totalAccountBalance(id);
+ final auxiliaryRows=await auxiliaryFunds(id,includeInactive:true);
+ var auxiliaryLoanOutstanding=0;
+ for(final auxiliary in auxiliaryRows){
+  final balance=await auxiliaryFundBalance((auxiliary['id'] as num).toInt());
+  auxiliaryLoanOutstanding+=balance['loanOutstanding']??0;
+ }
+ final totalIssued=await totalLoansIssued(id);
+ return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-bank,'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'saving':saving,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
+}
+
+Future<List<Map<String,Object?>>> auxiliaryFunds(int fundId,{bool includeInactive=false})=>database.then((d)=>d.query('auxiliary_funds',where:'fund_id=? ${includeInactive?'':'AND active=1'}',whereArgs:[fundId],orderBy:'name'));
+Future<int> addAuxiliaryFund(int fundId,String name,{int openingBalance=0})async{if(name.trim().isEmpty)throw ArgumentError('نام صندوق را وارد کنید.');final d=await database;return d.insert('auxiliary_funds',{'fund_id':fundId,'name':name.trim(),'opening_balance':openingBalance,'active':1,'created_at':DateTime.now().toIso8601String()});}
+Future<void> updateAuxiliaryFund(int id,{required String name,required int openingBalance})async{if(name.trim().isEmpty)throw ArgumentError('نام صندوق را وارد کنید.');final d=await database;await d.update('auxiliary_funds',{'name':name.trim(),'opening_balance':openingBalance},where:'id=?',whereArgs:[id]);}
+Future<void> archiveAuxiliaryFund(int id)async{final d=await database;final rows=await d.query('auxiliary_funds',where:'id=?',whereArgs:[id]);if(rows.isEmpty)return;await d.update('auxiliary_funds',{'active':0},where:'id=?',whereArgs:[id]);}
+Future<List<Map<String,Object?>>> auxiliaryFundLedger(int id)async{final d=await database;return d.rawQuery("SELECT id,fund_id,auxiliary_fund_id,type,amount,date,date issued_at_raw,amount remaining,'[]' schedule_json,note,created_at,NULL principal,NULL borrower_name,NULL guarantor_name FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? UNION ALL SELECT id,fund_id,auxiliary_fund_id,'legacy_loan' type,COALESCE(remaining,0) amount,issued_at_raw date,issued_at_raw,COALESCE(remaining,0),schedule_json,borrower_name note,'' created_at,principal,borrower_name,guarantor_name FROM legacy_loan_records WHERE auxiliary_fund_id=? ORDER BY date DESC,id DESC",[id,id]);}
+Future<Map<String,int>> auxiliaryFundBalance(int id)async{
+ final d=await database;
+ final f=(await d.query('auxiliary_funds',where:'id=?',whereArgs:[id])).first;
+ final legacyRows=(await d.rawQuery('SELECT COALESCE(SUM(principal),0) principal,COALESCE(SUM(remaining),0) remaining FROM legacy_loan_records WHERE auxiliary_fund_id=?',[id])).first;
+ final legacyPrincipal=(legacyRows['principal'] as num).toInt();
+ final legacyOutstanding=(legacyRows['remaining'] as num).toInt();
+ final issued=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='loan_given'",[id])).first['total'] as num;
+ final repaid=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='loan_payment'",[id])).first['total'] as num;
+ final opening=(f['opening_balance'] as num).toInt();
+ final income=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='income'",[id])).first['total'] as num;
+ final expenses=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='expense'",[id])).first['total'] as num;
+ return {
+  'opening':opening,'income':income.toInt(),'expenses':expenses.toInt(),
+  'loanIssued':issued.toInt()+legacyPrincipal,
+  'loanRepaid':repaid.toInt()+(legacyPrincipal-legacyOutstanding).clamp(0,legacyPrincipal),
+  'loanOutstanding':legacyOutstanding+issued.toInt()-repaid.toInt(),
+  'balance':0,
+ };
+}
+Future<int> addAuxiliaryFundTransaction({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note=''})async{
+ if(!{'loan_given','loan_payment'}.contains(type)||amount<=0)throw ArgumentError('نوع یا مبلغ تراکنش معتبر نیست.');
+ final d=await database;
+ return d.transaction((tx)async{
+  final auxId=await tx.insert('auxiliary_fund_transactions',{'fund_id':fundId,'auxiliary_fund_id':auxiliaryFundId,'type':type,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});
+  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
+  if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type,'amount':amount,'date':date.toIso8601String(),'period':'aux-loan:$auxiliaryFundId','method':'نقدی','note':'${type=='loan_given'?'پرداخت':'بازپرداخت'} وام متفرقه • ${note.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  return auxId;
+ });
+}
 Future<int> addFund(String name,String description,String currency)async{final d=await database;final id=await d.insert('funds',{'name':name,'description':description,'currency':currency,'start_date':DateTime.now().toIso8601String()});await d.insert('fund_accounts',{'fund_id':id,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});return id;}
 Future<int> updateFund(int id,Map<String,Object?> values)=>database.then((d)=>d.update('funds',values,where:'id=?',whereArgs:[id]));
 Future<int> archiveFund(int id)=>database.then((d)=>d.update('funds',{'archived':1},where:'id=?',whereArgs:[id]));
@@ -42,31 +110,75 @@ Future<int> updateMember(int id,Map<String,Object?> values)=>database.then((d)=>
 Future<int> addTransaction({required int fundId,int? memberId,int? accountId,required String type,required int amount,required DateTime date,String period='',String method='نقدی',String note=''})async{final db=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);return db.transaction((tx)async{final id=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,'date':date.toIso8601String(),'period':period,'method':method,'note':note,'account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'create','details':'$type:$amount','created_at':DateTime.now().toIso8601String()});return id;});}
 Future<void> updateTransaction(int id,Map<String,Object?> values)async{final db=await database;await db.transaction((tx)async{await tx.update('transactions',values,where:'id=?',whereArgs:[id]);await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'update','details':values.toString(),'created_at':DateTime.now().toIso8601String()});});}
 Future<void> deleteTransaction(int id)async{final db=await database;await db.transaction((tx)async{await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'delete','created_at':DateTime.now().toIso8601String()});await tx.delete('transactions',where:'id=?',whereArgs:[id]);});}
-Future<int> addLoan(int fundId,int memberId,int principal,DateTime date,int count,int interval,String note,{List<int>? installmentAmounts,int? accountId})async{if(principal<=0||count<=0||interval<=0)throw ArgumentError('مقادیر وام معتبر نیستند');if(installmentAmounts!=null&&(installmentAmounts.length!=count||installmentAmounts.any((v)=>v<=0)||installmentAmounts.fold<int>(0,(a,b)=>a+b)!=principal))throw ArgumentError('مجموع مبالغ اقساط باید با اصل وام برابر باشد.');final db=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);return db.transaction((tx)async{final id=await tx.insert('loans',{'fund_id':fundId,'member_id':memberId,'principal':principal,'issued_at':date.toIso8601String(),'installment_count':count,'interval_months':interval,'note':note});await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'loan_given','amount':principal,'date':date.toIso8601String(),'period':'','method':'پرداخت وام','note':'وام شماره $id - $note','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});final base=principal~/count,rem=principal%count;for(var i=0;i<count;i++){final monthDate=DateTime(date.year,date.month+(i+1)*interval,1);final lastDay=DateTime(monthDate.year,monthDate.month+1,0).day;final due=DateTime(monthDate.year,monthDate.month,date.day>lastDay?lastDay:date.day);await tx.insert('installments',{'loan_id':id,'due_date':due.toIso8601String(),'amount':installmentAmounts==null?base+(i==count-1?rem:0):installmentAmounts[i]});}return id;});}
-Future<void> payInstallment(int id,int amount,DateTime date,{int? accountId})async{final db=await database;final preRows=await db.query('installments',where:'id=?',whereArgs:[id]);if(preRows.isEmpty)throw StateError('قسط پیدا نشد');final pre=preRows.first;final preLoanRows=await db.query('loans',where:'id=?',whereArgs:[pre['loan_id']]);if(preLoanRows.isEmpty)throw StateError('وام مربوط به قسط پیدا نشد');final preLoan=preLoanRows.first;final resolvedAccount=accountId??await defaultAccountId(preLoan['fund_id'] as int);await db.transaction((tx)async{final rows=await tx.query('installments',where:'id=?',whereArgs:[id]);if(rows.isEmpty)throw StateError('قسط پیدا نشد');final r=rows.first;final due=(r['amount'] as int)-(r['paid_amount'] as int);if(amount<=0||amount>due)throw ArgumentError('مبلغ پرداختی نامعتبر است');final paid=(r['paid_amount'] as int)+amount;await tx.update('installments',{'paid_amount':paid,'paid_at':paid==(r['amount'] as int)?date.toIso8601String():null},where:'id=?',whereArgs:[id]);final loan=(await tx.query('loans',where:'id=?',whereArgs:[r['loan_id']])).first;await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'','method':'پرداخت قسط','note':'پرداخت قسط وام شماره ${r['loan_id']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[r['loan_id']])).first['count'] as int;if(open==0){await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[r['loan_id']]);}await tx.insert('audit_log',{'entity':'installment','entity_id':id,'action':'payment','details':'$amount','created_at':DateTime.now().toIso8601String()});});}
+Future<int> addLoan(int fundId,int memberId,int principal,DateTime date,int count,int interval,String note,{List<int>? installmentAmounts,int? accountId})async{if(principal<=0||count<=0||interval<=0)throw ArgumentError('مقادیر وام معتبر نیستند');if(installmentAmounts!=null&&(installmentAmounts.length!=count||installmentAmounts.any((v)=>v<=0)||installmentAmounts.fold<int>(0,(a,b)=>a+b)!=principal))throw ArgumentError('مجموع مبالغ اقساط باید با اصل وام برابر باشد.');final db=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);return db.transaction((tx)async{final id=await tx.insert('loans',{'fund_id':fundId,'member_id':memberId,'principal':principal,'issued_at':date.toIso8601String(),'installment_count':count,'interval_months':interval,'note':note});await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'loan_given','amount':principal,'loan_id':id,'date':date.toIso8601String(),'period':'','method':'پرداخت وام','note':'وام شماره $id - $note','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});final base=principal~/count,rem=principal%count;for(var i=0;i<count;i++){final monthDate=DateTime(date.year,date.month+(i+1)*interval,1);final lastDay=DateTime(monthDate.year,monthDate.month+1,0).day;final due=DateTime(monthDate.year,monthDate.month,date.day>lastDay?lastDay:date.day);await tx.insert('installments',{'loan_id':id,'due_date':due.toIso8601String(),'amount':installmentAmounts==null?base+(i==count-1?rem:0):installmentAmounts[i]});}await tx.insert('audit_log',{'entity':'loan','entity_id':id,'action':'create','details':'member:$memberId • principal:$principal • installments:$count','created_at':DateTime.now().toIso8601String()});return id;});}
+Future<void> deleteLoan(int loanId)async{
+ final db=await database;
+ await db.transaction((tx)async{
+  final rows=await tx.query('loans',where:'id=?',whereArgs:[loanId]);
+  if(rows.isEmpty)return;
+  final loan=rows.first;
+  final linked=await tx.rawQuery("SELECT * FROM transactions WHERE fund_id=? AND member_id=? AND (loan_id=? OR (type='loan_given' AND note LIKE ?) OR (type='loan_payment' AND note=?))",[loan['fund_id'],loan['member_id'],loanId,'وام شماره $loanId - %','پرداخت قسط وام شماره $loanId']);
+  for(final row in linked){
+   await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'delete_with_loan','details':'loan:$loanId • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});
+  }
+  await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'delete','details':'member:${loan['member_id']} • principal:${loan['principal']}','created_at':DateTime.now().toIso8601String()});
+  await tx.delete('transactions',where:'fund_id=? AND member_id=? AND (loan_id=? OR (type=? AND note LIKE ?) OR (type=? AND note=?))',whereArgs:[loan['fund_id'],loan['member_id'],loanId,'loan_given','وام شماره $loanId - %','loan_payment','پرداخت قسط وام شماره $loanId']);
+  await tx.delete('installments',where:'loan_id=?',whereArgs:[loanId]);
+  await tx.delete('loans',where:'id=?',whereArgs:[loanId]);
+ });
+}
+Future<void> updateLoan(int loanId,{required int principal,required DateTime issuedAt,required String note})async{
+ if(principal<=0)throw ArgumentError('اصل وام باید بیشتر از صفر باشد.');
+ final db=await database;
+ await db.transaction((tx)async{
+  final rows=await tx.query('loans',where:'id=?',whereArgs:[loanId]);
+  if(rows.isEmpty)throw StateError('وام پیدا نشد.');
+  final loan=rows.first;
+  final installments=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
+  final paidTotal=installments.fold<int>(0,(sum,row)=>sum+(row['paid_amount'] as num).toInt());
+  final unpaid=installments.where((row)=>(row['paid_amount'] as num).toInt()<(row['amount'] as num).toInt()).toList();
+  if(installments.isEmpty)throw StateError('برای این وام برنامه اقساط ثبت نشده است.');
+  if(unpaid.isEmpty&&principal!=paidTotal)throw ArgumentError('وام تسویه‌شده است؛ اصل آن باید با جمع اقساط پرداخت‌شده برابر باشد.');
+  if(principal<paidTotal+unpaid.length)throw ArgumentError('اصل وام از مبالغ پرداخت‌شده و حداقل مانده اقساط کمتر است.');
+  final distributable=principal-paidTotal;
+  final base=unpaid.isEmpty?0:distributable~/unpaid.length;
+  final remainder=unpaid.isEmpty?0:distributable%unpaid.length;
+  final count=installments.length;
+  var unpaidIndex=0;
+  for(var i=0;i<installments.length;i++){
+   final row=installments[i];
+   final paid=(row['paid_amount'] as num).toInt();
+   if(paid>=(row['amount'] as num).toInt())continue;
+   final month=DateTime(issuedAt.year,issuedAt.month+(i+1)*(loan['interval_months'] as int),1);
+   final last=DateTime(month.year,month.month+1,0).day;
+   final due=DateTime(month.year,month.month,issuedAt.day>last?last:issuedAt.day);
+   final amount=base+(unpaidIndex==unpaid.length-1?remainder:0);
+   if(amount<paid)throw ArgumentError('مبلغ قسط جدید از مبلغ پرداخت‌شده آن کمتر می‌شود.');
+   await tx.update('installments',{'amount':amount,'due_date':due.toIso8601String()},where:'id=?',whereArgs:[row['id']]);
+   unpaidIndex++;
+  }
+  await tx.update('loans',{'principal':principal,'issued_at':issuedAt.toIso8601String(),'note':note,'status':unpaid.isEmpty?'closed':'active','installment_count':count},where:'id=?',whereArgs:[loanId]);
+  await tx.update('transactions',{'amount':principal,'date':issuedAt.toIso8601String(),'note':'وام شماره $loanId - $note'},where:"fund_id=? AND member_id=? AND type='loan_given' AND (loan_id=? OR note LIKE ?)",whereArgs:[loan['fund_id'],loan['member_id'],loanId,'وام شماره $loanId - %']);
+  await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'update','details':'principal:$principal • note:$note','created_at':DateTime.now().toIso8601String()});
+ });
+}
+Future<void> payInstallment(int id,int amount,DateTime date,{int? accountId})async{final db=await database;final preRows=await db.query('installments',where:'id=?',whereArgs:[id]);if(preRows.isEmpty)throw StateError('قسط پیدا نشد');final pre=preRows.first;final preLoanRows=await db.query('loans',where:'id=?',whereArgs:[pre['loan_id']]);if(preLoanRows.isEmpty)throw StateError('وام مربوط به قسط پیدا نشد');final preLoan=preLoanRows.first;final resolvedAccount=accountId??await defaultAccountId(preLoan['fund_id'] as int);await db.transaction((tx)async{final rows=await tx.query('installments',where:'id=?',whereArgs:[id]);if(rows.isEmpty)throw StateError('قسط پیدا نشد');final r=rows.first;final due=(r['amount'] as int)-(r['paid_amount'] as int);if(amount<=0||amount>due)throw ArgumentError('مبلغ پرداختی نامعتبر است');final paid=(r['paid_amount'] as int)+amount;await tx.update('installments',{'paid_amount':paid,'paid_at':paid==(r['amount'] as int)?date.toIso8601String():null},where:'id=?',whereArgs:[id]);final loan=(await tx.query('loans',where:'id=?',whereArgs:[r['loan_id']])).first;await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'loan_id':loan['id'],'date':date.toIso8601String(),'period':'','method':'پرداخت قسط','note':'پرداخت قسط وام شماره ${r['loan_id']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[r['loan_id']])).first['count'] as int;if(open==0){await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[r['loan_id']]);}await tx.insert('audit_log',{'entity':'installment','entity_id':id,'action':'payment','details':'$amount','created_at':DateTime.now().toIso8601String()});});}
 
 
 Future<int> totalLoansIssued(int fundId)async{
  final d=await database;
- // Loans issued over the fund's lifetime: current app loans, all imported
- // main-fund/personal loan ledgers, and each member's historical loan total.
- // Repayments are deliberately not subtracted from this lifetime figure.
  final appRows=await d.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
- var total=(appRows.first['total'] as num).toInt();
- final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
- total+=(ordinaryRows.first['total'] as num).toInt();
- // The ten Hussein Zadeh personal-fund ledgers were imported under their
- // own record_kind and were missing from the previous total.
- final personalRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND record_kind='husseinzadeh'",[fundId]);
- total+=(personalRows.first['total'] as num).toInt();
- final batches=await d.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
- if(batches.isNotEmpty){
-  final rows=await d.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
-  final memberRows=await d.query('members',columns:['name'],where:'fund_id=?',whereArgs:[fundId]);
-  final names=memberRows.map((x)=>(x['name'] as String).replaceAll(' ','').replaceAll('‌','')).toSet();
-  for(final row in rows){try{final payload=jsonDecode(row['cells_json'] as String) as Map<String,dynamic>;final name=(payload['name']?.toString()??'').replaceAll(' ','').replaceAll('‌','');if(!names.contains(name))continue;final summary=payload['summary'] as Map<String,dynamic>?;dynamic raw=summary?['loanTotal'];while(raw is Map){raw=raw['cached'];}final value=raw is num?raw.toInt():int.tryParse((raw?.toString()??'').replaceAll(',','').replaceAll('٬',''));if(value!=null)total+=value*1000;}catch(_){}}
+ final current=(appRows.first['total'] as num).toInt();
+ final manualHussein=(await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND source_sheet='صندوق شخصی حسین‌زاده'",[fundId])).first['total'] as num;
+ final manualMisc=(await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND source_sheet='وام متفرقه'",[fundId])).first['total'] as num;
+ final source=await d.query('app_settings',where:'key=?',whereArgs:['legacy_total_loans_issued_$fundId'],limit:1);
+ if(source.isNotEmpty){
+  final baseline=int.tryParse(source.first['value'] as String)??0;
+  if(baseline>0){final extra=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE fund_id=? AND type='loan_given'",[fundId])).first['total'] as num;return baseline+current+extra.toInt()+manualHussein.toInt()+manualMisc.toInt();}
  }
- return total;
+ // Fallback for funds that were not imported from the bundled workbook.
+ final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
+ return current+(ordinaryRows.first['total'] as num).toInt()+manualHussein.toInt();
 }
 
 Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
@@ -79,31 +191,38 @@ Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? 
   final summaryRows=await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM transactions WHERE fund_id=? AND member_id=? AND type='opening_loan'",[fundId,id]);
   final summaryBalance=(summaryRows.first['total'] as num).toInt();
   final details=await d.query('legacy_loan_records',where:"fund_id=? AND member_id=? AND record_kind='legacy'",whereArgs:[fundId,id],orderBy:'source_sheet,source_row');
-  final hasCompleteDetails=details.isNotEmpty&&details.every((row)=>row['remaining']!=null);
-  final detailBalance=details.fold<int>(0,(sum,row)=>sum+((row['remaining'] as num?)?.toInt()??0));
-  if(summaryBalance<=0){
-   if(detailBalance>0)result.add({
-    'fund_id':fundId,'member_id':id,'member_name':member['name'],'borrower_name':member['name'],
-    'loan_label':'مغایرت در مانده وام','principal':null,'remaining':0,
-    'issued_at_raw':'','source_sheet':'خلاصه اطلاعات عضو','source_row':0,
-    'record_kind':'legacy_summary','schedule_json':'[]','is_summary':true,
-    'detail_balance':detailBalance,'detail_mismatch':true,'is_conflict_only':true,
-   });
+  // اگر ریزوام‌های عضو موجود است، هر وام مستقل نمایش داده می‌شود؛
+  // جمع خلاصه فقط برای اعضایی استفاده می‌شود که هیچ ریزوامی ندارند.
+  if(details.isNotEmpty){
+   result.addAll(details.where((row)=>((row['remaining'] as num?)?.toInt()??0)!=0)
+    .map((row)=>{...row,'member_name':member['name'],'is_summary':false}));
    continue;
   }
-  if(hasCompleteDetails&&detailBalance==summaryBalance){
-   result.addAll(details.where((row)=>((row['remaining'] as num?)?.toInt()??0)>0).map((row)=>{...row,'member_name':member['name'],'is_summary':false}));
-  }else{
+  if(summaryBalance>0){
    result.add({
     'fund_id':fundId,'member_id':id,'member_name':member['name'],'borrower_name':member['name'],
-    'loan_label':'مانده بدهی فعلی طبق خلاصه اکسل','principal':null,'remaining':summaryBalance,
+    'loan_label':'وام قبلی','principal':null,'remaining':summaryBalance,
     'issued_at_raw':'','source_sheet':'خلاصه اطلاعات عضو','source_row':0,
     'record_kind':'legacy_summary','schedule_json':'[]','is_summary':true,
-    'detail_balance':detailBalance,'detail_mismatch':details.isNotEmpty&&detailBalance!=summaryBalance,
    });
   }
  }
  return result;
+}
+
+Future<void> _syncMemberLegacyLoanBalance(Transaction tx,int fundId,int memberId,int delta)async{
+ final rows=await tx.query('transactions',where:"fund_id=? AND member_id=? AND type='opening_loan'",whereArgs:[fundId,memberId],orderBy:'id');final current=rows.fold<int>(0,(s,r)=>s+((r['amount'] as num?)?.toInt()??0));final target=(current+delta).clamp(0,1<<60).toInt();
+ if(rows.isEmpty){if(target>0){final account=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'opening_loan','amount':target,'date':DateTime.now().toIso8601String(),'period':'member-legacy-loan-balance','method':'مانده وام','note':'مانده وام‌های قبلی عضو','account_id':account.isEmpty?null:account.first['id'],'created_at':DateTime.now().toIso8601String()});}return;}
+ await tx.update('transactions',{'amount':target},where:'id=?',whereArgs:[rows.first['id']]);for(final extra in rows.skip(1)){await tx.delete('transactions',where:'id=?',whereArgs:[extra['id']]);}
+}
+Future<void> updateMemberLegacyLoan(int id,{required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note})async{
+ final d=await database;await d.transaction((tx)async{final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);if(rows.isEmpty)throw StateError('وام پیدا نشد.');final old=rows.first;final oldRemaining=(old['remaining'] as num?)?.toInt()??0;if(principal<=0||remaining<0||remaining>principal)throw ArgumentError('اصل وام و مانده آن معتبر نیست.');await tx.update('legacy_loan_records',{'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim()},where:'id=?',whereArgs:[id]);await _syncMemberLegacyLoanBalance(tx,(old['fund_id'] as num).toInt(),(old['member_id'] as num).toInt(),remaining-oldRemaining);await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'update','details':'principal:$principal • remaining:$remaining','created_at':DateTime.now().toIso8601String()});});
+}
+Future<void> payMemberLegacyLoan(int id,int amount,DateTime date,{int? accountId})async{
+ final d=await database;await d.transaction((tx)async{final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);if(rows.isEmpty)throw StateError('وام پیدا نشد.');final loan=rows.first;final remaining=(loan['remaining'] as num?)?.toInt()??0;if(amount<=0||amount>remaining)throw ArgumentError('مبلغ پرداخت نامعتبر است.');final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);final resolved=accountId??(accounts.isEmpty?null:accounts.first['id']);if(resolved==null)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');await tx.update('legacy_loan_records',{'remaining':remaining-amount},where:'id=?',whereArgs:[id]);await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),(loan['member_id'] as num).toInt(),-amount);await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'member-legacy-loan:$id:payment:${DateTime.now().microsecondsSinceEpoch}','method':'بازپرداخت وام','note':'پرداخت قسط وام قبلی','account_id':resolved,'created_at':DateTime.now().toIso8601String()});await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});});
+}
+Future<void> deleteMemberLegacyLoan(int id)async{
+ final d=await database;await d.transaction((tx)async{final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);if(rows.isEmpty)return;final loan=rows.first;final remaining=(loan['remaining'] as num?)?.toInt()??0;await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),(loan['member_id'] as num).toInt(),-remaining);await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'delete','details':'principal:${loan['principal']} • remaining:$remaining','created_at':DateTime.now().toIso8601String()});await tx.delete('legacy_loan_records',where:'id=?',whereArgs:[id]);});
 }
 
 Future<List<Map<String,Object?>>> memberBalancesByType(int fundId,String type)async{
@@ -118,26 +237,140 @@ Future<List<Map<String,Object?>>> managedLegacyLoans(int fundId,String kind)asyn
  if(kind=='husseinzadeh') return d.query('legacy_loan_records',where:'fund_id=? AND record_kind=?',whereArgs:[fundId,kind],orderBy:'source_row');
  return d.rawQuery("SELECT * FROM legacy_loan_records WHERE fund_id=? AND member_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous') ORDER BY source_row",[fundId]);
 }
-Future<int> addManagedLegacyLoan({required int fundId,required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,required String kind})async{
+Future<int> addManagedLegacyLoan({required int fundId,required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,required String kind,String scheduleJson='[]'})async{
  final d=await database;
- return d.insert('legacy_loan_records',{
-  'fund_id':fundId,'member_id':null,'borrower_name':borrowerName.trim(),'guarantor_name':note.trim(),
-  'loan_label':kind=='husseinzadeh'?'وام صندوق شخصی':'وام متفرقه صندوق',
-  'principal':principal,'remaining':remaining,'issued_at_raw':issuedAt.trim(),
-  'source_sheet':kind=='husseinzadeh'?'صندوق شخصی حسین‌زاده':'وام متفرقه',
-  'source_row':DateTime.now().microsecondsSinceEpoch,'record_kind':kind,'schedule_json':'[]'
+ return d.transaction((tx)async{
+  int? auxiliaryFundId;
+  if(kind=='husseinzadeh'){
+   final groups=await tx.query('auxiliary_funds',where:'fund_id=? AND name LIKE ?',whereArgs:[fundId,'%حسین%'],orderBy:'id',limit:1);
+   if(groups.isNotEmpty){auxiliaryFundId=(groups.first['id'] as num).toInt();}
+   else{auxiliaryFundId=await tx.insert('auxiliary_funds',{'fund_id':fundId,'name':'صندوق حسین‌زاده','opening_balance':0,'active':1,'created_at':DateTime.now().toIso8601String()});}
+  }
+  final loanId=await tx.insert('legacy_loan_records',{
+   'fund_id':fundId,'member_id':null,'borrower_name':borrowerName.trim(),'guarantor_name':note.trim(),
+   'loan_label':kind=='husseinzadeh'?'وام صندوق حسین‌زاده':'وام متفرقه صندوق',
+   'principal':principal,'remaining':remaining,'issued_at_raw':issuedAt.trim(),
+   'source_sheet':kind=='husseinzadeh'?'صندوق شخصی حسین‌زاده':'وام متفرقه',
+   'source_row':DateTime.now().microsecondsSinceEpoch,'record_kind':kind,
+   'auxiliary_fund_id':auxiliaryFundId,'schedule_json':scheduleJson,
+  });
+  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
+  if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+  final accountId=accounts.first['id'];
+  final issueDate=parseLegacyDate(issuedAt)??DateTime.now();
+  final createdAt=DateTime.now().toIso8601String();
+  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':'loan_given','amount':principal,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$loanId:disbursement','method':'پرداخت وام','note':'پرداخت اصل وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+  final alreadyRepaid=principal-remaining;
+  if(alreadyRepaid>0){
+   await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':'loan_payment','amount':alreadyRepaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$loanId:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی ثبت‌شده هنگام ورود وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+  }
+  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':loanId,'action':'create','details':'borrower:${borrowerName.trim()} • principal:$principal • remaining:$remaining','created_at':DateTime.now().toIso8601String()});
+  return loanId;
  });
 }
-Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note})async{
+Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,String? scheduleJson})async{
  final d=await database;
- await d.update('legacy_loan_records',{
-  'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,
-  'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim()
- },where:'id=? AND member_id IS NULL',whereArgs:[id]);
+ await d.transaction((tx)async{
+  final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
+  if(rows.isEmpty)return;
+  final old=rows.first;
+  final oldRemaining=(old['remaining'] as num?)?.toInt()??0;
+  if(principal<0||remaining<0||remaining>principal)throw ArgumentError('اصل وام و مانده آن معتبر نیست.');
+  await tx.update('legacy_loan_records',{
+   'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,
+   'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim(),if(scheduleJson!=null)'schedule_json':scheduleJson
+  },where:'id=?',whereArgs:[id]);
+  final linked=await tx.query('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+  final baseRows=linked.where((row)=>row['type']=='loan_given'&&((row['period'] as String?)??'').startsWith('managed-legacy-loan:$id')).toList();
+  if(baseRows.isNotEmpty){
+   for(final row in linked){await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'rebuild_legacy_loan','details':'loan:$id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});}
+   final accountId=baseRows.first['account_id']??(await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[old['fund_id']],orderBy:'is_default DESC,id',limit:1)).first['id'];
+   await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+   final issueDate=parseLegacyDate(issuedAt)??DateTime.now();
+   final createdAt=DateTime.now().toIso8601String();
+   await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_given','amount':principal,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:disbursement','method':'پرداخت وام','note':'پرداخت اصل وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+   final repaid=principal-remaining;
+   if(repaid>0)await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_payment','amount':repaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی هنگام ثبت وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+  }else if(old['record_kind']=='legacy'&&(((old['source_sheet'] as String?)??'').replaceAll(' ','').startsWith('شماره4'))){
+   await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+  }else{
+   final delta=oldRemaining-remaining;
+   if(delta!=0){
+    final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[old['fund_id']],orderBy:'is_default DESC,id',limit:1);
+    if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+    await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':delta>0?'loan_payment':'loan_given','amount':delta.abs(),'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan-adjustment:$id:${DateTime.now().microsecondsSinceEpoch}','method':'اصلاح مانده وام','note':'اصلاح مانده وام: ${borrowerName.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+   }
+  }
+  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'update','details':'principal:$principal • remaining:$remaining • borrower:${borrowerName.trim()}','created_at':DateTime.now().toIso8601String()});
+ });
+}
+Future<void> payLoanAmount(int loanId,int amount,DateTime date,{int? accountId})async{
+ final d=await database;
+ final loanRows=await d.query('loans',where:'id=?',whereArgs:[loanId],limit:1);
+ if(loanRows.isEmpty)throw StateError('وام پیدا نشد.');
+ final loan=loanRows.first;
+ final resolvedAccount=accountId??await defaultAccountId(loan['fund_id'] as int);
+ await d.transaction((tx)async{
+  final rows=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
+  final total=rows.fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()));
+  if(amount<=0||amount>total)throw ArgumentError('مبلغ پرداخت باید بیشتر از صفر و حداکثر برابر مانده وام باشد.');
+  var left=amount;
+  for(final row in rows){
+   if(left<=0)break;
+   final due=(row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt();
+   if(due<=0)continue;
+   final paidNow=left<due?left:due;
+   final paid=(row['paid_amount'] as num).toInt()+paidNow;
+   await tx.update('installments',{'paid_amount':paid,'paid_at':paid==(row['amount'] as num).toInt()?date.toIso8601String():null},where:'id=?',whereArgs:[row['id']]);
+   left-=paidNow;
+  }
+  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'loan_id':loanId,'date':date.toIso8601String(),'period':'','method':'پرداخت چند قسط یکجا','note':'پرداخت چند قسط وام شماره $loanId','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
+  final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[loanId])).first['count'] as int;
+  if(open==0)await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[loanId]);
+  await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'bulk_payment','details':'$amount','created_at':DateTime.now().toIso8601String()});
+ });
+}
+Future<void> payManagedLegacyLoan(int id,int amount,DateTime date,{int? accountId})async{
+ final d=await database;
+ await d.transaction((tx)async{
+  final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
+  if(rows.isEmpty)throw StateError('وام پیدا نشد.');
+  final loan=rows.first;
+  final remaining=(loan['remaining'] as num?)?.toInt()??0;
+  if(amount<=0||amount>remaining)throw ArgumentError('مبلغ پرداخت باید بیشتر از صفر و حداکثر برابر مانده وام باشد.');
+  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);
+  final resolvedAccount=accountId??(accounts.isEmpty?null:accounts.first['id']);
+  if(resolvedAccount==null)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+  await tx.update('legacy_loan_records',{'remaining':remaining-amount},where:'id=?',whereArgs:[id]);
+  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'managed-legacy-loan:$id:payment:${DateTime.now().microsecondsSinceEpoch}','method':'دریافت قسط وام','note':'دریافت قسط از ${loan['borrower_name']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
+  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
+ });
 }
 Future<void> deleteManagedLegacyLoan(int id)async{
  final d=await database;
- await d.delete('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id]);
+ await d.transaction((tx)async{
+  final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
+  if(rows.isEmpty)return;
+  final loan=rows.first;
+  final linked=await tx.query('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+  final hasBase=linked.any((row)=>row['type']=='loan_given'&&((row['period'] as String?)??'').startsWith('managed-legacy-loan:$id'));
+  for(final row in linked){
+   await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'delete_with_legacy_loan','details':'loan:$id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});
+  }
+  final excludedFromCash=loan['record_kind']=='legacy'&&(((loan['source_sheet'] as String?)??'').replaceAll(' ','').startsWith('شماره4'));
+  if(hasBase||excludedFromCash){
+   await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+  }else{
+   final remaining=(loan['remaining'] as num?)?.toInt()??0;
+   if(remaining>0){
+    final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);
+    if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+    await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':remaining,'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan-delete:$id','method':'اصلاح حذف وام','note':'بازگشت مانده پس از حذف وام غیرعضو: ${loan['borrower_name']}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+   }
+  }
+  await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'delete','details':'borrower:${loan['borrower_name']} • principal:${loan['principal']} • remaining:${loan['remaining']}','created_at':DateTime.now().toIso8601String()});
+  await tx.delete('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id]);
+ });
 }
 
 }
