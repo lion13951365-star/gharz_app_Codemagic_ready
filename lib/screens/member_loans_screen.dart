@@ -33,7 +33,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
   @override
   void didUpdateWidget(covariant _LoanHeaderEditor oldWidget){
     super.didUpdateWidget(oldWidget);
-    if(oldWidget.loan['id']!=widget.loan['id']||oldWidget.loan['principal']!=widget.loan['principal']||oldWidget.loan['remaining']!=widget.loan['remaining']||oldWidget.loan['issued_at']!=widget.loan['issued_at']||oldWidget.loan['issued_at_raw']!=widget.loan['issued_at_raw']){
+    if(oldWidget.loan['id']!=widget.loan['id']||oldWidget.loan['principal']!=widget.loan['principal']||oldWidget.loan['remaining']!=widget.loan['remaining']||oldWidget.loan['issued_at']!=widget.loan['issued_at']||oldWidget.loan['issued_at_raw']!=widget.loan['issued_at_raw']||oldWidget.loan['note']!=widget.loan['note']||oldWidget.loan['guarantor_name']!=widget.loan['guarantor_name']){
       principal.text='${(widget.loan['principal'] as num?)?.toInt()??0}';
       remaining.text='${(widget.loan['remaining'] as num?)?.toInt()??0}';
       date.text=(legacy?widget.loan['issued_at_raw']:widget.loan['issued_at'])?.toString().split('T').first??'';
@@ -232,6 +232,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                   DataColumn(label:Text('تاریخ سررسید')),
                   DataColumn(label:Text('مبلغ قسط')),
                   DataColumn(label:Text('پرداخت‌شده')),
+                  DataColumn(label:Text('تاریخ پرداخت')),
                   DataColumn(label:Text('مانده قسط')),
                   DataColumn(label:Text('وضعیت')),
                   DataColumn(label:Text('ذخیره')),
@@ -252,6 +253,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                     DataCell(SizedBox(width:125,child:TextField(controller:dateController,decoration:const InputDecoration(isDense:true,border:OutlineInputBorder(),hintText:'YYYY-MM-DD'),style:const TextStyle(fontSize:12)))),
                     DataCell(SizedBox(width:105,child:TextField(controller:amountController,keyboardType:TextInputType.number,decoration:const InputDecoration(isDense:true,border:OutlineInputBorder()),style:const TextStyle(fontSize:12)))),
                     DataCell(Text(money(rawPaid,widget.currency))),
+                    DataCell(Text(legacy?_date(row['paid']):_date(row['paid_at']))),
                     DataCell(Text(money(outstanding,widget.currency))),
                     DataCell(Text(status,style:TextStyle(color:late?Colors.red:outstanding==0?Colors.green:Colors.blueGrey))),
                     DataCell(IconButton(tooltip:'ذخیره تغییرات این قسط',icon:const Icon(Icons.save_outlined),onPressed:(){
