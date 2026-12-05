@@ -239,22 +239,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
               (((row['amount'] as num).toInt()) - ((row['paid_amount'] as num).toInt())).clamp(0, 1 << 60).toInt());
       });
       final loanOutstanding = currentOutstanding + (legacyOutstandingByMember[id] ?? 0);
-      // شمارش معوقات وام جاری فقط از اقساط واقعی همان وام و تاریخ گزارش.
+      // فرمول اکسل: ۲۵ قسط ماهانه، از ماه بعد از دریافت وام؛ تعداد پرداختی از مانده محاسبه می‌شود.
       var currentLateCount=0;
       for(final currentLoan in memberCurrentLoans){
+        final issue=parseLegacyDate(currentLoan['issued_at'] as String?);
+        final principal=(currentLoan['principal'] as num?)?.toInt()??0;
         final loanId=currentLoan['id'];
-        currentLateCount+=installmentRows.where((row){
-          if(row['parent_loan_id']!=loanId)return false;
-          final due=DateTime.tryParse(row['due_date'] as String? ?? '');
-          final amount=(row['amount'] as num?)?.toInt()??0;
-          final paid=(row['paid_amount'] as num?)?.toInt()??0;
-          return due!=null&&due.isBefore(cutoffExclusive)&&paid<amount;
-        }).length;
+        final outstanding=installmentRows.where((r)=>r['parent_loan_id']==loanId).fold<int>(0,(sum,r)=>sum+(((r['amount'] as num).toInt())-((r['paid_amount'] as num).toInt())).clamp(0,1<<60));
+        if(issue!=null&&principal>0){currentLateCount+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:outstanding,asOf:cutoffExclusive.subtract(const Duration(milliseconds:1))).length;}
       }
       var legacyLateCount=0;
-      for(final oldLoan in memberLegacyLoans){
-        legacyLateCount += _legacyLateInstallmentCount(oldLoan, cutoffExclusive);
-      }
+      for(final oldLoan in memberLegacyLoans){legacyLateCount+=_legacyLateInstallmentCount(oldLoan,cutoffExclusive);}
       final lateInstallments=currentLateCount+legacyLateCount;
 
       final sourceMemberLoanTotal = sourceLoanTotals[normalizeMemberName(member['name'] as String)];
