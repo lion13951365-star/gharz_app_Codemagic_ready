@@ -293,7 +293,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                   final row=schedule[i];
                   final legacy=isLegacy;
                   final rawAmount=legacy?_int(row['amount'])*1000:_int(row['amount']);
-                  final rawPaid=legacy?(parseLegacyDate(row['paid']?.toString())==null?0:rawAmount):_int(row['paid_amount']);
+                  final rawPaid=legacy?(_legacyDate(row['paid'])==null?0:rawAmount):_int(row['paid_amount']);
                   final due=legacy?_legacyDate(row['due']):parseLegacyDate(row['due_date']?.toString());
                   final dateController=TextEditingController(text:legacy?_dateInput(row['due']):(row['due_date']?.toString().split('T').first??''));
                   final amountController=TextEditingController(text:legacy?' ${_int(row['amount'])}':'$rawAmount');
