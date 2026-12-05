@@ -168,13 +168,14 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
 
   Future<void> _saveLegacySchedule(Map<String,Object?> loan, List<Map<String,Object?>> schedule) async {
     final encoded = jsonEncode(schedule);
+    final principal = schedule.fold<int>(0,(sum,row)=>sum+_int(row['amount'])*1000);
     final remaining = schedule.fold<int>(0,(sum,row){
       final paid = _legacyDate(row['paid']) != null;
       return sum + (paid ? 0 : _int(row['amount']) * 1000);
     });
     try {
       await AppDatabase.instance.updateMemberLegacyLoanSchedule(
-        _int(loan['id']), scheduleJson:encoded, remaining:remaining,
+        _int(loan['id']), scheduleJson:encoded, principal:principal, remaining:remaining,
       );
       await _refresh();
     } catch (error) {
