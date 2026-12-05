@@ -450,9 +450,15 @@ class LegacyFundImporter {
         }
         if (memberRows.isEmpty) continue;
         final memberId = (memberRows.first['id'] as num).toInt();
-        await tx.delete('legacy_loan_records',
+        final existingRows = await tx.query('legacy_loan_records',
           where:'fund_id=? AND member_id=? AND source_sheet=? AND record_kind=?',
           whereArgs:[fundId,memberId,sheet,'legacy']);
+        final existingBySourceRow = <int,Map<String,Object?>>{};
+        for (final row in existingRows) {
+          final sourceRowNumber = (row['source_row'] as num?)?.toInt();
+          if (sourceRowNumber != null) existingBySourceRow[sourceRowNumber] = row;
+        }
+
         final oldLoans = payload['oldLoans'] as List;
         final schedules = payload['loanSchedules'] as List;
         final matchedMainRows = <int>{};
@@ -474,28 +480,85 @@ class LegacyFundImporter {
             }
           }
           final mainRow = matchedIndex==null ? null : oldLoans[matchedIndex] as Map;
-          final installments = (schedule['installments'] as List? ?? const [])
+          final scheduleRowNumber = (schedule['startRow'] as num?)?.toInt() ?? scheduleIndex+1;
+          final mainRowNumber = (mainRow?['row'] as num?)?.toInt();
+          final scheduleExisting = existingBySourceRow[scheduleRowNumber];
+          final mainExisting = mainRowNumber==null ? null : existingBySourceRow[mainRowNumber];
+          // در نسخه‌های قبلی ممکن است کاربر روی یکی از دو ردیف تکراری پرداخت یا ویرایش انجام داده باشد.
+          // همان رکورد موجود را نگه می‌داریم و ماندهٔ پرداخت‌شده را به رکورد واحد منتقل می‌کنیم.
+          final canonical = scheduleExisting ?? mainExisting;
+          if (canonical == null) continue; // اگر کاربر وام را حذف کرده، دوباره ایجادش نمی‌کنیم.
+          final canonicalId = (canonical['id'] as num).toInt();
+          final sourcePrincipal = principal;
+          final canonicalPrincipal = (canonical['principal'] as num?)?.toInt();
+          final mainPrincipal = (mainExisting?['principal'] as num?)?.toInt();
+          var mergedPrincipal = canonicalPrincipal ?? mainPrincipal ?? sourcePrincipal;
+          if (canonicalPrincipal == sourcePrincipal && mainPrincipal != null &&
+              mainPrincipal != sourcePrincipal) mergedPrincipal = mainPrincipal;
+          final sourceRemaining = remaining;
+          final canonicalRemaining = (canonical['remaining'] as num?)?.toInt();
+          final mainRemaining = (mainExisting?['remaining'] as num?)?.toInt();
+          int? mergedRemaining;
+          if (canonicalRemaining == null) {
+            mergedRemaining = mainRemaining ?? sourceRemaining;
+          } else if (mainRemaining == null) {
+            mergedRemaining = canonicalRemaining;
+          } else if (canonicalRemaining == sourceRemaining && mainRemaining != sourceRemaining) {
+            mergedRemaining = mainRemaining;
+          } else if (mainRemaining == sourceRemaining && canonicalRemaining != sourceRemaining) {
+            mergedRemaining = canonicalRemaining;
+          } else {
+            mergedRemaining = canonicalRemaining < mainRemaining ? canonicalRemaining : mainRemaining;
+          }
+          final sourceInstallments = (schedule['installments'] as List? ?? const [])
               .map((item) => Map<String,dynamic>.from(item as Map)).toList();
-          final label = mainRow?['label']?.toString() ??
-              (schedules.length==1 ? 'وام اصلی' : 'وام اصلی ${scheduleIndex+1}');
-          await _insertLegacyLoan(tx,fundId,memberId,cleanName,label,
-            principal==null?null:principal*_multiplier,
-            remaining==null?null:remaining*_multiplier,
-            _dateText(schedule['date']),sheet,
-            (schedule['startRow'] as num?)?.toInt() ?? scheduleIndex+1,
-            'legacy',installments);
+          final canonicalSchedule = (canonical['schedule_json'] as String?) ?? '[]';
+          final hasCanonicalSchedule = canonicalSchedule != '[]' && canonicalSchedule.isNotEmpty;
+          await tx.update('legacy_loan_records',{
+            'loan_label':mainRow?['label']?.toString() ??
+                (schedules.length==1 ? 'وام اصلی' : 'وام اصلی ${scheduleIndex+1}'),
+            'principal':mergedPrincipal==null?null:mergedPrincipal*_multiplier,
+            'remaining':mergedRemaining==null?null:mergedRemaining*_multiplier,
+            'issued_at_raw':(canonical['issued_at_raw'] as String?)?.isNotEmpty==true
+                ? canonical['issued_at_raw'] : _dateText(schedule['date']),
+            'source_row':scheduleRowNumber,
+            'schedule_json':hasCanonicalSchedule ? canonicalSchedule : jsonEncode(sourceInstallments),
+          },where:'id=?',whereArgs:[canonicalId]);
+
+          if (scheduleExisting != null && mainExisting != null &&
+              (scheduleExisting['id'] as num).toInt() != (mainExisting['id'] as num).toInt()) {
+            final duplicateId = (mainExisting['id'] as num).toInt();
+            await tx.update('transactions',{
+              'period':"REPLACE(period,'member-legacy-loan:$duplicateId:','member-legacy-loan:$canonicalId:')",
+            },where:'fund_id=? AND period LIKE ?',
+              whereArgs:[fundId,'member-legacy-loan:$duplicateId:%']);
+            await tx.update('audit_log',{'entity_id':canonicalId},
+              where:'entity=? AND entity_id=?',whereArgs:['member_legacy_loan',duplicateId]);
+            await tx.delete('legacy_loan_records',where:'id=?',whereArgs:[duplicateId]);
+          }
         }
+
+        // وام‌های قبلیِ فعال که جدول اقساط جدا ندارند، مستقل باقی می‌مانند.
+        // ردیف با مانده صفر یا بدون مانده، بدهی فعال نیست و وارد فهرست نمی‌شود.
         for (var i=0;i<oldLoans.length;i++) {
           if (matchedMainRows.contains(i) || oldLoans[i] is! Map) continue;
           final old = oldLoans[i] as Map;
-          final principal = _number(old['principal']);
-          final remaining = _number(old['remaining']);
-          if (remaining == null || remaining == 0) continue;
-          await _insertLegacyLoan(tx,fundId,memberId,cleanName,
-            old['label']?.toString() ?? 'وام قبلی',
-            principal==null?null:principal*_multiplier,
-            remaining*_multiplier,'',sheet,
-            (old['row'] as num?)?.toInt() ?? i+1,'legacy',const []);
+          final sourceRemaining = _number(old['remaining']);
+          final sourceRowNumber = (old['row'] as num?)?.toInt() ?? i+1;
+          final existing = existingBySourceRow[sourceRowNumber];
+          if (sourceRemaining == null || sourceRemaining == 0) {
+            if (existing != null) {
+              await tx.delete('legacy_loan_records',
+                where:'id=?',whereArgs:[existing['id']]);
+            }
+            continue;
+          }
+          if (existing == null) continue; // حذف قبلی کاربر حفظ می‌شود.
+          final currentRemaining = (existing['remaining'] as num?)?.toInt() ?? 0;
+          if (currentRemaining == 0) {
+            await tx.delete('legacy_loan_records',
+              where:'id=?',whereArgs:[existing['id']]);
+          }
         }
       }
       await tx.insert('app_settings',{
