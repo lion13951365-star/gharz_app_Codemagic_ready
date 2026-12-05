@@ -118,6 +118,8 @@ class MemberLoansScreen extends StatefulWidget {
 
 class _MemberLoansScreenState extends State<MemberLoansScreen> {
   late List<Map<String,Object?>> loans;
+  String? selectedLoanKey;
+  String _loanKey(Map<String,Object?> loan)=>'${loan['history_type']}:${loan['id']}';
 
   @override
   void initState() {
@@ -194,6 +196,52 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
 
   Widget _editableCell(String value, TextEditingController controller, {double width=110}) =>
     SizedBox(width:width,child:TextField(controller:controller,keyboardType:TextInputType.number,decoration:const InputDecoration(isDense:true,border:OutlineInputBorder(),contentPadding:EdgeInsets.symmetric(horizontal:7,vertical:8))));
+
+  int _lateCount(Map<String,Object?> loan) {
+    final isLegacy=loan['history_type']=='legacy';
+    final schedule=isLegacy?_legacyRows(loan):(loan['installments'] as List).cast<Map<String,Object?>>();
+    return isLegacy
+      ? schedule.where((r){final due=_legacyDate(r['due']);return due!=null&&due.isBefore(DateTime.now())&&_legacyDate(r['paid'])==null;}).length
+      : schedule.where((r){final due=parseLegacyDate(r['due_date']?.toString());return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
+  }
+
+  Widget _loanSummaryCard(Map<String,Object?> loan,int index) {
+    final isLegacy=loan['history_type']=='legacy';
+    final late=_lateCount(loan);
+    final principal=_int(loan['principal']);
+    final remaining=_int(loan['remaining']);
+    final issue=isLegacy?loan['issued_at_raw']:loan['issued_at'];
+    final title=isLegacy
+      ? ((loan['loan_label']?.toString().isNotEmpty==true)?loan['loan_label'].toString():'وام قبلی')
+      : 'وام شماره ${loan['id']}';
+    return Card(
+      margin:const EdgeInsets.only(bottom:12),
+      clipBehavior:Clip.antiAlias,
+      child:InkWell(
+        onTap:()=>setState(()=>selectedLoanKey=_loanKey(loan)),
+        child:Padding(
+          padding:const EdgeInsets.all(14),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Row(children:[
+              CircleAvatar(backgroundColor:const Color(0xFFE2F2EF),child:Text('${index+1}',style:const TextStyle(color:Color(0xFF147D72),fontWeight:FontWeight.bold))),
+              const SizedBox(width:10),
+              Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),
+              Icon(Icons.chevron_left,color:Colors.blueGrey.shade400),
+            ]),
+            const SizedBox(height:12),
+            Wrap(spacing:18,runSpacing:12,children:[
+              _summary('مقدار وام',money(principal,widget.currency)),
+              _summary('مانده وام',money(remaining,widget.currency)),
+              _summary('تاریخ دریافت وام',_date(issue)),
+              _summary('تعداد معوقات',faDigits(late.toString()),),
+            ]),
+            const SizedBox(height:8),
+            Align(alignment:AlignmentDirectional.centerEnd,child:Text('برای مشاهده و ویرایش جدول اقساط انتخاب کنید',style:TextStyle(fontSize:12,color:Colors.blueGrey.shade600))),
+          ]),
+        ),
+      ),
+    );
+  }
 
   Widget _header(Map<String,Object?> loan, int index) {
     final isLegacy = loan['history_type']=='legacy';
@@ -297,11 +345,32 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   ]);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar:AppBar(title:Text('وام‌های ${widget.memberName}')),
-    body:loans.isEmpty?const Center(child:Text('برای این عضو وامی ثبت نشده است.')):ListView(
-      padding:const EdgeInsets.all(12),
-      children:loans.asMap().entries.map((e)=>_header(e.value,e.key)).toList(),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final selectedIndex=selectedLoanKey==null?-1:loans.indexWhere((loan)=>_loanKey(loan)==selectedLoanKey);
+    final selected=selectedIndex<0?null:loans[selectedIndex];
+    return Scaffold(
+      appBar:AppBar(
+        leading:selected==null?null:IconButton(
+          tooltip:'بازگشت به خلاصه وام‌ها',
+          icon:const Icon(Icons.arrow_back),
+          onPressed:()=>setState(()=>selectedLoanKey=null),
+        ),
+        title:Text(selected==null?'خلاصه وام‌های ${widget.memberName}':'جزئیات ${selected['loan_label']??'وام شماره ${selected['id']}'}'),
+      ),
+      body:loans.isEmpty
+        ?const Center(child:Text('برای این عضو وامی ثبت نشده است.'))
+        :selected!=null
+          ?ListView(padding:const EdgeInsets.all(12),children:[_header(selected,selectedIndex)])
+          :ListView(
+            padding:const EdgeInsets.all(12),
+            children:[
+              const Padding(
+                padding:EdgeInsets.only(bottom:12),
+                child:Text('برای مشاهده جزئیات و ویرایش هر وام، خلاصه همان وام را انتخاب کنید.',style:TextStyle(color:Colors.blueGrey)),
+              ),
+              ...loans.asMap().entries.map((entry)=>_loanSummaryCard(entry.value,entry.key)),
+            ],
+          ),
+    );
+  }
 }
