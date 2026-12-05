@@ -126,8 +126,12 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   }
 
   int _int(dynamic value) => value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+  DateTime? _legacyDate(dynamic value) {
+    if(value is Map && value['date']!=null) return parseLegacyDate(value['date'].toString());
+    return parseLegacyDate(value?.toString());
+  }
   String _date(dynamic value) {
-    final parsed = parseLegacyDate(value?.toString());
+    final parsed = _legacyDate(value);
     return parsed == null ? '—' : jalali(parsed);
   }
 
@@ -165,7 +169,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   Future<void> _saveLegacySchedule(Map<String,Object?> loan, List<Map<String,Object?>> schedule) async {
     final encoded = jsonEncode(schedule);
     final remaining = schedule.fold<int>(0,(sum,row){
-      final paid = parseLegacyDate(row['paid']?.toString()) != null;
+      final paid = _legacyDate(row['paid']) != null;
       return sum + (paid ? 0 : _int(row['amount']) * 1000);
     });
     try {
@@ -193,7 +197,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final issue = isLegacy ? loan['issued_at_raw'] : loan['issued_at'];
     final schedule = isLegacy ? _legacyRows(loan) : (loan['installments'] as List).cast<Map<String,Object?>>();
     final late = isLegacy
-      ? schedule.where((r){final due=parseLegacyDate(r['due']?.toString());return due!=null&&due.isBefore(DateTime.now())&&parseLegacyDate(r['paid']?.toString())==null;}).length
+      ? schedule.where((r){final due=_legacyDate(r['due']);return due!=null&&due.isBefore(DateTime.now())&&_legacyDate(r['paid'])==null;}).length
       : schedule.where((r){final due=parseLegacyDate(r['due_date']?.toString());return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
     return Card(
       margin:const EdgeInsets.only(bottom:16),
@@ -236,7 +240,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                   final legacy=isLegacy;
                   final rawAmount=legacy?_int(row['amount'])*1000:_int(row['amount']);
                   final rawPaid=legacy?(parseLegacyDate(row['paid']?.toString())==null?0:rawAmount):_int(row['paid_amount']);
-                  final due=legacy?parseLegacyDate(row['due']?.toString()):parseLegacyDate(row['due_date']?.toString());
+                  final due=legacy?_legacyDate(row['due']):parseLegacyDate(row['due_date']?.toString());
                   final dateController=TextEditingController(text:legacy?(row['due']?.toString()??''):(row['due_date']?.toString().split('T').first??''));
                   final amountController=TextEditingController(text:legacy?' ${_int(row['amount'])}':'$rawAmount');
                   final outstanding=(rawAmount-rawPaid).clamp(0,1<<60);
