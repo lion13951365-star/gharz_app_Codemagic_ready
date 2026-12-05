@@ -31,8 +31,8 @@ class _LoansScreenState extends State<LoansScreen>{
         final all=s.data??[];
         final current=all.where((x)=>x['is_legacy']!=true).toList();
         final legacy=all.where((x)=>x['is_legacy']==true).toList();
-        final active=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)>0&&x['status']!='closed'),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)>0)];
-        final settledMemberLoans=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)<=0||x['status']=='closed'),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)<=0)];
+        final active=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)>0),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)>0)];
+        final settledMemberLoans=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)<=0),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)<=0)];
         active.sort((a,b){final x=_date(a['next_due']?.toString())??_date(a['issued_at']?.toString())??_date(a['issued_at_raw']?.toString());final y=_date(b['next_due']?.toString())??_date(b['issued_at']?.toString())??_date(b['issued_at_raw']?.toString());if(x==null)return y==null?0:1;if(y==null)return -1;return x.compareTo(y);});
         final late=<Map<String,Object?>>[];
         for(final loan in current){
@@ -323,7 +323,7 @@ class _LoansScreenState extends State<LoansScreen>{
     final principal=(l['principal'] as num?)?.toInt()??0;
     final remaining=(l['remaining'] as num?)?.toInt()??0;
     final schedule=_managedSchedule(l);
-    final overdue=schedule.where((r){final due=DateTime.tryParse(r['due_date'] as String???'');return due!=null&&due.isBefore(DateTime.now())&&(r['paid_amount'] as int)<(r['amount'] as int);}).length;
+    final overdue=schedule.where((r){final due=DateTime.tryParse(r['due_date'] as String? ?? '');return due!=null&&due.isBefore(DateTime.now())&&(r['paid_amount'] as int)<(r['amount'] as int);}).length;
     return Card(child:ExpansionTile(
       leading:Icon(personal?Icons.account_balance_wallet:Icons.receipt_long),
       title:Text((l['borrower_name']??'وام‌گیرنده').toString(),style:const TextStyle(fontWeight:FontWeight.bold)),
