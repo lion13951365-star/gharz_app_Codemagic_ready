@@ -67,6 +67,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                 0, (sum, loan) => sum + ((loan['principal'] as num?)?.toInt() ?? 0),
               );
         final currentLoanDebt = totalMemberLoanOutstanding(allLoans);
+        final activeLoanPrincipal=allLoans.where((loan)=>((loan['remaining'] as num?)?.toInt()??0)>0).fold<int>(0,(sum,loan)=>sum+((loan['principal'] as num?)?.toInt()??((loan['remaining'] as num?)?.toInt()??0)));
+        final settledLoanPrincipal=(totalLoanPrincipal-activeLoanPrincipal).clamp(0,1<<60).toInt();
+        final lateInstallments=(data['lateInstallments'] as int?)??0;
         
         return Scaffold(
           appBar: AppBar(
@@ -87,7 +90,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             _metric('پس‌انداز',(totals['opening_saving']??0)+(totals['saving_in']??0)-(totals['saving_out']??0),'saving',transactions,loans,outstandingLoans),
             _metric('بلاعوض',(totals['grant']??0)-(totals['grant_out']??0),'grant',transactions,loans,outstandingLoans),
             _metric('وام',totalLoanPrincipal,'loan',transactions,allLoans,outstandingLoans,memberName:member['name'] as String,
-              subtitle:'مانده بدهی فعلی: ${money(currentLoanDebt,widget.currency)}'),
+              subtitle:'مانده بدهی فعلی: ${money(currentLoanDebt,widget.currency)} • معوق: ${faDigits(lateInstallments.toString())} قسط'),
+            Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[_detailLine('مجموع اصل وام‌های فعال',money(activeLoanPrincipal,widget.currency)),_detailLine('مجموع وام‌های تسویه‌شده تا امروز',money(settledLoanPrincipal,widget.currency)),_detailLine('مجموع کل وام‌های دریافتی',money(totalLoanPrincipal,widget.currency))]))),
             const SizedBox(height:8),const Card(child:ListTile(leading:Icon(Icons.info_outline),title:Text('مشاهده جزئیات'),subtitle:Text('برای دیدن گردش‌ها و ریزاطلاعات، بخش موردنظر را انتخاب کنید.'))),
           ]),
         );
@@ -149,21 +153,27 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       final remaining=(row['remaining'] as num?)?.toInt()??principal;
       var parsedDates=0;
       var overdue=0;
-      try{
-        final schedule=jsonDecode((row['schedule_json'] as String?)??'[]');
-        if(schedule is List){
-          for(final raw in schedule){
-            if(raw is! Map)continue;
-            final due=raw['due'] is Map && raw['due']['date']!=null ? parseLegacyDate(raw['due']['date'].toString()) : parseLegacyDate(raw['due']?.toString());
-            if(due==null)continue;
-            parsedDates++;
-            final paid=raw['paid'] is Map && raw['paid']['date']!=null ? parseLegacyDate(raw['paid']['date'].toString()) : parseLegacyDate(raw['paid']?.toString());
-            if(paid==null&&due.isBefore(DateTime.now()))overdue++;
+      if(remaining>0){
+        try{
+          final schedule=jsonDecode((row['schedule_json'] as String?)??'[]');
+          if(schedule is List){
+            for(final raw in schedule){
+              if(raw is! Map)continue;
+              final due=raw['due'] is Map && raw['due']['date']!=null ? parseLegacyDate(raw['due']['date'].toString()) : parseLegacyDate(raw['due']?.toString());
+              if(due==null)continue;
+              parsedDates++;
+              final paid=raw['paid'] is Map && raw['paid']['date']!=null ? parseLegacyDate(raw['paid']['date'].toString()) : parseLegacyDate(raw['paid']?.toString());
+              final rawAmount=raw['amount'];
+              final factor=raw['unit']=='toman'?1:1000;
+              final amount=(rawAmount is num?rawAmount.toInt():_parseMoney(rawAmount?.toString()??'')??0)*factor;
+              final paidAmount=(raw['paid_amount'] as num?)?.toInt()??(paid==null?0:amount);
+              if(paidAmount<amount&&due.isBefore(DateTime.now()))overdue++;
+            }
           }
+        }catch(_){}
+        if(parsedDates==0&&issue!=null){
+          overdue=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now()).length;
         }
-      }catch(_){}
-      if(parsedDates==0&&issue!=null){
-        overdue=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now()).length;
       }
       return {...row,'remaining':remaining,'overdue_count':overdue,'history_type':'legacy'};
     }).toList();
@@ -195,14 +205,17 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         } catch (_) {}
       }
     }
-    // معوقات بر اساس فرمول اکسل: ۲۵ قسط، اولین سررسید ماه بعد و کسر اقساط پرداخت‌شده از مانده.
+    // تعداد معوقات وام‌های جدید مستقیماً از جدول اقساط واقعی خوانده می‌شود.
     var lateInstallments=0;
     final asOf=DateTime.now();
     for(final loan in loans){
-      final issue=parseLegacyDate(loan['issued_at'] as String?);
-      final principal=(loan['principal'] as num?)?.toInt()??0;
-      final remaining=(loan['remaining'] as num?)?.toInt()??principal;
-      if(issue!=null&&principal>0){lateInstallments+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:asOf).length;}
+      final installments=loan['installments'] as List<Map<String,Object?>>? ?? const [];
+      for(final installment in installments){
+        final due=DateTime.tryParse(installment['due_date'] as String? ?? '');
+        final amount=(installment['amount'] as num?)?.toInt()??0;
+        final paid=(installment['paid_amount'] as num?)?.toInt()??0;
+        if(due!=null&&due.isBefore(asOf)&&amount>paid)lateInstallments++;
+      }
     }
     for(final loan in legacyLoanHistory){lateInstallments+=(loan['overdue_count'] as int?)??0;}
 
@@ -220,7 +233,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   Widget _loanCard(Map<String,Object?> loan){
     final isLegacy=loan['history_type']=='legacy';final principal=(loan['principal'] as num?)?.toInt()??0;final remaining=(loan['remaining'] as num?)?.toInt()??0;final date=isLegacy?parseLegacyDate(loan['issued_at_raw'] as String?):parseLegacyDate(loan['issued_at'] as String?);
     final overdue=isLegacy?(loan['overdue_count'] as int?)??0:(loan['installments'] as List<Map<String,Object?>>).where((i){final due=DateTime.tryParse(i['due_date'] as String? ?? '');return due!=null&&due.isBefore(DateTime.now())&&(i['paid_amount'] as num)<(i['amount'] as num);}).length;
-    return Card(child:ExpansionTile(leading:Icon(Icons.account_balance_wallet_outlined,color:remaining>0?Colors.teal:Colors.grey),title:Text(isLegacy?(loan['loan_label'] as String? ?? 'وام قبلی شماره ${loan['id']}'):'وام شماره ${loan['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\nتاریخ: ${date==null?'ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),trailing:PopupMenuButton<String>(onSelected:(v){if(isLegacy){if(v=='pay')payLegacyLoan(loan);if(v=='edit')editLegacyLoan(loan);if(v=='delete')deleteLegacyLoan(loan);}else{if(v=='pay')payCurrentLoan(loan);if(v=='edit')editCurrentLoan(loan);if(v=='delete')deleteCurrentLoan(loan);}},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت پرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))]),children:[_detailLine('اصل وام',money(principal,widget.currency)),_detailLine('مانده بدهی',money(remaining,widget.currency)),_detailLine('اقساط معوق','${faDigits(overdue.toString())} قسط'),if(!isLegacy)...(loan['installments'] as List<Map<String,Object?>>).map((i){final amount=(i['amount'] as num).toInt(),paid=(i['paid_amount'] as num).toInt();final due=DateTime.parse(i['due_date'] as String);return ListTile(title:Text('قسط ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)}'),trailing:paid<amount?IconButton(icon:const Icon(Icons.payment),onPressed:()=>payInstallmentFromMember(i)):const Icon(Icons.check_circle,color:Colors.green));})]));
+    return Card(child:ExpansionTile(leading:Icon(Icons.account_balance_wallet_outlined,color:remaining>0?Colors.teal:Colors.grey),title:Text(isLegacy?(loan['loan_label'] as String? ?? 'وام قبلی شماره ${loan['id']}'):'وام شماره ${loan['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\nتاریخ: ${date==null?'ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),trailing:PopupMenuButton<String>(onSelected:(v){if(isLegacy){if(v=='pay')payLegacyLoan(loan);if(v=='edit')editLegacyLoan(loan);if(v=='delete')deleteLegacyLoan(loan);}else{if(v=='pay')payCurrentLoan(loan);if(v=='settle')settleMemberLoan(loan);if(v=='edit')editCurrentLoan(loan);if(v=='delete')deleteCurrentLoan(loan);}},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت پرداخت')),PopupMenuItem(value:'settle',child:Text('تسویه وام')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))]),children:[_detailLine('اصل وام',money(principal,widget.currency)),_detailLine('مانده بدهی',money(remaining,widget.currency)),_detailLine('اقساط معوق','${faDigits(overdue.toString())} قسط'),if(!isLegacy)...(loan['installments'] as List<Map<String,Object?>>).map((i){final amount=(i['amount'] as num).toInt(),paid=(i['paid_amount'] as num).toInt();final due=DateTime.parse(i['due_date'] as String);return ListTile(title:Text('قسط ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)}'),trailing:paid<amount?IconButton(icon:const Icon(Icons.payment),onPressed:()=>payInstallmentFromMember(i)):const Icon(Icons.check_circle,color:Colors.green));})]));
   }
   Future<void> payInstallmentFromMember(Map<String,Object?> row)async{final amount=TextEditingController(text:((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()).toString());final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('پرداخت قسط'),content:TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))]));final value=_parseMoney(amount.text);amount.dispose();if(ok==true&&value!=null){try{await AppDatabase.instance.payInstallment(row['id'] as int,value,DateTime.now());if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}}
   Future<void> addMemberLoan() async {
@@ -299,6 +312,12 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     principal.dispose(); note.dispose();
   }
 
+
+  Future<void> settleMemberLoan(Map<String,Object?> loan)async{
+    final remaining=(loan['remaining'] as num?)?.toInt()??0;
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تسویه کامل وام'),content:Text('مانده ${money(remaining,widget.currency)} به‌عنوان بازپرداخت کامل ثبت شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))]));
+    if(ok==true){try{if(remaining>0){if(loan['history_type']=='legacy')await AppDatabase.instance.payMemberLegacyLoan(loan['id'] as int,remaining,DateTime.now());else await AppDatabase.instance.payLoanAmount(loan['id'] as int,remaining,DateTime.now());}if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه وام انجام نشد: $e')));}}
+  }
 
   Future<void> payCurrentLoan(Map<String,Object?> loan) async {
     final amount=TextEditingController();
