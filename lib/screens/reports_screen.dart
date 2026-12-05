@@ -130,6 +130,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   int _legacyLateInstallmentCount(Map<String,Object?> loan, DateTime cutoffExclusive) {
+    final currentRemaining=(loan['remaining'] as num?)?.toInt()??0;
+    if(currentRemaining<=0)return 0;
     final rawSchedule = (loan['schedule_json'] as String?) ?? '[]';
     var parsedDueDates = 0;
     var lateCount = 0;
