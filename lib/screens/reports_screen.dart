@@ -150,7 +150,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final issue = parseLegacyDate(loan['issued_at_raw'] as String?);
     final principal = (loan['principal'] as num?)?.toInt() ?? 0;
     final remaining = (loan['remaining'] as num?)?.toInt();
-    if (issue == null || principal <= 0 || remaining == null) return 0;
+    if (issue == null || principal <= 0 || remaining == null || remaining <= 0) return 0;
     return legacyOverdueDueDates(
       issueDate: issue,
       principal: principal,
@@ -241,14 +241,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
               (((row['amount'] as num).toInt()) - ((row['paid_amount'] as num).toInt())).clamp(0, 1 << 60).toInt());
       });
       final loanOutstanding = currentOutstanding + (legacyOutstandingByMember[id] ?? 0);
-      // فرمول اکسل: ۲۵ قسط ماهانه، از ماه بعد از دریافت وام؛ تعداد پرداختی از مانده محاسبه می‌شود.
+      // معوقات وام‌های جدید از سررسید و پرداخت واقعی هر قسط محاسبه می‌شود.
       var currentLateCount=0;
       for(final currentLoan in memberCurrentLoans){
-        final issue=parseLegacyDate(currentLoan['issued_at'] as String?);
-        final principal=(currentLoan['principal'] as num?)?.toInt()??0;
         final loanId=currentLoan['id'];
-        final outstanding=installmentRows.where((r)=>r['parent_loan_id']==loanId).fold<int>(0,(sum,r)=>sum+(((r['amount'] as num).toInt())-((r['paid_amount'] as num).toInt())).clamp(0,1<<60));
-        if(issue!=null&&principal>0){currentLateCount+=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:outstanding,asOf:cutoffExclusive.subtract(const Duration(milliseconds:1))).length;}
+        for(final row in installmentRows.where((r)=>r['parent_loan_id']==loanId)){
+          final due=DateTime.tryParse(row['due_date'] as String? ?? '');
+          final amount=(row['amount'] as num).toInt();
+          final paid=(row['paid_amount'] as num).toInt();
+          if(due!=null&&due.isBefore(cutoffExclusive)&&paid<amount)currentLateCount++;
+        }
       }
       var legacyLateCount=0;
       for(final oldLoan in memberLegacyLoans){legacyLateCount+=_legacyLateInstallmentCount(oldLoan,cutoffExclusive);}
@@ -341,7 +343,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(title, style: TextStyle(color: const Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 19 * _previewScale)),
           const SizedBox(height: 8),
-          Text(value, textAlign: TextAlign.right, style: TextStyle(color: const Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 23 * _exportScale)),
+          Text(value, textAlign: TextAlign.right, style: TextStyle(color: const Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 23 * _previewScale)),
         ]),
       ),
     ),
@@ -418,10 +420,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: const Text('گزارش تا تاریخ انتخاب‌شده', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 32 * _exportScale, fontWeight: FontWeight.bold)),
+                    Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 32 * _previewScale, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text(groupName, style: TextStyle(color: const Color(0xFFD8E6F3), fontSize: 19 * _exportScale)),
-                    Text(periodLabel, style: TextStyle(color: const Color(0xFFD8E6F3), fontSize: 16 * _exportScale)),
+                    Text(groupName, style: TextStyle(color: const Color(0xFFD8E6F3), fontSize: 19 * _previewScale)),
+                    Text(periodLabel, style: TextStyle(color: const Color(0xFFD8E6F3), fontSize: 16 * _previewScale)),
                   ]),
                 ]),
               ),
@@ -443,7 +445,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 decoration: BoxDecoration(color: const Color(0xFFE8F4F3), border: Border.all(color: const Color(0xFFC8E5E3)), borderRadius: BorderRadius.circular(12)),
                 child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold)),
-                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: const Color(0xFF64748B), fontSize: 15 * _exportScale)),
+                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: const Color(0xFF64748B), fontSize: 15 * _previewScale)),
                 ]),
               ),
             ]),
