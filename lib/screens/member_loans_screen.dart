@@ -198,10 +198,11 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
 
   int _lateCount(Map<String,Object?> loan) {
     final isLegacy=loan['history_type']=='legacy';
-    final schedule=isLegacy?_legacyRows(loan):(loan['installments'] as List).cast<Map<String,Object?>>();
-    return isLegacy
-      ? schedule.where((r){final due=_legacyDate(r['due']);return due!=null&&due.isBefore(DateTime.now())&&_legacyDate(r['paid'])==null;}).length
-      : schedule.where((r){final due=parseLegacyDate(r['due_date']?.toString());return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
+    final issue=parseLegacyDate((isLegacy?loan['issued_at_raw']:loan['issued_at'])?.toString());
+    final principal=_int(loan['principal']);
+    final remaining=_int(loan['remaining']);
+    if(issue==null||principal<=0)return 0;
+    return legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now()).length;
   }
 
   Widget _loanSummaryCard(Map<String,Object?> loan,int index) {
