@@ -56,6 +56,16 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final legacyLoans = data['legacyLoans'] as List<Map<String,Object?>>;
         final allLoans = <Map<String,Object?>>[...loans.map((loan)=>{...loan,'history_type':'app'}),...legacyLoans.map((loan)=>{...loan,'history_type':'legacy'})];
         final outstandingLoans = allLoans.where((loan)=>((loan['remaining'] as num?)?.toInt()??0)>0).toList();
+        // مجموع اصل همه وام‌ها: وام‌های جاری، قبلی و تسویه‌شده؛
+        // در سوابق قدیمیِ فاقد اصل، مانده ثبت‌شده مبنا قرار می‌گیرد.
+        final totalLoanPrincipal = allLoans.fold<int>(0, (sum, loan) {
+          final principal = (loan['principal'] as num?)?.toInt() ?? 0;
+          final remaining = (loan['remaining'] as num?)?.toInt() ?? 0;
+          return sum + (principal > 0 ? principal : remaining);
+        });
+        final currentLoanDebt = outstandingLoans.fold<int>(
+          0, (sum, loan) => sum + ((loan['remaining'] as num?)?.toInt() ?? 0),
+        );
         
         return Scaffold(
           appBar: AppBar(
@@ -75,7 +85,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             _metric('سهم',(totals['share']??0)+(totals['opening_share']??0)-(totals['share_out']??0),'share',transactions,loans,outstandingLoans),
             _metric('پس‌انداز',(totals['opening_saving']??0)+(totals['saving_in']??0)-(totals['saving_out']??0),'saving',transactions,loans,outstandingLoans),
             _metric('بلاعوض',(totals['grant']??0)-(totals['grant_out']??0),'grant',transactions,loans,outstandingLoans),
-            _metric('وام',outstandingLoans.fold<int>(0,(s,l)=>s+((l['remaining'] as num?)?.toInt()??0)),'loan',transactions,allLoans,outstandingLoans),
+            _metric('وام',totalLoanPrincipal,'loan',transactions,allLoans,outstandingLoans,
+              subtitle:'مانده بدهی فعلی: ${money(currentLoanDebt,widget.currency)}'),
             const SizedBox(height:8),const Card(child:ListTile(leading:Icon(Icons.info_outline),title:Text('مشاهده جزئیات'),subtitle:Text('برای دیدن گردش‌ها و ریزاطلاعات، بخش موردنظر را انتخاب کنید.'))),
           ]),
         );
@@ -265,7 +276,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   }
 
   Widget _detailLine(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Row(children:[SizedBox(width:112,child:Text(label,style:const TextStyle(color:Colors.grey))),Expanded(child:Text(value,style:const TextStyle(fontWeight:FontWeight.w600)))]));
-  Widget _metric(String title,int amount,String section,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans)=>Card(child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>_openSection(section,title,transactions,loans,outstandingLoans),child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:15),child:Row(children:[Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(width:8),const Icon(Icons.chevron_left,color:Colors.grey)]))));
+  Widget _metric(String title,int amount,String section,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans,{String? subtitle})=>Card(child:InkWell(borderRadius:BorderRadius.circular(18),onTap:()=>_openSection(section,title,transactions,loans,outstandingLoans),child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:16))),Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(width:8),const Icon(Icons.chevron_left,color:Colors.grey)]),if(subtitle!=null)...[const SizedBox(height:6),Text(subtitle,style:const TextStyle(color:Colors.grey,fontSize:12))]]))));
   Future<void> _openSection(String section,String title,List<Map<String,Object?>> transactions,List<Map<String,Object?>> loans,List<Map<String,Object?>> outstandingLoans)async{
     const types={'share':{'share','opening_share','share_out'},'saving':{'opening_saving','saving_in','saving_out'},'grant':{'grant','grant_out','donation'},'loan':{'loan_given','loan_payment'}};
     final rows=transactions.where((r)=>(types[section]??{}).contains(r['type'])).toList();
