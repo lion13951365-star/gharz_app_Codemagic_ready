@@ -162,6 +162,37 @@ Future<void> updateLoan(int loanId,{required int principal,required DateTime iss
   await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'update','details':'principal:$principal • note:$note','created_at':DateTime.now().toIso8601String()});
  });
 }
+Future<void> updateInstallmentSchedule(int id,{required int amount,required DateTime dueDate})async{
+ if(amount<=0)throw ArgumentError('مبلغ قسط باید بیشتر از صفر باشد.');
+ final d=await database;
+ await d.transaction((tx)async{
+  final rows=await tx.query('installments',where:'id=?',whereArgs:[id],limit:1);
+  if(rows.isEmpty)throw StateError('قسط پیدا نشد.');
+  final row=rows.first;
+  final paid=(row['paid_amount'] as num?)?.toInt()??0;
+  if(amount<paid)throw ArgumentError('مبلغ قسط نمی‌تواند از مبلغ پرداخت‌شده کمتر باشد.');
+  final loanId=(row['loan_id'] as num).toInt();
+  await tx.update('installments',{'amount':amount,'due_date':dueDate.toIso8601String()},where:'id=?',whereArgs:[id]);
+  final sums=await tx.rawQuery('SELECT COALESCE(SUM(amount),0) principal FROM installments WHERE loan_id=?',[loanId]);
+  final principal=(sums.first['principal'] as num).toInt();
+  await tx.update('loans',{'principal':principal},where:'id=?',whereArgs:[loanId]);
+  await tx.update('transactions',{'amount':principal},where:"loan_id=? AND type='loan_given'",whereArgs:[loanId]);
+  await tx.insert('audit_log',{'entity':'installment','entity_id':id,'action':'update','details':'amount:$amount • due:${dueDate.toIso8601String()}','created_at':DateTime.now().toIso8601String()});
+ });
+}
+Future<void> updateMemberLegacyLoanSchedule(int id,{required String scheduleJson,required int remaining})async{
+ if(remaining<0)throw ArgumentError('مانده وام معتبر نیست.');
+ final d=await database;
+ await d.transaction((tx)async{
+  final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);
+  if(rows.isEmpty)throw StateError('وام پیدا نشد.');
+  final loan=rows.first;
+  final oldRemaining=(loan['remaining'] as num?)?.toInt()??0;
+  await tx.update('legacy_loan_records',{'schedule_json':scheduleJson,'remaining':remaining},where:'id=?',whereArgs:[id]);
+  await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),(loan['member_id'] as num).toInt(),remaining-oldRemaining);
+  await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'schedule_update','details':'remaining:$remaining','created_at':DateTime.now().toIso8601String()});
+ });
+}
 Future<void> payInstallment(int id,int amount,DateTime date,{int? accountId})async{final db=await database;final preRows=await db.query('installments',where:'id=?',whereArgs:[id]);if(preRows.isEmpty)throw StateError('قسط پیدا نشد');final pre=preRows.first;final preLoanRows=await db.query('loans',where:'id=?',whereArgs:[pre['loan_id']]);if(preLoanRows.isEmpty)throw StateError('وام مربوط به قسط پیدا نشد');final preLoan=preLoanRows.first;final resolvedAccount=accountId??await defaultAccountId(preLoan['fund_id'] as int);await db.transaction((tx)async{final rows=await tx.query('installments',where:'id=?',whereArgs:[id]);if(rows.isEmpty)throw StateError('قسط پیدا نشد');final r=rows.first;final due=(r['amount'] as int)-(r['paid_amount'] as int);if(amount<=0||amount>due)throw ArgumentError('مبلغ پرداختی نامعتبر است');final paid=(r['paid_amount'] as int)+amount;await tx.update('installments',{'paid_amount':paid,'paid_at':paid==(r['amount'] as int)?date.toIso8601String():null},where:'id=?',whereArgs:[id]);final loan=(await tx.query('loans',where:'id=?',whereArgs:[r['loan_id']])).first;await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'loan_id':loan['id'],'date':date.toIso8601String(),'period':'','method':'پرداخت قسط','note':'پرداخت قسط وام شماره ${r['loan_id']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[r['loan_id']])).first['count'] as int;if(open==0){await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[r['loan_id']]);}await tx.insert('audit_log',{'entity':'installment','entity_id':id,'action':'payment','details':'$amount','created_at':DateTime.now().toIso8601String()});});}
 
 
