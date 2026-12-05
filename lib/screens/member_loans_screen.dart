@@ -52,26 +52,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     if (mounted) setState(()=>loans=[...current,...old]);
   }
 
-  Future<void> _editCurrentInstallment(Map<String,Object?> loan, Map<String,Object?> row) async {
-    final amount = TextEditingController(text:'${_int(row['amount'])}');
-    final due = TextEditingController(text:(row['due_date'] as String).substring(0,10));
-    final paid = _int(row['paid_amount']);
-    final newAmount = int.tryParse(amount.text.replaceAll(',','').trim());
-    final newDue = DateTime.tryParse(due.text);
-    // ویرایش سلول‌ها در همان ردیف جدول انجام می‌شود؛ این متد فقط ذخیره نهایی را انجام می‌دهد.
-    if (newAmount == null || newAmount < paid || newAmount <= 0 || newDue == null) {
-      amount.dispose(); due.dispose();
-      return;
-    }
-    final db = await AppDatabase.instance.database;
-    await db.transaction((tx) async {
-      await tx.update('installments',{'amount':newAmount,'due_date':newDue.toIso8601String()},where:'id=? AND loan_id=?',whereArgs:[row['id'],loan['id']]);
-      await tx.insert('audit_log',{'entity':'installment','entity_id':row['id'],'action':'update','details':'amount:$newAmount • due:${newDue.toIso8601String()}','created_at':DateTime.now().toIso8601String()});
-    });
-    amount.dispose(); due.dispose();
-    await _refresh();
-  }
-
   Future<void> _saveCurrentInstallment(Map<String,Object?> loan, Map<String,Object?> row, int amount, String date) async {
     final due = DateTime.tryParse(date.trim());
     final paid = _int(row['paid_amount']);
@@ -79,20 +59,30 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
       _message('مبلغ قسط باید حداقل برابر مبلغ پرداخت‌شده باشد و تاریخ به شکل YYYY-MM-DD وارد شود.');
       return;
     }
-    final db = await AppDatabase.instance.database;
-    await db.transaction((tx) async {
-      await tx.update('installments',{'amount':amount,'due_date':due.toIso8601String()},where:'id=? AND loan_id=?',whereArgs:[row['id'],loan['id']]);
-      await tx.insert('audit_log',{'entity':'installment','entity_id':row['id'],'action':'update','details':'amount:$amount • due:${due.toIso8601String()}','created_at':DateTime.now().toIso8601String()});
-    });
-    await _refresh();
+    try {
+      await AppDatabase.instance.updateInstallmentSchedule(
+        _int(row['id']), amount:amount, dueDate:due,
+      );
+      await _refresh();
+    } catch (error) {
+      _message('ذخیره تغییرات قسط انجام نشد: $error');
+    }
   }
 
   Future<void> _saveLegacySchedule(Map<String,Object?> loan, List<Map<String,Object?>> schedule) async {
     final encoded = jsonEncode(schedule);
-    final db = await AppDatabase.instance.database;
-    await db.update('legacy_loan_records',{'schedule_json':encoded},where:'id=? AND member_id=?',whereArgs:[loan['id'],widget.memberId]);
-    await db.insert('audit_log',{'entity':'member_legacy_loan','entity_id':loan['id'],'action':'schedule_update','details':'ویرایش جدول اقساط وام قبلی','created_at':DateTime.now().toIso8601String()});
-    await _refresh();
+    final remaining = schedule.fold<int>(0,(sum,row){
+      final paid = parseLegacyDate(row['paid']?.toString()) != null;
+      return sum + (paid ? 0 : _int(row['amount']) * 1000);
+    });
+    try {
+      await AppDatabase.instance.updateMemberLegacyLoanSchedule(
+        _int(loan['id']), scheduleJson:encoded, remaining:remaining,
+      );
+      await _refresh();
+    } catch (error) {
+      _message('ذخیره جدول اقساط انجام نشد: $error');
+    }
   }
 
   void _message(String value) {
