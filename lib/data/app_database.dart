@@ -324,6 +324,41 @@ Future<void> _syncMemberLegacyLoanBalance(Transaction tx,int fundId,int memberId
 Future<void> updateMemberLegacyLoan(int id,{required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note})async{
  final d=await database;await d.transaction((tx)async{final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);if(rows.isEmpty)throw StateError('وام پیدا نشد.');final old=rows.first;final oldRemaining=(old['remaining'] as num?)?.toInt()??0;if(principal<=0||remaining<0||remaining>principal)throw ArgumentError('اصل وام و مانده آن معتبر نیست.');await tx.update('legacy_loan_records',{'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim()},where:'id=?',whereArgs:[id]);await _syncMemberLegacyLoanBalance(tx,(old['fund_id'] as num).toInt(),(old['member_id'] as num).toInt(),remaining-oldRemaining);await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'update','details':'principal:$principal • remaining:$remaining','created_at':DateTime.now().toIso8601String()});});
 }
+Future<void> payMemberLegacyInstallment(int id,int installmentIndex,int amount,DateTime date,{int? accountId})async{
+ final d=await database;
+ await d.transaction((tx)async{
+  final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);
+  if(rows.isEmpty)throw StateError('وام پیدا نشد.');
+  final loan=rows.first;
+  final decoded=jsonDecode((loan['schedule_json'] as String?)??'[]');
+  if(decoded is! List||installmentIndex<0||installmentIndex>=decoded.length)throw StateError('قسط پیدا نشد.');
+  final schedule=decoded.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();
+  final item=schedule[installmentIndex];
+  int number(dynamic value){
+   if(value is Map&&value['cached']!=null)return number(value['cached']);
+   if(value is num)return value.toInt();
+   var raw=value?.toString()??'';
+   const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
+   for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+   return int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''))??0;
+  }
+  final installmentAmount=number(item['amount'])*1000;
+  final alreadyPaid=(item['paid_amount'] as num?)?.toInt()??(item['paid']==null?0:installmentAmount);
+  final due=(installmentAmount-alreadyPaid).clamp(0,1<<60);
+  final remaining=(loan['remaining'] as num?)?.toInt()??0;
+  if(amount<=0||amount>due||amount>remaining)throw ArgumentError('مبلغ پرداخت باید بیشتر از مانده همین قسط و مانده کل وام نباشد.');
+  final paid=alreadyPaid+amount;
+  item['paid_amount']=paid;
+  if(paid>=installmentAmount)item['paid']=date.toIso8601String();
+  await tx.update('legacy_loan_records',{'schedule_json':jsonEncode(schedule),'remaining':remaining-amount},where:'id=?',whereArgs:[id]);
+  await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),(loan['member_id'] as num).toInt(),-amount);
+  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);
+  final resolved=accountId??(accounts.isEmpty?null:accounts.first['id']);
+  if(resolved==null)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
+  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'member-legacy-loan:$id:payment:${DateTime.now().microsecondsSinceEpoch}','method':'پرداخت قسط وام اصلی','note':'پرداخت قسط ${installmentIndex+1} وام اصلی','account_id':resolved,'created_at':DateTime.now().toIso8601String()});
+  await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'installment_payment','details':'installment:${installmentIndex+1} • amount:$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
+ });
+}
 Future<void> payMemberLegacyLoan(int id,int amount,DateTime date,{int? accountId})async{
  final d=await database;await d.transaction((tx)async{final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);if(rows.isEmpty)throw StateError('وام پیدا نشد.');final loan=rows.first;final remaining=(loan['remaining'] as num?)?.toInt()??0;if(amount<=0||amount>remaining)throw ArgumentError('مبلغ پرداخت نامعتبر است.');final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);final resolved=accountId??(accounts.isEmpty?null:accounts.first['id']);if(resolved==null)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');await tx.update('legacy_loan_records',{'remaining':remaining-amount},where:'id=?',whereArgs:[id]);await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),(loan['member_id'] as num).toInt(),-amount);await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':loan['member_id'],'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'member-legacy-loan:$id:payment:${DateTime.now().microsecondsSinceEpoch}','method':'بازپرداخت وام','note':'پرداخت قسط وام قبلی','account_id':resolved,'created_at':DateTime.now().toIso8601String()});await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});});
 }
