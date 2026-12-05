@@ -160,7 +160,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
       current.add({...loan,'remaining':remaining,'installments':rows,'history_type':'app'});
     }
     final oldRows = await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,widget.memberId],orderBy:'source_sheet,source_row');
-    final old = oldRows.map((row)=>{...row,'history_type':'legacy'}).toList();
+    final old = oldRows.map((row)=>{...row,'remaining':row['remaining']??row['principal']??0,'history_type':'legacy'}).toList();
     if (mounted) setState(()=>loans=[...current,...old]);
   }
 
