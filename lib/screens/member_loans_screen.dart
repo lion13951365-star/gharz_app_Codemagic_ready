@@ -158,7 +158,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         final raw=decoded[i];if(raw is! Map)continue;
         final due=raw['due'];
         final paid=raw['paid'];
-        final amount=_legacyRawAmount(raw['amount'])*1000;
+        final amount=_legacyRawAmount(raw['amount'])*(raw['unit']=='toman'?1:1000);
         if(amount<=0||_legacyDate(due)==null)continue;
         final savedPaid=(raw['paid_amount'] as num?)?.toInt();
         final paidAmount=(savedPaid??(paid==null?0:amount)).clamp(0,amount);
