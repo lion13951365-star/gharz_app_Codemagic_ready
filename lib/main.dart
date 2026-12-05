@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -6,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/app_database.dart';import 'screens/app_shell.dart';import 'services/security_service.dart';import 'services/legacy_fund_importer.dart';import 'services/theme_settings.dart';
-Future<void> main()async{WidgetsFlutterBinding.ensureInitialized();await AppDatabase.instance.database;try{await LegacyFundImporter().importBundledIfNeeded();}catch(e){debugPrint('Legacy fund import failed: $e');}await ThemeSettings.load();runApp(const SandoghYarApp());}
+Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); runApp(const SandoghYarApp()); }
 class SandoghYarApp extends StatelessWidget{const SandoghYarApp({super.key});@override Widget build(BuildContext context)=>ValueListenableBuilder<ThemeMode>(valueListenable:ThemeSettings.mode,builder:(context,mode,_)=>ValueListenableBuilder<double>(valueListenable:ThemeSettings.fontScale,builder:(context,scale,_) {final light=ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF147D72)),scaffoldBackgroundColor:const Color(0xFFF6F8F7),cardTheme:CardThemeData(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18))));final dark=ThemeData(useMaterial3:true,brightness:Brightness.dark,colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF147D72),brightness:Brightness.dark));return MaterialApp(title:'صندوق‌یار',debugShowCheckedModeBanner:false,locale:const Locale('fa','IR'),supportedLocales:const [Locale('fa','IR')],localizationsDelegates:const [GlobalMaterialLocalizations.delegate,GlobalWidgetsLocalizations.delegate,GlobalCupertinoLocalizations.delegate],theme:light,darkTheme:dark,themeMode:mode,builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(scale)),child:child!),home:const IntroGate());}));}
 
 const _introQuotes = <Map<String, String>>[
@@ -46,7 +45,6 @@ class IntroGate extends StatefulWidget {
 class _IntroGateState extends State<IntroGate> {
   late final Map<String, String> quote;
   late final Future<Uint8List> iconBytes;
-  Timer? timer;
   bool finished = false;
 
   @override
@@ -54,9 +52,24 @@ class _IntroGateState extends State<IntroGate> {
     super.initState();
     quote = _introQuotes[Random.secure().nextInt(_introQuotes.length)];
     iconBytes = _loadIcon();
-    timer = Timer(const Duration(milliseconds: 5500), () {
-      if (mounted) setState(() => finished = true);
-    });
+    _prepareApp();
+  }
+
+  Future<void> _prepareApp() async {
+    try {
+      await AppDatabase.instance.database;
+      try {
+        await LegacyFundImporter().importBundledIfNeeded();
+      } catch (error) {
+        debugPrint('Legacy fund import failed: $error');
+      }
+      await ThemeSettings.load();
+    } catch (error) {
+      debugPrint('App initialization failed: $error');
+    }
+    // صفحه آغازین تا پایان آماده‌سازی و دست‌کم ۵٫۵ ثانیه نمایش داده می‌شود.
+    await Future<void>.delayed(const Duration(milliseconds: 5500));
+    if (mounted) setState(() => finished = true);
   }
 
   Future<Uint8List> _loadIcon() async {
@@ -65,10 +78,7 @@ class _IntroGateState extends State<IntroGate> {
   }
 
   @override
-  void dispose() {
-    timer?.cancel();
-    super.dispose();
-  }
+  void dispose() { super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
