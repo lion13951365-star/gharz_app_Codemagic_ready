@@ -238,6 +238,9 @@ Future<void> ensureMemberLoanInstallments(int fundId,int memberId)async{
    }
    final payments=await tx.query('transactions',where:"loan_id=? AND type='loan_payment'",whereArgs:[loanId],orderBy:'date,id');
    if(payments.isEmpty||rows.isEmpty)continue;
+   final paymentTotal=payments.fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
+   final recordedTotal=rows.fold<int>(0,(sum,row)=>sum+((row['paid_amount'] as num?)?.toInt()??0));
+   if(paymentTotal==recordedTotal)continue;
    var paymentIndex=0;
    var paymentLeft=(payments.first['amount'] as num?)?.toInt()??0;
    var lastPaymentDate=(payments.first['date']??'').toString();
