@@ -308,9 +308,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 19 * _exportScale)),
+          Text(title, style: TextStyle(color: const Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 19 * _exportScale)),
           const SizedBox(height: 8),
-          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 23 * _exportScale)),
+          Text(value, textAlign: TextAlign.right, style: TextStyle(color: const Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 23 * _exportScale)),
         ]),
       ),
     ),
@@ -387,9 +387,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: const Text('گزارش تا تاریخ انتخاب‌شده', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 32 * _exportScale, fontWeight: FontWeight.bold)),
+                    Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 32 * _exportScale, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 19 * _exportScale)),
+                    Text(groupName, style: TextStyle(color: const Color(0xFFD8E6F3), fontSize: 19 * _exportScale)),
                     Text(periodLabel, style: TextStyle(color: const Color(0xFFD8E6F3), fontSize: 16 * _exportScale)),
                   ]),
                 ]),
@@ -410,7 +410,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
                 decoration: BoxDecoration(color: const Color(0xFFE8F4F3), border: Border.all(color: const Color(0xFFC8E5E3)), borderRadius: BorderRadius.circular(12)),
-                child: const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold)),
                   Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: const Color(0xFF64748B), fontSize: 15 * _exportScale)),
                 ]),
