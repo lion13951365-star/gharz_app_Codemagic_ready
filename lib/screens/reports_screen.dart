@@ -74,7 +74,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
-  double get _exportScale => ThemeSettings.fontScale.value.clamp(1.0, 1.5).toDouble();
+  double get _exportScale => (ThemeSettings.fontScale.value.clamp(1.0, 1.7) * 1.15).toDouble();
 
   int? _sourceNumber(dynamic value) {
     if (value is num) return value.toInt();
