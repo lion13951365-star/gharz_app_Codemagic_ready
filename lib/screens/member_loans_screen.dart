@@ -265,7 +265,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final issue = isLegacy ? loan['issued_at_raw'] : loan['issued_at'];
     final schedule = isLegacy ? _legacyRows(loan) : (loan['installments'] as List).cast<Map<String,Object?>>();
     final late = isLegacy
-      ? schedule.where((r){final due=_legacyDate(r['due']);return due!=null&&due.isBefore(DateTime.now())&&_legacyDate(r['paid'])==null;}).length
+      ? schedule.where((r){final due=_legacyDate(r['due']);return due!=null&&due.isBefore(DateTime.now())&&!_legacyPaid(r['paid']);}).length
       : schedule.where((r){final due=parseLegacyDate(r['due_date']?.toString());return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
     return Card(
       margin:const EdgeInsets.only(bottom:16),
@@ -273,9 +273,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         padding:const EdgeInsets.all(14),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(children:[
-            CircleAvatar(backgroundColor:const Color(0xFFE2F2EF),child:Text('${index+1}',style:const TextStyle(color:Color(0xFF147D72),fontWeight:FontWeight.bold))),
+            CircleAvatar(backgroundColor:const Color(0xFFE2F2EF),child:Text(faDigits('${index+1}'),style:const TextStyle(color:Color(0xFF147D72),fontWeight:FontWeight.bold))),
             const SizedBox(width:10),
-            Expanded(child:Text(isLegacy?(loan['loan_label']?.toString().isNotEmpty==true?loan['loan_label'].toString():'وام قبلی'): 'وام شماره ${loan['id']}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),
+            Expanded(child:Text(isLegacy?(loan['loan_label']?.toString().isNotEmpty==true?loan['loan_label'].toString():'وام قبلی'): 'وام شماره ${faDigits('${loan['id']}')}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),
             Chip(label:Text(late>0?'${faDigits('$late')} قسط معوق':'بدون معوق'),backgroundColor:late>0?const Color(0xFFFFE8E5):const Color(0xFFE4F4E9)),
           ]),
           const SizedBox(height:8),
@@ -287,14 +287,14 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           ]),
           const Divider(height:24),
           _LoanHeaderEditor(loan:loan,currency:widget.currency,onSaved:_refresh),
+          if(isLegacy&&remaining>0)...[
+            const Text('ثبت بازپرداخت وام قبلی',style:TextStyle(fontWeight:FontWeight.bold)),
+            Row(children:[Expanded(child:TextField(controller:_legacyPaymentController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:InputBorder.none))),const SizedBox(width:8),FilledButton.icon(onPressed:()=>_recordLegacyPayment(loan),icon:const Icon(Icons.payments_outlined),label:const Text('ثبت پرداخت'))]),
+            const Divider(height:18),
+          ],
           if(schedule.isEmpty)
             const Padding(padding:EdgeInsets.all(12),child:Text('برای این وام جدول اقساط ثبت نشده است.'))
           else ...[
-            if(isLegacy&&remaining>0)...[
-              const Text('ثبت بازپرداخت وام قبلی',style:TextStyle(fontWeight:FontWeight.bold)),
-              Row(children:[Expanded(child:TextField(controller:_legacyPaymentController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:InputBorder.none))),const SizedBox(width:8),FilledButton.icon(onPressed:()=>_recordLegacyPayment(loan),icon:const Icon(Icons.payments_outlined),label:const Text('ثبت پرداخت'))]),
-              const Divider(height:18),
-            ],
             if(!isLegacy&&schedule.any((r)=>_int(r['paid_amount'])<_int(r['amount'])))...[
               const Text('ثبت پرداخت',style:TextStyle(fontWeight:FontWeight.bold)),
               Row(children:[
@@ -356,7 +356,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           icon:const Icon(Icons.arrow_back),
           onPressed:()=>setState(()=>selectedLoanKey=null),
         ),
-        title:Text(selected==null?'خلاصه وام‌های ${widget.memberName}':'جزئیات ${selected['loan_label']??'وام شماره ${selected['id']}'}'),
+        title:Text(selected==null?'خلاصه وام‌های ${widget.memberName}':'جزئیات ${selected['loan_label']??'وام شماره ${faDigits('${selected['id']}')}'}'),
       ),
       body:loans.isEmpty
         ?const Center(child:Text('برای این عضو وامی ثبت نشده است.'))
