@@ -349,7 +349,7 @@ Future<void> payMemberLegacyLoan(int id,int amount,DateTime date,{int? accountId
      int number(dynamic value){if(value is Map&&value['cached']!=null)return number(value['cached']);if(value is num)return value.toInt();var raw=value?.toString()??'';const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''))??0;}
      final factor=item['unit']=='toman'?1:1000, installmentAmount=number(item['amount'])*factor;
      final paid=(item['paid_amount'] as num?)?.toInt()??(item['paid']==null?0:installmentAmount);
-     final open=(installmentAmount-paid).clamp(0,1<<60);
+     final open=(installmentAmount-paid).clamp(0,1<<60).toInt();
      if(open<=0||left<=0)continue;
      final now=left<open?left:open;
      item['paid_amount']=paid+now;
@@ -570,7 +570,7 @@ Future<void> payManagedLegacyLoan(int id,int amount,DateTime date,{int? accountI
      int number(dynamic value){if(value is Map&&value['cached']!=null)return number(value['cached']);if(value is num)return value.toInt();var raw=value?.toString()??'';const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''))??0;}
      final factor=item['unit']=='toman'?1:1000, installmentAmount=number(item['amount'])*factor;
      final paid=(item['paid_amount'] as num?)?.toInt()??(item['paid']==null?0:installmentAmount);
-     final open=(installmentAmount-paid).clamp(0,1<<60);
+     final open=(installmentAmount-paid).clamp(0,1<<60).toInt();
      if(open<=0||left<=0)continue;
      final now=left<open?left:open;
      item['paid_amount']=paid+now;
