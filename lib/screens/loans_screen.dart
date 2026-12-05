@@ -35,14 +35,20 @@ class _LoansScreenState extends State<LoansScreen>{
         active.sort((a,b){final x=_date(a['next_due']?.toString())??_date(a['issued_at']?.toString())??_date(a['issued_at_raw']?.toString());final y=_date(b['next_due']?.toString())??_date(b['issued_at']?.toString())??_date(b['issued_at_raw']?.toString());if(x==null)return y==null?0:1;if(y==null)return -1;return x.compareTo(y);});
         final late=<Map<String,Object?>>[];
         for(final loan in current){
-          final issue=_dateValue(loan['issued_at']);
-          final principal=(loan['principal'] as num?)?.toInt()??0;
-          final remaining=(loan['remaining'] as num?)?.toInt()??principal;
-          if(issue==null)continue;
-          final installment=(principal/25).round();
-          final dates=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now());
-          for(var i=0;i<dates.length;i++){
-            late.add({'due_date':dates[i].toIso8601String(),'member_name':loan['member_name'],'loan_id':loan['id'],'loan_label':'وام شماره ${loan['id']}','unpaid':installment});
+          final installments=loan['installments'] as List<Map<String,Object?>>? ?? const [];
+          for(final installment in installments){
+            final due=DateTime.tryParse(installment['due_date'] as String? ?? '');
+            final amount=(installment['amount'] as num?)?.toInt()??0;
+            final paid=(installment['paid_amount'] as num?)?.toInt()??0;
+            final unpaid=amount-paid;
+            if(due==null||!due.isBefore(DateTime.now())||unpaid<=0)continue;
+            late.add({
+              'due_date':due.toIso8601String(),
+              'member_name':loan['member_name'],
+              'loan_id':loan['id'],
+              'loan_label':'وام شماره ${loan['id']}',
+              'unpaid':unpaid,
+            });
           }
         }
         for(final loan in legacy){
