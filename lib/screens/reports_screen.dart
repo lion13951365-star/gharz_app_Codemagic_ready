@@ -76,7 +76,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   bool _capturingExport=false;
   double get _exportScale => (ThemeSettings.fontScale.value.clamp(1.0, 1.7) * 1.15).toDouble();
-  double get _previewScale => 1.0;
+  double get _previewScale => _capturingExport ? _exportScale : 1.0;
 
   int? _sourceNumber(dynamic value) {
     if (value is num) return value.toInt();
@@ -358,7 +358,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     ),
     child: Text(value, textAlign: TextAlign.center, style: TextStyle(
-      fontSize: (header ? 14.0 : 13.0) * _previewScale,
+      fontSize: (_capturingExport ? (header ? 18.0 : 17.0) : (header ? 14.0 : 13.0)) * _previewScale,
       fontWeight: header || bold ? FontWeight.bold : FontWeight.w600,
       color: const Color(0xFF192F50),
     )),
