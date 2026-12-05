@@ -59,7 +59,12 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final allLoans = <Map<String,Object?>>[...loans.map((loan)=>{...loan,'history_type':'app'}),...legacyLoans.map((loan)=>{...loan,'history_type':'legacy'})];
         final outstandingLoans = allLoans.where((loan)=>((loan['remaining'] as num?)?.toInt()??0)>0).toList();
         // اصل وام‌های جاری و همه سوابق قبلی، حتی وام‌های تسویه‌شده.
-        final totalLoanPrincipal = totalMemberLoanPrincipal(allLoans);
+        final sourceLifetimeTotal = data['sourceLifetimeTotal'] as int?;
+        final totalLoanPrincipal = sourceLifetimeTotal == null
+            ? totalMemberLoanPrincipal(allLoans)
+            : sourceLifetimeTotal + loans.fold<int>(
+                0, (sum, loan) => sum + ((loan['principal'] as num?)?.toInt() ?? 0),
+              );
         final currentLoanDebt = totalMemberLoanOutstanding(allLoans);
         
         return Scaffold(
@@ -183,6 +188,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       'totals': totals,
       'loans': loans,
       'legacyLoans': legacyLoanHistory,
+      'sourceLifetimeTotal': sourceLifetimeTotal,
       'lateInstallments': lateInstallments,
     };
   }
