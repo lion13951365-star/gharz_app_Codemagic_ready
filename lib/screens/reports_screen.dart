@@ -9,6 +9,7 @@ import '../data/app_database.dart';
 import '../services/pdf_report_service.dart';
 import '../utils/formatters.dart';
 import '../utils/report_period.dart';
+import '../services/theme_settings.dart';
 
 class ReportsScreen extends StatefulWidget {
   final int fundId;
@@ -73,6 +74,54 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
+  double get _exportScale => ThemeSettings.fontScale.value.clamp(1.0, 1.5).toDouble();
+
+  int? _sourceNumber(dynamic value) {
+    if (value is num) return value.toInt();
+    if (value is Map && value['cached'] != null) return _sourceNumber(value['cached']);
+    if (value is String) return int.tryParse(value.replaceAll(',', '').replaceAll('٬', '').trim());
+    return null;
+  }
+
+  int _sourceLifetimeLoanTotal(Map payload) {
+    final oldLoans = payload['oldLoans'] is List ? payload['oldLoans'] as List : const [];
+    final schedules = payload['loanSchedules'] is List ? payload['loanSchedules'] as List : const [];
+    final matchedOldRows = <int>{};
+    var total = 0;
+    for (final rawSchedule in schedules) {
+      if (rawSchedule is! Map) continue;
+      final principal = _sourceNumber(rawSchedule['principal']);
+      final remaining = _sourceNumber(rawSchedule['remaining']);
+      for (var i = 0; i < oldLoans.length; i++) {
+        if (matchedOldRows.contains(i) || oldLoans[i] is! Map) continue;
+        final mainRow = oldLoans[i] as Map;
+        if (_sourceNumber(mainRow['principal']) == principal &&
+            _sourceNumber(mainRow['remaining']) == remaining) {
+          matchedOldRows.add(i);
+          break;
+        }
+      }
+      total += principal != null && principal > 0
+          ? principal
+          : (remaining != null && remaining > 0 ? remaining : 0);
+    }
+    for (var i = 0; i < oldLoans.length; i++) {
+      if (matchedOldRows.contains(i) || oldLoans[i] is! Map) continue;
+      final old = oldLoans[i] as Map;
+      final principal = _sourceNumber(old['principal']);
+      final remaining = _sourceNumber(old['remaining']);
+      if (remaining == null && principal != null && principal > 0) {
+        // مبلغ وام‌های تسویه‌شدهٔ قدیمی که ستون مانده ندارند.
+        total += principal;
+      } else if (remaining != null && remaining != 0) {
+        // وام فعالِ قبلی؛ اگر اصل وام ثبت نشده باشد، مانده معیار حداقلی است.
+        total += principal != null && principal > 0 ? principal : remaining.abs();
+      }
+      // ماندهٔ صفر عمداً شمرده نمی‌شود.
+    }
+    return total * 1000;
+  }
+
   Future<Map<String, Object?>> _loadReportData() async {
     final db = await AppDatabase.instance.database;
     final fundRows = await db.query('funds', where: 'id=?', whereArgs: [widget.fundId], limit: 1);
@@ -103,10 +152,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
         try {
           final payload = jsonDecode(sourceRow['cells_json'] as String);
           if (payload is! Map || payload['name'] == null || payload['summary'] is! Map) continue;
-          dynamic raw = (payload['summary'] as Map)['loanTotal'];
-          while (raw is Map) raw = raw['cached'];
-          final value = raw is num ? raw.toInt() : int.tryParse((raw?.toString() ?? '').replaceAll(',', '').replaceAll('٬', ''));
-          if (value != null) sourceLoanTotals[normalizeMemberName(payload['name'].toString())] = value * 1000;
+          final value = _sourceLifetimeLoanTotal(Map.from(payload));
+          sourceLoanTotals[normalizeMemberName(payload['name'].toString())] = value;
         } catch (_) {}
       }
     }
@@ -261,9 +308,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 19)),
+          Text(title, style: const TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600, fontSize: 19 * _exportScale)),
           const SizedBox(height: 8),
-          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 23)),
+          Text(value, textAlign: TextAlign.right, style: const TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold, fontSize: 23 * _exportScale)),
         ]),
       ),
     ),
@@ -280,7 +327,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     ),
     child: Text(value, textAlign: TextAlign.center, style: TextStyle(
-      fontSize: header ? 20 : 19,
+      fontSize: (header ? 20.0 : 19.0) * _exportScale,
       fontWeight: header || bold ? FontWeight.bold : FontWeight.w600,
       color: const Color(0xFF192F50),
     )),
@@ -340,10 +387,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: const Text('گزارش تا تاریخ انتخاب‌شده', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
+                    const Text('گزارش مالی اعضای صندوق', style: TextStyle(color: Colors.white, fontSize: 32 * _exportScale, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
-                    Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 19)),
-                    Text(periodLabel, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 16)),
+                    Text(groupName, style: const TextStyle(color: Color(0xFFD8E6F3), fontSize: 19 * _exportScale)),
+                    Text(periodLabel, style: TextStyle(color: const Color(0xFFD8E6F3), fontSize: 16 * _exportScale)),
                   ]),
                 ]),
               ),
@@ -365,7 +412,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 decoration: BoxDecoration(color: const Color(0xFFE8F4F3), border: Border.all(color: const Color(0xFFC8E5E3)), borderRadius: BorderRadius.circular(12)),
                 child: const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Text('صندوق‌یار  |  گزارش قابل اشتراک با اعضا', style: TextStyle(color: Color(0xFF138A91), fontWeight: FontWeight.bold)),
-                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: Color(0xFF64748B), fontSize: 15)),
+                  Text('مبالغ از ابتدای عضویت تا تاریخ گزارش محاسبه شده‌اند.', style: TextStyle(color: const Color(0xFF64748B), fontSize: 15 * _exportScale)),
                 ]),
               ),
             ]),
@@ -481,6 +528,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 currency: currency,
                 members: rows,
                 columns: visibleColumns,
+                fontScale: _exportScale,
                 totals: {
                   'shareText': totals['shareText'] as String,
                   'savingText': totals['savingText'] as String,
