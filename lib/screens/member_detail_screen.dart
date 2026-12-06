@@ -375,10 +375,10 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             currency:widget.currency,
             suggestedAmount:suggested,
             history:history,
-            onSave:(amount,date)=>AppDatabase.instance.addTransaction(
+            onSave:(amount,date)async{await AppDatabase.instance.addTransaction(
               fundId:widget.fundId,memberId:widget.memberId,type:'share',amount:amount,date:date,
               note:'واریز سهم ماهانه',method:'ثبت از پرونده عضو',
-            ),
+            );},
           ),
         ]),
       )));
