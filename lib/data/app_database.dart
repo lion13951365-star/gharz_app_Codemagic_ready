@@ -464,7 +464,10 @@ Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,requir
    'borrower_name':borrowerName.trim(),'principal':principal,'remaining':remaining,
    'issued_at_raw':issuedAt.trim(),'guarantor_name':note.trim(),if(scheduleJson!=null)'schedule_json':scheduleJson
   },where:'id=?',whereArgs:[id]);
-  final linked=await tx.query('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+  final linked=await tx.query('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan%:$id%','auxiliary-legacy-loan:$id:%']);
+  final auxiliaryLinked=await tx.query('auxiliary_fund_transactions',where:'legacy_loan_id=?',whereArgs:[id]);
+  for(final row in auxiliaryLinked){await tx.insert('audit_log',{'entity':'auxiliary_transaction','entity_id':row['id'],'action':'delete_with_legacy_loan','details':'loan:$id','created_at':DateTime.now().toIso8601String()});}
+  await tx.delete('auxiliary_fund_transactions',where:'legacy_loan_id=?',whereArgs:[id]);
   final baseRows=linked.where((row)=>row['type']=='loan_given'&&((row['period'] as String?)??'').startsWith('managed-legacy-loan:$id')).toList();
   if(baseRows.isNotEmpty){
    for(final row in linked){await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'rebuild_legacy_loan','details':'loan:$id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});}
@@ -477,7 +480,7 @@ Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,requir
    final repaid=(principal-remaining-actualPayments).clamp(0,principal).toInt();
    if(repaid>0)await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_payment','amount':repaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی هنگام ثبت وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
   }else if(old['record_kind']=='legacy'&&(((old['source_sheet'] as String?)??'').replaceAll(' ','').startsWith('شماره4'))){
-   await tx.delete('transactions',where:'period LIKE ?',whereArgs:['managed-legacy-loan%:$id%']);
+   await tx.delete('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan%:$id%','auxiliary-legacy-loan:$id:%']);
   }else{
    final delta=oldRemaining-remaining;
    if(delta!=0){
