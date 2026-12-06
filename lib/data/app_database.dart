@@ -150,7 +150,78 @@ Future<int> addMember(int fundId,String name,String phone,String note)=>(databas
 Future<int> updateMember(int id,Map<String,Object?> values)=>database.then((d)=>d.update('members',values,where:'id=?',whereArgs:[id]));
 Future<int> addTransaction({required int fundId,int? memberId,int? accountId,required String type,required int amount,required DateTime date,String period='',String method='نقدی',String note=''})async{final db=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);return db.transaction((tx)async{final id=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,'date':date.toIso8601String(),'period':period,'method':method,'note':note,'account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'create','details':'$type:$amount','created_at':DateTime.now().toIso8601String()});return id;});}
 Future<void> updateTransaction(int id,Map<String,Object?> values)async{final db=await database;await db.transaction((tx)async{await tx.update('transactions',values,where:'id=?',whereArgs:[id]);await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'update','details':values.toString(),'created_at':DateTime.now().toIso8601String()});});}
-Future<void> deleteTransaction(int id)async{final db=await database;await db.transaction((tx)async{await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'delete','created_at':DateTime.now().toIso8601String()});await tx.delete('transactions',where:'id=?',whereArgs:[id]);});}
+Future<void> deleteTransaction(int id)async{
+ final db=await database;
+ await db.transaction((tx)async{
+  final found=await tx.query('transactions',where:'id=?',whereArgs:[id],limit:1);
+  if(found.isEmpty)return;
+  final payment=found.first;
+  final type=(payment['type']??'').toString();
+  final amount=(payment['amount'] as num?)?.toInt()??0;
+  final period=(payment['period']??'').toString();
+  final loanId=(payment['loan_id'] as num?)?.toInt();
+  if(type=='loan_payment'&&amount>0){
+   if(loanId!=null){
+    await tx.delete('transactions',where:'id=?',whereArgs:[id]);
+    final installments=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
+    final payments=await tx.query('transactions',where:"loan_id=? AND type='loan_payment'",whereArgs:[loanId],orderBy:'date,id');
+    for(final item in installments){await tx.update('installments',{'paid_amount':0,'paid_at':null},where:'id=?',whereArgs:[item['id']]);}
+    var pIndex=0;
+    var left=payments.isEmpty?0:(payments.first['amount'] as num).toInt();
+    var paymentDate=payments.isEmpty?'':(payments.first['date']??'').toString();
+    for(final installment in installments){
+     final full=(installment['amount'] as num).toInt();var allocated=0;var paidAt='';
+     while(allocated<full&&pIndex<payments.length){
+      if(left<=0){pIndex++;if(pIndex>=payments.length)break;left=(payments[pIndex]['amount'] as num).toInt();paymentDate=(payments[pIndex]['date']??'').toString();continue;}
+      final take=(full-allocated)<left?(full-allocated):left;allocated+=take;left-=take;paidAt=paymentDate;
+     }
+     await tx.update('installments',{'paid_amount':allocated,'paid_at':allocated>=full&&allocated>0?paidAt:null},where:'id=?',whereArgs:[installment['id']]);
+    }
+    final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[loanId])).first['count'] as int;
+    await tx.update('loans',{'status':open==0?'closed':'active'},where:'id=?',whereArgs:[loanId]);
+   }else{
+    final legacyMatch=RegExp(r'^(member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):(\d+):').firstMatch(period);
+    if(legacyMatch!=null){
+     final kind=legacyMatch.group(1)!;final legacyId=int.parse(legacyMatch.group(2)!);
+     final legacyRows=await tx.query('legacy_loan_records',where:'id=?',whereArgs:[legacyId],limit:1);
+     if(legacyRows.isNotEmpty){
+      final loan=legacyRows.first;
+      final remaining=(loan['remaining'] as num?)?.toInt()??0;
+      final decoded=jsonDecode((loan['schedule_json'] as String?)??'[]');
+      if(decoded is List){
+       final schedule=decoded.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();
+       int rawAmount(dynamic value){if(value is Map&&value['cached']!=null)return rawAmount(value['cached']);if(value is num)return value.toInt();var raw=value?.toString()??'';const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim())??0;}
+       var left=amount;
+       final managed=RegExp(r'^managed-legacy-loan:\d+:installment:(\d+):payment:').firstMatch(period);
+       final indices=managed!=null?[int.parse(managed.group(1)!)]:List<int>.generate(schedule.length,(i)=>i).reversed.toList();
+       for(final index in indices){
+        if(index<0||index>=schedule.length||left<=0)continue;
+        final item=schedule[index];final full=rawAmount(item['amount'])*(item['unit']=='toman'?1:1000);
+        final oldPaid=(item['paid_amount'] as num?)?.toInt()??(item['paid']==null?0:full);
+        final take=left<oldPaid?left:oldPaid;
+        final next=oldPaid-take;left-=take;item['paid_amount']=next;
+        if(next<full)item['paid']='';
+       }
+       await tx.update('legacy_loan_records',{'remaining':remaining+amount,'schedule_json':jsonEncode(schedule)},where:'id=?',whereArgs:[legacyId]);
+      }else{
+       await tx.update('legacy_loan_records',{'remaining':remaining+amount},where:'id=?',whereArgs:[legacyId]);
+      }
+      final memberId=(loan['member_id'] as num?)?.toInt();
+      if(memberId!=null)await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),memberId,amount);
+      if(kind=='auxiliary-legacy-loan'){
+       final auxRows=await tx.query('auxiliary_fund_transactions',where:'legacy_loan_id=? AND type=? AND amount=? AND date=?',whereArgs:[legacyId,'legacy_loan_payment',amount,payment['date']],orderBy:'id DESC',limit:1);
+       if(auxRows.isNotEmpty)await tx.delete('auxiliary_fund_transactions',where:'id=?',whereArgs:[auxRows.first['id']]);
+      }
+     }
+    }
+    await tx.delete('transactions',where:'id=?',whereArgs:[id]);
+   }
+  }else{
+   await tx.delete('transactions',where:'id=?',whereArgs:[id]);
+  }
+  await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'delete','details':'$type:$amount','created_at':DateTime.now().toIso8601String()});
+ });
+}
 Future<int> addLoan(int fundId,int memberId,int principal,DateTime date,int count,int interval,String note,{List<int>? installmentAmounts,int? accountId})async{if(principal<=0||count<=0||interval<=0)throw ArgumentError('مقادیر وام معتبر نیستند');if(installmentAmounts!=null&&(installmentAmounts.length!=count||installmentAmounts.any((v)=>v<=0)||installmentAmounts.fold<int>(0,(a,b)=>a+b)!=principal))throw ArgumentError('مجموع مبالغ اقساط باید با اصل وام برابر باشد.');final db=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);return db.transaction((tx)async{final id=await tx.insert('loans',{'fund_id':fundId,'member_id':memberId,'principal':principal,'issued_at':date.toIso8601String(),'installment_count':count,'interval_months':interval,'note':note});await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'loan_given','amount':principal,'loan_id':id,'date':date.toIso8601String(),'period':'','method':'پرداخت وام','note':'وام شماره $id - $note','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});final base=principal~/count,rem=principal%count;for(var i=0;i<count;i++){final monthDate=DateTime(date.year,date.month+(i+1)*interval,1);final lastDay=DateTime(monthDate.year,monthDate.month+1,0).day;final due=DateTime(monthDate.year,monthDate.month,date.day>lastDay?lastDay:date.day);await tx.insert('installments',{'loan_id':id,'due_date':due.toIso8601String(),'amount':installmentAmounts==null?base+(i==count-1?rem:0):installmentAmounts[i]});}await tx.insert('audit_log',{'entity':'loan','entity_id':id,'action':'create','details':'member:$memberId • principal:$principal • installments:$count','created_at':DateTime.now().toIso8601String()});return id;});}
 Future<void> deleteLoan(int loanId)async{
  final db=await database;
