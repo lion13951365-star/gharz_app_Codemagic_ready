@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../widgets/payment_history_editor.dart';
 
 class MiscellaneousFundsScreen extends StatefulWidget {
   final int fundId;
@@ -152,7 +153,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                     title:Text(legacy?'$note • مانده: ${money(amount,currency)}':(type=='loan_payment'?'بازپرداخت وام':'پرداخت وام')),
                     subtitle:Text('${parsed==null?rawDate:jalali(parsed)}${legacy?' • اصل: ${money(principal,currency)}':''}'),
                     trailing:legacy?PopupMenuButton<String>(
-                      onSelected:(v){if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);},
+                      onSelected:(v){if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);if(v=='pay')payAuxiliaryLoan(r);},
                       itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
                     ):Text(money(amount,currency)),
                     onTap:legacy?()=>editAuxiliaryLoan(r):null,
@@ -280,7 +281,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
             if(rows.isEmpty)return const Center(child:Text('هنوز گردش مالی ثبت نشده است.'));
             return ListView.builder(itemCount:rows.length,itemBuilder:(c,i){
               final r=rows[i];final type=r['type'] as String;
-              final label={'income':'دریافت','expense':'هزینه','loan_given':'پرداخت وام','loan_payment':'بازپرداخت وام','legacy_loan':'وام قدیمی'}[type]??type;
+              final label={'income':'دریافت','expense':'هزینه','loan_given':'پرداخت وام','loan_payment':'بازپرداخت وام','legacy_loan_payment':'بازپرداخت وام قدیمی','legacy_loan':'وام قدیمی'}[type]??type;
               final rawDate=(r['date'] as String?)??'';
               final parsed=DateTime.tryParse(rawDate);
               final note=(r['note'] as String?)??'';
@@ -293,7 +294,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                 subtitle:Text('${parsed==null?rawDate:jalali(parsed)}${isLegacy?' • اصل: ${money((r['principal'] as num?)?.toInt()??0,currency)} • مانده: $amountText':''}'),
                 trailing:isLegacy?PopupMenuButton<String>(
                   onSelected:(v){if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);},
-                  itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))],
+                  itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))],
                 ):Text('${negative?'-':''}$amountText'),
                 onTap:isLegacy?()=>editAuxiliaryLoan(r):null,
               );
@@ -377,6 +378,28 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       }
     }
     name.dispose();principal.dispose();remaining.dispose();date.dispose();note.dispose();count.dispose();
+  }
+  Future<void> payAuxiliaryLoan(Map<String,Object?> loan)async{
+    final id=(loan['id'] as num).toInt();
+    final db=await AppDatabase.instance.database;
+    final history=await db.query('auxiliary_fund_transactions',columns:['id','date','amount'],where:'legacy_loan_id=? AND type=?',whereArgs:[id,'legacy_loan_payment'],orderBy:'date,id');
+    final remaining=(loan['remaining'] as num?)?.toInt()??0;
+    List<dynamic> schedule=[];try{schedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List<dynamic>;}catch(_){}
+    var suggested=remaining;
+    for(final item in schedule){if(item is Map){final raw=item['amount'];final full=(raw is num?raw.toInt():int.tryParse(raw?.toString()??'')??0)*(item['unit']=='toman'?1:1000);final paid=(item['paid_amount'] as num?)?.toInt()??(item['paid']==null?0:full);if(full>paid){suggested=full-paid;break;}}}
+    if(!mounted)return;
+    await showDialog<void>(context:context,builder:(c)=>AlertDialog(
+      title:Text('بازپرداخت وام ${loan['borrower_name']??''}'),
+      content:SingleChildScrollView(child:PaymentHistoryEditor(
+        title:'سوابق و ثبت بازپرداخت',
+        currency:currency,
+        suggestedAmount:suggested,
+        history:history,
+        onSave:(amount,date)async{await AppDatabase.instance.payAuxiliaryLegacyLoan(id,amount,date);refresh();widget.onChanged();},
+      )),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))],
+    ));
+    refresh();
   }
   Future<void> deleteAuxiliaryLoan(Map<String,Object?> loan)async{
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
