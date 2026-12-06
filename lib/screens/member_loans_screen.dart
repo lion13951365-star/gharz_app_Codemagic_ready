@@ -117,10 +117,6 @@ class MemberLoansScreen extends StatefulWidget {
 class _MemberLoansScreenState extends State<MemberLoansScreen> {
   late List<Map<String,Object?>> loans;
   String? selectedLoanKey;
-  int? _paymentInstallmentId;
-  int? _legacyPaymentInstallmentIndex;
-  final TextEditingController _paymentAmountController=TextEditingController();
-  final TextEditingController _legacyPaymentController=TextEditingController();
   String _loanKey(Map<String,Object?> loan)=>'${loan['history_type']}:${loan['id']}';
 
   @override
@@ -274,61 +270,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     );
   }
 
-  Future<void> _payScheduleRow(Map<String,Object?> loan,Map<String,Object?> row,bool isLegacy,int open)async{
-    final remaining=_int(loan['remaining']);
-    final maxAmount=isLegacy?(open<remaining?open:remaining):open;
-    if(maxAmount<=0){_message('برای این قسط مانده قابل پرداخت وجود ندارد.');return;}
-    final controller=TextEditingController(text:faDigits(maxAmount.toString()));
-    final amount=await showDialog<int>(
-      context:context,
-      builder:(ctx)=>AlertDialog(
-        title:const Text('پرداخت قسط'),
-        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('مانده این قسط: '+money(open,widget.currency)),
-          const SizedBox(height:10),
-          TextField(controller:controller,keyboardType:TextInputType.number,autofocus:true,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:OutlineInputBorder())),
-        ]),
-        actions:[
-          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('انصراف')),
-          FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(controller.text)),child:const Text('ثبت پرداخت')),
-        ],
-      ),
-    );
-    controller.dispose();
-    if(amount==null)return;
-    if(amount<=0||amount>maxAmount){_message('مبلغ پرداخت باید بیشتر از صفر و حداکثر '+money(maxAmount,widget.currency)+' باشد.');return;}
-    try{
-      if(isLegacy){
-        await AppDatabase.instance.payMemberLegacyInstallment(
-          _int(loan['id']),_int(row['legacy_index']),amount,DateTime.now(),
-        );
-      }else{
-        await AppDatabase.instance.payInstallment(_int(row['id']),amount,DateTime.now());
-      }
-      await _refresh();
-      if(mounted)_message('پرداخت قسط ثبت شد.');
-    }catch(error){
-      _message('ثبت پرداخت انجام نشد: $error');
-    }
-  }
-
-  Future<void> _recordPayment() async { final id=_paymentInstallmentId; final amount=_parseAmount(_paymentAmountController.text); if(id==null||amount<=0){_message('قسط و مبلغ پرداختی را مشخص کنید.');return;} try{await AppDatabase.instance.payInstallment(id,amount,DateTime.now());_paymentAmountController.clear();_paymentInstallmentId=null;await _refresh();_message('پرداخت ثبت شد.');}catch(e){_message('ثبت پرداخت انجام نشد: $e');} }
-  Future<void> _recordLegacySchedulePayment(Map<String,Object?> loan)async{
-    final rows=_legacySchedule(loan);
-    final first=rows.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']));
-    final index=_legacyPaymentInstallmentIndex??(first['legacy_index'] as int);
-    final amount=_parseAmount(_legacyPaymentController.text);
-    if(amount<=0){_message('مبلغ پرداختی را وارد کنید.');return;}
-    try{await AppDatabase.instance.payMemberLegacyInstallment(_int(loan['id']),index,amount,DateTime.now());_legacyPaymentController.clear();_legacyPaymentInstallmentIndex=null;await _refresh();_message('پرداخت قسط ثبت شد.');}
-    catch(e){_message('ثبت پرداخت انجام نشد: $e');}
-  }
-  Future<void> _recordLegacyPayment(Map<String,Object?> loan)async{
-    final amount=_parseAmount(_legacyPaymentController.text);
-    if(amount<=0){_message('مبلغ پرداختی را وارد کنید.');return;}
-    try{await AppDatabase.instance.payMemberLegacyLoan(_int(loan['id']),amount,DateTime.now());_legacyPaymentController.clear();await _refresh();_message('پرداخت وام قبلی ثبت شد.');}
-    catch(e){_message('ثبت پرداخت انجام نشد: $e');}
-  }
-
   Widget _header(Map<String,Object?> loan, int index) {
     final isLegacy = loan['history_type']=='legacy';
     final principal = _int(loan['principal']);
@@ -404,7 +345,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   ]);
 
   @override
-  void dispose(){_paymentAmountController.dispose();_legacyPaymentController.dispose();super.dispose();}
+  @override
+  void dispose(){super.dispose();}
 
   @override
   Widget build(BuildContext context) {
