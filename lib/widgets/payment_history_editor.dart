@@ -1,0 +1,51 @@
+import 'package:flutter/material.dart';
+import '../utils/formatters.dart';
+
+class PaymentHistoryEditor extends StatefulWidget {
+  final String title;
+  final String currency;
+  final int suggestedAmount;
+  final List<Map<String,Object?>> history;
+  final Future<void> Function(int amount, DateTime date) onSave;
+  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.suggestedAmount,required this.history,required this.onSave});
+  @override
+  State<PaymentHistoryEditor> createState()=>_PaymentHistoryEditorState();
+}
+class _PaymentDraft {
+  final TextEditingController amount;
+  DateTime date;
+  bool saving=false;
+  _PaymentDraft(int value):amount=TextEditingController(text:value>0?'$value':''),date=DateTime.now();
+  void dispose()=>amount.dispose();
+}
+class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
+  late final List<_PaymentDraft> drafts;
+  @override
+  void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];}
+  @override
+  void dispose(){for(final d in drafts){d.dispose();}super.dispose();}
+  int _amount(String value){var v=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v)??0;}
+  Future<void> _save(_PaymentDraft draft)async{
+    final value=_amount(draft.amount.text);
+    if(value<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ واریزی را وارد کنید.')));return;}
+    setState(()=>draft.saving=true);
+    try{await widget.onSave(value,draft.date);if(!mounted)return;setState((){draft.amount.text=widget.suggestedAmount>0?'${widget.suggestedAmount}':'';draft.date=DateTime.now();draft.saving=false;});}
+    catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
+  }
+  @override
+  Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
+    if(widget.history.isNotEmpty)...[
+      const SizedBox(height:8),const Text('سوابق پرداخت‌شده',style:TextStyle(fontWeight:FontWeight.w600,color:Colors.blueGrey)),
+      ...widget.history.map((row){final date=DateTime.tryParse((row['date']??'').toString());final amount=(row['amount'] as num?)?.toInt()??0;return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(date==null?'تاریخ نامشخص':jalali(date)),trailing:Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w600)));}),
+    ],
+    const Divider(),const Text('ثبت واریزی جدید',style:TextStyle(fontWeight:FontWeight.w600)),
+    ...drafts.asMap().entries.map((entry){final index=entry.key,draft=entry.value;return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
+      Expanded(flex:2,child:OutlinedButton(onPressed:draft.saving?null:()async{final picked=await showDatePicker(context:context,initialDate:draft.date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null&&mounted)setState(()=>draft.date=picked);},child:Text(jalali(draft.date),maxLines:1,overflow:TextOverflow.ellipsis))),
+      const SizedBox(width:6),Expanded(flex:3,child:TextField(controller:draft.amount,keyboardType:TextInputType.number,decoration:InputDecoration(isDense:true,labelText:'مبلغ (${widget.currency})',border:const OutlineInputBorder()))),
+      IconButton(tooltip:'ثبت این واریزی',onPressed:draft.saving?null:()=>_save(draft),icon:draft.saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.check_circle_outline)),
+      if(drafts.length>1)IconButton(tooltip:'حذف ردیف',onPressed:()=>setState(()=>drafts.removeAt(index).dispose()),icon:const Icon(Icons.remove_circle_outline)),
+    ]));}),
+    Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(onPressed:()=>setState(()=>drafts.add(_PaymentDraft(widget.suggestedAmount))),icon:const Icon(Icons.add),label:const Text('افزودن ردیف واریزی'))),
+  ])));
+}
