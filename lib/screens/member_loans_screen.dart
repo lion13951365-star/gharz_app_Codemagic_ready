@@ -266,7 +266,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
       builder:(ctx)=>AlertDialog(
         title:const Text('پرداخت قسط'),
         content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          Text('مانده این قسط: \${money(open,widget.currency)}'),
+          Text('مانده این قسط: '+money(open,widget.currency)),
           const SizedBox(height:10),
           TextField(controller:controller,keyboardType:TextInputType.number,autofocus:true,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:OutlineInputBorder())),
         ]),
@@ -278,7 +278,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     );
     controller.dispose();
     if(amount==null)return;
-    if(amount<=0||amount>maxAmount){_message('مبلغ پرداخت باید بیشتر از صفر و حداکثر \${money(maxAmount,widget.currency)} باشد.');return;}
+    if(amount<=0||amount>maxAmount){_message('مبلغ پرداخت باید بیشتر از صفر و حداکثر '+money(maxAmount,widget.currency)+' باشد.');return;}
     try{
       if(isLegacy){
         await AppDatabase.instance.payMemberLegacyInstallment(
