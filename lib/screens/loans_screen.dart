@@ -390,7 +390,7 @@ class _LoansScreenState extends State<LoansScreen>{
   Future<void> managedDialog(String kind,{Map<String,Object?>? loan})async{
     final List<dynamic> existingSchedule = () { try { return jsonDecode((loan?['schedule_json'] as String?) ?? '[]') as List<dynamic>; } catch (_) { return <dynamic>[]; } }();
     final n=TextEditingController(text:(loan?['borrower_name'] as String?)??(loan?['member_name'] as String?)??''),p=TextEditingController(text:(loan?['principal'] as num?)?.toInt().toString()??''),r=TextEditingController(text:(loan?['remaining'] as num?)?.toInt().toString()??''),d=TextEditingController(text:(loan?['issued_at_raw'] as String?)??jalali(DateTime.now())),note=TextEditingController(text:(loan?['guarantor_name'] as String?)??''),count=TextEditingController(text:existingSchedule.isNotEmpty?'${existingSchedule.length}':(kind=='miscellaneous'?'15':'1'));
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text(loan==null?'افزودن ردیف وام':'ویرایش ردیف وام'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:n,decoration:const InputDecoration(labelText:'نام / شرح وام')),TextField(controller:p,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'اصل وام (${widget.currency})')),TextField(controller:r,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مانده بدهی (${widget.currency})')),TextField(controller:d,decoration:const InputDecoration(labelText:'تاریخ وام (برای محاسبه تأخیر الزامی)')),TextField(controller:count,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'تعداد اقساط ماهانه')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات'))])),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))]));
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text(loan==null?'افزودن ردیف وام':'ویرایش ردیف وام'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:n,decoration:const InputDecoration(labelText:'نام / شرح وام')),TextField(controller:p,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام (${widget.currency})')),TextField(controller:r,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده بدهی (${widget.currency})')),TextField(controller:d,decoration:const InputDecoration(labelText:'تاریخ وام (برای محاسبه تأخیر الزامی)')),TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط ماهانه')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات'))])),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))]));
     int? parseAmount(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
     if(ok==true){final a=parseAmount(p.text),b=parseAmount(r.text),installmentCount=parseAmount(count.text);if(n.text.trim().isEmpty||a==null||b==null||installmentCount==null||installmentCount<1||a<0||b<0||b>a){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ را بررسی کنید؛ مانده نباید از اصل بیشتر باشد.')));}else if(loan==null){final issue=parseLegacyDate(d.text);final schedule=<Map<String,Object?>>[];if(issue!=null){final base=a~/installmentCount,rem=a%installmentCount;var priorPaid=a-b;for(var i=0;i<installmentCount;i++){final m=DateTime(issue.year,issue.month+i+1,1);final last=DateTime(m.year,m.month+1,0).day;final due=DateTime(m.year,m.month,issue.day>last?last:issue.day);final installmentAmount=base+(i==installmentCount-1?rem:0);final paid=priorPaid>=installmentAmount?installmentAmount:priorPaid;priorPaid-=paid;schedule.add({'label':'قسط ${i+1}','amount':installmentAmount,'due':due.toIso8601String(),'paid':'','paid_amount':paid,'unit':'toman'});}}await AppDatabase.instance.addManagedLegacyLoan(fundId:widget.fundId,borrowerName:n.text,principal:a,remaining:b,issuedAt:d.text,note:note.text,kind:kind,scheduleJson:jsonEncode(schedule));if(mounted)_refresh();widget.onChanged();}else{String? scheduleJson;if(existingSchedule.isEmpty){final issue=parseLegacyDate(d.text);final schedule=<Map<String,Object?>>[];if(issue!=null){final base=a~/installmentCount,rem=a%installmentCount;var priorPaid=a-b;for(var i=0;i<installmentCount;i++){final m=DateTime(issue.year,issue.month+i+1,1);final last=DateTime(m.year,m.month+1,0).day;final due=DateTime(m.year,m.month,issue.day>last?last:issue.day);final installmentAmount=base+(i==installmentCount-1?rem:0);final paid=priorPaid>=installmentAmount?installmentAmount:priorPaid;priorPaid-=paid;schedule.add({'label':'قسط ${i+1}','amount':installmentAmount,'due':due.toIso8601String(),'paid':'','paid_amount':paid,'unit':'toman'});}}scheduleJson=jsonEncode(schedule);}if(loan['member_id']!=null){await AppDatabase.instance.updateMemberLegacyLoan(loan['id'] as int,borrowerName:n.text,principal:a,remaining:b,issuedAt:d.text,note:note.text);}else{await AppDatabase.instance.updateManagedLegacyLoan(loan['id'] as int,borrowerName:n.text,principal:a,remaining:b,issuedAt:d.text,note:note.text,scheduleJson:scheduleJson);}if(mounted)_refresh();widget.onChanged();}}
     n.dispose();p.dispose();r.dispose();d.dispose();note.dispose();count.dispose();
@@ -405,7 +405,7 @@ class _LoansScreenState extends State<LoansScreen>{
     var date=parseLegacyDate(loan['issued_at'] as String?)??DateTime.now();
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(
       title:Text('ویرایش وام شماره ${loan['id']}'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:principal,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'اصل وام (${widget.currency})')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),TextButton(onPressed:()async{final picked=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setS(()=>date=picked);},child:Text('تاریخ وام: ${jalali(date)}'))]),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام (${widget.currency})')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),TextButton(onPressed:()async{final picked=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setS(()=>date=picked);},child:Text('تاریخ وام: ${jalali(date)}'))]),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))],
     )));
     var raw=principal.text.trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
@@ -496,14 +496,14 @@ class _LoansScreenState extends State<LoansScreen>{
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('پرداخت قسط'),
-        content: Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب دریافت قسط'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v){if(v!=null)selectedAccountId=v;}),TextField(controller: controller, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ تا سقف ${money(remaining, widget.currency)}'))]),
+        content: Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب دریافت قسط'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v){if(v!=null)selectedAccountId=v;}),TextField(controller: controller, keyboardType: TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()], decoration: InputDecoration(labelText: 'مبلغ تا سقف ${money(remaining, widget.currency)}'))]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ثبت')),
         ],
       ),
     );
-    final amount = int.tryParse(controller.text.trim());
+    final amount = _parseMoney(controller.text.trim());
     controller.dispose();
     if (confirmed == true && amount != null) {
       try {
@@ -545,9 +545,9 @@ class _LoansScreenState extends State<LoansScreen>{
                   onChanged: (value) => setDialogState(() => memberId = value ?? memberId),
                 ),
                 DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب پرداخت وام'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setDialogState(()=>selectedAccountId=v??selectedAccountId)),
-                TextField(controller: amountController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ وام')),
-                TextField(controller: countController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'تعداد اقساط')),
-                TextField(controller: intervalController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'فاصله اقساط به ماه')),
+                TextField(controller: amountController, keyboardType: TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()], decoration: const InputDecoration(labelText: 'مبلغ وام')),
+                TextField(controller: countController, keyboardType: TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()], decoration: const InputDecoration(labelText: 'تعداد اقساط')),
+                TextField(controller: intervalController, keyboardType: TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()], decoration: const InputDecoration(labelText: 'فاصله اقساط به ماه')),
                 TextField(controller: amountsController, decoration: const InputDecoration(labelText: 'مبالغ متغیر اقساط (اختیاری؛ با کاما جدا کنید)')),
               ],
             ),
@@ -559,9 +559,9 @@ class _LoansScreenState extends State<LoansScreen>{
         ),
       ),
     );
-    final amount = int.tryParse(amountController.text);
-    final count = int.tryParse(countController.text);
-    final interval = int.tryParse(intervalController.text);
+    final amount = _parseMoney(amountController.text);
+    final count = _parseMoney(countController.text);
+    final interval = _parseMoney(intervalController.text);
     amountController.dispose();
     countController.dispose();
     intervalController.dispose();
