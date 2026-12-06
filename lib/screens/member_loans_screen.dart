@@ -182,7 +182,21 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     }
     final oldRows = await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,widget.memberId],orderBy:'source_sheet,source_row');
     final old=<Map<String,Object?>>[];
-    for(final row in oldRows){final id=(row['id'] as num).toInt();final history=await db.rawQuery("SELECT id,date,amount FROM transactions WHERE type='loan_payment' AND (period LIKE ? OR period LIKE ?) ORDER BY date,id",['member-legacy-loan:$id:%','managed-legacy-loan:$id:%']);old.add({...row,'remaining':row['remaining']??row['principal']??0,'payment_history':history,'history_type':'legacy'});}
+    for(final source in oldRows){
+      final row=Map<String,Object?>.from(source);final id=(row['id'] as num).toInt();
+      final principal=_int(row['principal']),remaining=_int(row['remaining']??row['principal']);
+      if(row['member_id']!=null&&principal>0&&((row['schedule_json'] as String?)??'[]').trim().isEmpty){
+        final issue=parseLegacyDate(row['issued_at_raw']?.toString());
+        if(issue!=null){
+          final month=DateTime(issue.year,issue.month+1,1);final last=DateTime(month.year,month.month+1,0).day;final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
+          final paid=(principal-remaining).clamp(0,principal);
+          final schedule=jsonEncode([{'label':'قسط ۱','amount':principal,'due':due.toIso8601String(),'paid':'','paid_amount':paid,'unit':'toman'}]);
+          await db.update('legacy_loan_records',{'schedule_json':schedule},where:'id=?',whereArgs:[id]);row['schedule_json']=schedule;
+        }
+      }
+      final history=await db.rawQuery("SELECT id,date,amount FROM transactions WHERE type='loan_payment' AND (period LIKE ? OR period LIKE ?) ORDER BY date,id",['member-legacy-loan:$id:%','managed-legacy-loan:$id:%']);
+      old.add({...row,'remaining':row['remaining']??row['principal']??0,'payment_history':history,'history_type':'legacy'});
+    }
     if (mounted) setState(()=>loans=[...current,...old]);
   }
 
