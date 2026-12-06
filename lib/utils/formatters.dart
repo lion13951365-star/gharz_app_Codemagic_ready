@@ -4,6 +4,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 String faDigits(String s){const en='0123456789',fa='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(en[i],fa[i]);}return s;}
 String groupedNumber(num n)=>faDigits(NumberFormat('#,##0','en_US').format(n));
+int? parseGroupedNumber(String value){var raw=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(raw);}
 String money(num n,String currency)=>'${groupedNumber(n)} $currency';
 
 class ThousandsSeparatorInputFormatter extends TextInputFormatter {
