@@ -209,7 +209,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت')),
       ],
     )));
-    final value=int.tryParse(amount.text.replaceAll(',','').replaceAll('٬',''));
+    final value=parseGroupedNumber(amount.text);
     if(ok==true&&value!=null&&value>0){
       if(type=='misc_donation_out'){
         final existing=await AppDatabase.instance.transactions(widget.fundId);
