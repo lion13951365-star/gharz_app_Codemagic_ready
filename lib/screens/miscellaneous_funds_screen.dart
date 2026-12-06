@@ -84,7 +84,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                 Text('${outgoing?'-':''}${money(r['amount'] as int,currency)}'),
                 PopupMenuButton<String>(
                   onSelected:(v){if(v=='edit')addDonation(transaction:r);if(v=='delete')deleteDonation(r);},
-                  itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
+                  itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
                 ),
               ]),
               onTap:()=>addDonation(transaction:r),
