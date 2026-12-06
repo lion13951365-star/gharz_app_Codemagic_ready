@@ -5,6 +5,7 @@ import '../services/credit_service.dart';
 import '../utils/formatters.dart';
 import 'member_detail_screen.dart';
 import 'member_loans_screen.dart';
+import '../widgets/payment_history_editor.dart';
 
 class LoansScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;final bool onlyNonMember;const LoansScreen({super.key,required this.fundId,required this.currency,required this.onChanged,this.onlyNonMember=false});@override State<LoansScreen> createState()=>_LoansScreenState();}
 class _LoansScreenState extends State<LoansScreen>{
@@ -332,6 +333,24 @@ class _LoansScreenState extends State<LoansScreen>{
       children:[
         ListTile(title:const Text('اصل وام'),trailing:Text(money(principal,widget.currency))),
         ListTile(title:const Text('مانده بدهی'),trailing:Text(money(remaining,widget.currency))),
+        FutureBuilder<List<Map<String,Object?>>>(
+          future:AppDatabase.instance.database.then((db)=>db.rawQuery(
+            "SELECT id,date,amount FROM transactions WHERE type='loan_payment' AND period LIKE ? ORDER BY date,id",
+            ['managed-legacy-loan:${l['id']}:%'],
+          )),
+          builder:(context,snapshot){
+            if(snapshot.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator());
+            final firstOpen=schedule.where((r)=>(r['paid_amount'] as int)<(r['amount'] as int)).toList();
+            final suggested=firstOpen.isEmpty?remaining:(firstOpen.first['amount'] as int)-(firstOpen.first['paid_amount'] as int);
+            return PaymentHistoryEditor(
+              title:'سوابق و ثبت بازپرداخت',
+              currency:widget.currency,
+              suggestedAmount:suggested,
+              history:snapshot.data??const [],
+              onSave:(amount,date)async{await AppDatabase.instance.payManagedLegacyLoan(l['id'] as int,amount,date);if(mounted)_refresh();widget.onChanged();},
+            );
+          },
+        ),
         if(schedule.isEmpty)const ListTile(title:Text('جدول اقساط ثبت نشده است.'))
         else ...schedule.map((row){
           final amount=row['amount'] as int,paid=row['paid_amount'] as int,open=(amount-paid).clamp(0,1<<60);
