@@ -88,13 +88,20 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
     );
   }
 
+  int _parseAmount(String value) {
+    var raw=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim();
+    const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
+    for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+    return int.tryParse(raw)??0;
+  }
+
   Future<void> save() async {
     final db = await AppDatabase.instance.database;
-    await AppDatabase.instance.setFundShareRate(widget.fundId, int.tryParse(share.text) ?? 0, shareEffectiveFrom);
+    await AppDatabase.instance.setFundShareRate(widget.fundId, _parseAmount(share.text), shareEffectiveFrom);
     await db.update('funds', {
       'share_period': period,
-      'score_target': int.tryParse(target.text) ?? 0,
-      'loan_cap': int.tryParse(cap.text) ?? 0,
+      'score_target': _parseAmount(target.text),
+      'loan_cap': _parseAmount(cap.text),
       'loan_multiplier': double.tryParse(multiplier.text) ?? 1,
       'score_lookback': months,
       'grant_counts_saving': grantCounts ? 1 : 0,
