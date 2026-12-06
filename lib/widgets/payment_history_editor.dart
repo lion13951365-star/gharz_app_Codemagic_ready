@@ -7,7 +7,8 @@ class PaymentHistoryEditor extends StatefulWidget {
   final int suggestedAmount;
   final List<Map<String,Object?>> history;
   final Future<void> Function(int amount, DateTime date) onSave;
-  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.suggestedAmount,required this.history,required this.onSave});
+  final Future<void> Function(Map<String,Object?> row)? onDelete;
+  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete});
   @override
   State<PaymentHistoryEditor> createState()=>_PaymentHistoryEditorState();
 }
@@ -38,17 +39,17 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   @override
   Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
-    if(history.isNotEmpty)...[
-      const SizedBox(height:8),const Text('سوابق پرداخت‌شده',style:TextStyle(fontWeight:FontWeight.w600,color:Colors.blueGrey)),
-      ...history.map((row){final date=DateTime.tryParse((row['date']??'').toString());final amount=(row['amount'] as num?)?.toInt()??0;return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(date==null?'تاریخ نامشخص':jalali(date)),trailing:Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w600)));}),
-    ],
-    const Divider(),const Text('ثبت واریزی جدید',style:TextStyle(fontWeight:FontWeight.w600)),
+    const Text('ثبت واریزی جدید',style:TextStyle(fontWeight:FontWeight.w600)),
     ...drafts.asMap().entries.map((entry){final index=entry.key,draft=entry.value;return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
-      Expanded(flex:2,child:OutlinedButton(onPressed:draft.saving?null:()async{final picked=await showDatePicker(context:context,initialDate:draft.date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null&&mounted)setState(()=>draft.date=picked);},child:Text(jalali(draft.date),maxLines:1,overflow:TextOverflow.ellipsis))),
-      const SizedBox(width:6),Expanded(flex:3,child:TextField(controller:draft.amount,keyboardType:TextInputType.number,decoration:InputDecoration(isDense:true,labelText:'مبلغ (${widget.currency})',border:const OutlineInputBorder()))),
+      Expanded(flex:2,child:OutlinedButton(style:OutlinedButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.symmetric(horizontal:8,vertical:14)),onPressed:draft.saving?null:()async{final picked=await showDatePicker(context:context,initialDate:draft.date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null&&mounted)setState(()=>draft.date=picked);},child:Text(jalali(draft.date),maxLines:1,softWrap:false))),
+      const SizedBox(width:6),Expanded(flex:3,child:TextField(controller:draft.amount,keyboardType:TextInputType.number,decoration:InputDecoration(isDense:true,labelText:'مبلغ (${widget.currency})',border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:Colors.blueGrey.shade200)),contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:13)))),
       IconButton(tooltip:'ثبت این واریزی',onPressed:draft.saving?null:()=>_save(draft),icon:draft.saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.check_circle_outline)),
       if(drafts.length>1)IconButton(tooltip:'حذف ردیف',onPressed:()=>setState(()=>drafts.removeAt(index).dispose()),icon:const Icon(Icons.remove_circle_outline)),
     ]));}),
     Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(onPressed:()=>setState(()=>drafts.add(_PaymentDraft(widget.suggestedAmount))),icon:const Icon(Icons.add),label:const Text('افزودن ردیف واریزی'))),
+    if(history.isNotEmpty)...[
+      const Divider(),const Text('سوابق پرداخت‌شده',style:TextStyle(fontWeight:FontWeight.w600,color:Colors.blueGrey)),
+      ...history.map((row){final date=DateTime.tryParse((row['date']??'').toString());final amount=(row['amount'] as num?)?.toInt()??0;return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(date==null?'تاریخ نامشخص':jalali(date)),trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w600)),if(widget.onDelete!=null)IconButton(tooltip:'حذف این پرداخت',visualDensity:VisualDensity.compact,onPressed:()=>widget.onDelete!(row),icon:const Icon(Icons.delete_outline,color:Colors.redAccent,size:20))]));}),
+    ],
   ])));
 }
