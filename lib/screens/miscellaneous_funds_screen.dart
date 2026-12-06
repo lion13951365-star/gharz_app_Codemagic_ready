@@ -305,7 +305,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     refresh();
   }
   Future<void> addAuxiliaryLoan(Map<String,Object?> f)async{
-    final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'25');
+    final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'10');
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:Text('ثبت وام جدید در ${f['name']}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -352,7 +352,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final date=TextEditingController(text:(loan['issued_at_raw'] as String?)??'');
     final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');
     List<dynamic> existingSchedule=[];try{existingSchedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;}catch(_){}
-    final count=TextEditingController(text:existingSchedule.isNotEmpty?'${existingSchedule.length}':'12');
+    final count=TextEditingController(text:existingSchedule.isNotEmpty?'${existingSchedule.length}':'10');
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:const Text('ویرایش وام متفرقه'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
