@@ -13,6 +13,7 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
   final target = TextEditingController();
   final cap = TextEditingController();
   final multiplier = TextEditingController();
+  DateTime shareEffectiveFrom = DateTime.now();
   int months = 12;
   String period = 'monthly';
   bool grantCounts = false, loading = true;
@@ -26,6 +27,7 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
     final db = await AppDatabase.instance.database;
     final f = (await db.query('funds', where: 'id = ?', whereArgs: [widget.fundId])).first;
     share.text = '${f['share_amount']}';
+    shareEffectiveFrom = DateTime.tryParse((f['share_effective_from'] as String?) ?? '') ?? DateTime.now();
     target.text = '${f['score_target']}';
     cap.text = '${f['loan_cap']}';
     multiplier.text = '${f['loan_multiplier']}';
@@ -41,7 +43,8 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('تنظیمات صندوق')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(controller: share, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ سهم هر دوره')),
+        TextField(controller: share, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ سهم ماهانه اعضا')),
+        ListTile(contentPadding: EdgeInsets.zero,title: const Text('تاریخ شروع اجرای مبلغ جدید'),subtitle: Text('${shareEffectiveFrom.year}/${shareEffectiveFrom.month.toString().padLeft(2,'0')}/${shareEffectiveFrom.day.toString().padLeft(2,'0')}'),trailing: const Icon(Icons.calendar_month),onTap: () async { final picked = await showDatePicker(context: context, initialDate: shareEffectiveFrom, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setState(() => shareEffectiveFrom = picked); }),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
           value: period,
@@ -89,6 +92,7 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
     final db = await AppDatabase.instance.database;
     await db.update('funds', {
       'share_amount': int.tryParse(share.text) ?? 0,
+      'share_effective_from': shareEffectiveFrom.toIso8601String(),
       'share_period': period,
       'score_target': int.tryParse(target.text) ?? 0,
       'loan_cap': int.tryParse(cap.text) ?? 0,
