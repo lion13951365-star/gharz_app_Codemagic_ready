@@ -369,39 +369,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               await _refresh();
             },
           ),
-          if(isLegacy&&remaining>0&&schedule.isNotEmpty&&schedule.any((r)=>_int(r['paid_amount'])<_int(r['amount'])))...[
-            const Text('ثبت پرداخت قسط',style:TextStyle(fontWeight:FontWeight.bold)),
-            Row(children:[
-              Expanded(child:DropdownButtonFormField<int>(
-                value:_legacyPaymentInstallmentIndex??(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['legacy_index'] as int),
-                isExpanded:true,decoration:const InputDecoration(labelText:'قسط',border:InputBorder.none),
-                items:schedule.where((r)=>_int(r['paid_amount'])<_int(r['amount'])).map((r)=>DropdownMenuItem<int>(value:r['legacy_index'] as int,child:Text('قسط '+faDigits(((r['legacy_index'] as int)+1).toString())))).toList(),
-                onChanged:(v)=>setState(()=>_legacyPaymentInstallmentIndex=v),
-              )),
-              const SizedBox(width:8),
-              Expanded(child:TextField(controller:_legacyPaymentController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:InputBorder.none))),
-              IconButton(onPressed:()=>_recordLegacySchedulePayment(loan),icon:const Icon(Icons.payments_outlined),tooltip:'ثبت پرداخت'),
-            ]),
-            const Divider(height:18),
-          ],
-          if(isLegacy&&remaining>0&&schedule.isEmpty)...[
-            const Text('ثبت بازپرداخت وام قبلی',style:TextStyle(fontWeight:FontWeight.bold)),
-            Row(children:[Expanded(child:TextField(controller:_legacyPaymentController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:InputBorder.none))),const SizedBox(width:8),FilledButton.icon(onPressed:()=>_recordLegacyPayment(loan),icon:const Icon(Icons.payments_outlined),label:const Text('ثبت پرداخت'))]),
-            const Divider(height:18),
-          ],
           if(schedule.isEmpty)
             Padding(padding:const EdgeInsets.all(12),child:Text(isLegacy?'این وام از سوابق قبلی است و جدول اقساط ندارد.':'برای این وام جدول اقساط ثبت نشده است.'))
           else ...[
-            if(!isLegacy&&schedule.any((r)=>_int(r['paid_amount'])<_int(r['amount'])))...[
-              const Text('ثبت پرداخت',style:TextStyle(fontWeight:FontWeight.bold)),
-              Row(children:[
-                Expanded(child:DropdownButtonFormField<int>(value:_paymentInstallmentId??_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['id']),isExpanded:true,decoration:const InputDecoration(labelText:'قسط',border:InputBorder.none),items:schedule.where((r)=>_int(r['paid_amount'])<_int(r['amount'])).map((r)=>DropdownMenuItem(value:_int(r['id']),child:Text('قسط ${faDigits('${schedule.indexOf(r)+1}')}'))).toList(),onChanged:(v)=>setState(()=>_paymentInstallmentId=v))),
-                const SizedBox(width:8),
-                Expanded(child:TextField(controller:_paymentAmountController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ پرداختی',border:InputBorder.none))),
-                IconButton(onPressed:_recordPayment,icon:const Icon(Icons.payments_outlined),tooltip:'ثبت پرداخت'),
-              ]),
-              const Divider(height:18),
-            ],
             const Row(children:[Expanded(flex:1,child:Text('قسط',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('سررسید',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:3,child:Text('مبلغ قسط',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('وضعیت پرداخت',style:TextStyle(fontWeight:FontWeight.bold)))]),
             ...List.generate(schedule.length,(i){
               final row=schedule[i];
