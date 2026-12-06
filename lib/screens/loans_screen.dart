@@ -428,32 +428,6 @@ class _LoansScreenState extends State<LoansScreen>{
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تسویه کامل وام'),content:Text('مانده ${money(remaining,widget.currency)} به‌عنوان بازپرداخت کامل ثبت شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))]));
     if(ok==true){try{if(remaining>0){await AppDatabase.instance.settleLegacyLoan(loan['id'] as int,DateTime.now());}if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
   }
-  Future<void> payManagedInstallment(Map<String,Object?> loan,Map<String,Object?> installment)async{
-    final remaining=(installment['amount'] as int)-(installment['paid_amount'] as int);
-    final amount=TextEditingController(text:faDigits(remaining.toString()));
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text('پرداخت قسط ${faDigits(((installment['legacy_index'] as int)+1).toString())}'),content:TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ پرداختی (حداکثر ${money(remaining,widget.currency)})')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت پرداخت'))]));
-    final value=_parseMoney(amount.text);amount.dispose();
-    if(ok==true&&value!=null){try{await AppDatabase.instance.payManagedLegacyInstallment(loan['id'] as int,installment['legacy_index'] as int,value,DateTime.now());if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('پرداخت قسط انجام نشد: $e')));}}
-  }
-  Future<void> payCurrentLoan(Map<String,Object?> loan)async{
-    final amount=TextEditingController();
-    final total=(loan['remaining'] as num?)?.toInt()??0;
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text('پرداخت چند قسط • ${loan['member_name']??'عضو'}'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده وام: ${money(total,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ پرداخت (حداکثر ${money(total,widget.currency)})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت پرداخت'))]));
-    var raw=amount.text.trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
-    final value=int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''));
-    amount.dispose();
-    if(ok==true&&value!=null){try{await AppDatabase.instance.payLoanAmount(loan['id'] as int,value,DateTime.now());if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
-  }
-  Future<void> payManaged(Map<String,Object?> loan)async{
-    final principal=(loan['principal'] as num?)?.toInt()??0;
-    final amount=TextEditingController(text:(principal/25).round().toString());
-    final remaining=(loan['remaining'] as num?)?.toInt()??0;
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:Text('دریافت قسط از ${loan['borrower_name']}'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده: ${money(remaining,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,decoration:InputDecoration(labelText:'مبلغ دریافتی (قسط پایه: ${money((principal/25).round(),widget.currency)})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت دریافت'))]));
-    var raw=amount.text.trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
-    final value=int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''));
-    amount.dispose();
-    if(ok==true&&value!=null){try{if(loan['member_id']!=null){await AppDatabase.instance.payMemberLegacyLoan(loan['id'] as int,value,DateTime.now());}else{await AppDatabase.instance.payManagedLegacyLoan(loan['id'] as int,value,DateTime.now());}if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
-  }
   Future<void> deleteManaged(Map<String,Object?> l)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف وام'),content:Text('«${l['borrower_name']}» حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));if(ok==true){if(l['member_id']!=null){await AppDatabase.instance.deleteMemberLegacyLoan(l['id'] as int);}else{await AppDatabase.instance.deleteManagedLegacyLoan(l['id'] as int);}if(mounted)_refresh();widget.onChanged();}}
 
   Future<void> assessMember() async {
