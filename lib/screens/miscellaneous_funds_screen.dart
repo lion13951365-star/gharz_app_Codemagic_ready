@@ -34,10 +34,15 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final note=(row['note'] as String?)??'';
     return period.startsWith('nazr')||note.contains('نذر حضرت مهدی');
   }
-  List<Map<String,Object?>> monthlySchedule(int principal,String dateText,int count){
+  List<Map<String,Object?>> monthlySchedule(int principal,String dateText,int count,{int? remaining}){
     final issue=parseLegacyDate(dateText);if(issue==null||count<1)return [];
     final base=principal~/count,rem=principal%count;final rows=<Map<String,Object?>>[];
-    for(var i=0;i<count;i++){final m=DateTime(issue.year,issue.month+i+1,1);final last=DateTime(m.year,m.month+1,0).day;final due=DateTime(m.year,m.month,issue.day>last?last:issue.day);rows.add({'label':'قسط ${i+1}','amount':base+(i==count-1?rem:0),'due':due.toIso8601String(),'paid':'','unit':'toman'});}
+    var paidTotal=(principal-(remaining??principal)).clamp(0,principal);
+    for(var i=0;i<count;i++){
+      final m=DateTime(issue.year,issue.month+i+1,1);final last=DateTime(m.year,m.month+1,0).day;final due=DateTime(m.year,m.month,issue.day>last?last:issue.day);
+      final amount=base+(i==count-1?rem:0);final paid=paidTotal>=amount?amount:paidTotal;paidTotal-=paid;
+      rows.add({'label':'قسط ${i+1}','amount':amount,'due':due.toIso8601String(),'paid':'','paid_amount':paid,'unit':'toman'});
+    }
     return rows;
   }
   Widget donationsTab()=>FutureBuilder<List<Map<String,Object?>>>(
@@ -79,7 +84,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                 Text('${outgoing?'-':''}${money(r['amount'] as int,currency)}'),
                 PopupMenuButton<String>(
                   onSelected:(v){if(v=='edit')addDonation(transaction:r);if(v=='delete')deleteDonation(r);},
-                  itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
+                  itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
                 ),
               ]),
               onTap:()=>addDonation(transaction:r),
@@ -154,7 +159,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                     subtitle:Text('${parsed==null?rawDate:jalali(parsed)}${legacy?' • اصل: ${money(principal,currency)}':''}'),
                     trailing:legacy?PopupMenuButton<String>(
                       onSelected:(v){if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);if(v=='pay')payAuxiliaryLoan(r);},
-                      itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
+                      itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
                     ):Text(money(amount,currency)),
                     onTap:legacy?()=>editAuxiliaryLoan(r):null,
                   );
@@ -293,7 +298,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                 title:Text(isLegacy?'وام: $note':'$label${note.isEmpty?'':' • $note'}'),
                 subtitle:Text('${parsed==null?rawDate:jalali(parsed)}${isLegacy?' • اصل: ${money((r['principal'] as num?)?.toInt()??0,currency)} • مانده: $amountText':''}'),
                 trailing:isLegacy?PopupMenuButton<String>(
-                  onSelected:(v){if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);},
+                  onSelected:(v){if(v=='pay')payAuxiliaryLoan(r);if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);},
                   itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))],
                 ):Text('${negative?'-':''}$amountText'),
                 onTap:isLegacy?()=>editAuxiliaryLoan(r):null,
@@ -314,7 +319,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
         TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت (برای محاسبه تأخیر)')),
-        TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط ماهانه')),
+        TextField(controller:count,readOnly:true,decoration:const InputDecoration(labelText:'تعداد اقساط ثابت: ۱۰')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت وام'))],
@@ -333,7 +338,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
             'fund_id':widget.fundId,'member_id':null,'borrower_name':name.text.trim(),'guarantor_name':note.text.trim(),
             'loan_label':'وام ${f['name']}','principal':p,'remaining':rem,'issued_at_raw':date.text.trim(),
             'source_sheet':'صندوق متفرقه: ${f['name']}','source_row':DateTime.now().microsecondsSinceEpoch,
-            'record_kind':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,installmentCount)),'auxiliary_fund_id':f['id'],
+            'record_kind':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,10,remaining:rem)),'auxiliary_fund_id':f['id'],
           });
           if(rem>0){
             final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[widget.fundId],orderBy:'is_default DESC,id',limit:1);
@@ -353,7 +358,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final date=TextEditingController(text:(loan['issued_at_raw'] as String?)??'');
     final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');
     List<dynamic> existingSchedule=[];try{existingSchedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;}catch(_){}
-    final count=TextEditingController(text:existingSchedule.isNotEmpty?'${existingSchedule.length}':'10');
+    final count=TextEditingController(text:'10');
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:const Text('ویرایش وام متفرقه'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -361,7 +366,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
         TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت')),
-        TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط ماهانه')),
+        TextField(controller:count,readOnly:true,decoration:const InputDecoration(labelText:'تعداد اقساط ثابت: ۱۰')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))],
@@ -372,7 +377,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       if(name.text.trim().isEmpty||p==null||rem==null||installmentCount==null||installmentCount<1||p<0||rem<0||rem>p){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ وام را بررسی کنید.')));
       }else{
-        final scheduleJson=existingSchedule.isEmpty?jsonEncode(monthlySchedule(p,date.text,installmentCount)):null;
+        final scheduleJson=existingSchedule.isEmpty?jsonEncode(monthlySchedule(p,date.text,10,remaining:rem)):null;
         await AppDatabase.instance.updateManagedLegacyLoan(loan['id'] as int,borrowerName:name.text,principal:p,remaining:rem,issuedAt:date.text,note:note.text,scheduleJson:scheduleJson);
         refresh();
       }
