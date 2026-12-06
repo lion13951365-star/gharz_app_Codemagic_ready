@@ -20,24 +20,26 @@ class _PaymentDraft {
 }
 class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   late final List<_PaymentDraft> drafts;
+  late List<Map<String,Object?>> history;
   @override
-  void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];}
+  void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];history=List<Map<String,Object?>>.from(widget.history);}
   @override
+  void didUpdateWidget(covariant PaymentHistoryEditor oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.history!=widget.history)history=List<Map<String,Object?>>.from(widget.history);}
   void dispose(){for(final d in drafts){d.dispose();}super.dispose();}
   int _amount(String value){var v=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v)??0;}
   Future<void> _save(_PaymentDraft draft)async{
     final value=_amount(draft.amount.text);
     if(value<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ واریزی را وارد کنید.')));return;}
     setState(()=>draft.saving=true);
-    try{await widget.onSave(value,draft.date);if(!mounted)return;setState((){draft.amount.text=widget.suggestedAmount>0?'${widget.suggestedAmount}':'';draft.date=DateTime.now();draft.saving=false;});}
+    try{await widget.onSave(value,draft.date);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?'${widget.suggestedAmount}':'';draft.date=DateTime.now();draft.saving=false;});}
     catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
   }
   @override
   Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
-    if(widget.history.isNotEmpty)...[
+    if(history.isNotEmpty)...[
       const SizedBox(height:8),const Text('سوابق پرداخت‌شده',style:TextStyle(fontWeight:FontWeight.w600,color:Colors.blueGrey)),
-      ...widget.history.map((row){final date=DateTime.tryParse((row['date']??'').toString());final amount=(row['amount'] as num?)?.toInt()??0;return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(date==null?'تاریخ نامشخص':jalali(date)),trailing:Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w600)));}),
+      ...history.map((row){final date=DateTime.tryParse((row['date']??'').toString());final amount=(row['amount'] as num?)?.toInt()??0;return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(date==null?'تاریخ نامشخص':jalali(date)),trailing:Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w600)));}),
     ],
     const Divider(),const Text('ثبت واریزی جدید',style:TextStyle(fontWeight:FontWeight.w600)),
     ...drafts.asMap().entries.map((entry){final index=entry.key,draft=entry.value;return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
