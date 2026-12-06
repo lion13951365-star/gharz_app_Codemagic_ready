@@ -284,7 +284,7 @@ class _LoansScreenState extends State<LoansScreen>{
       onTap:()=>openMemberLoans(l),
     ));
   }
-  Future<Map<String,Object?>> _ensureLegacySchedule(Database db,Map<String,Object?> source)async{
+  Future<Map<String,Object?>> _ensureLegacySchedule(dynamic db,Map<String,Object?> source)async{
     final row=Map<String,Object?>.from(source);
     final raw=(row['schedule_json'] as String?)??'[]';
     if(raw.trim().isNotEmpty&&raw.trim()!='[]')return row;
