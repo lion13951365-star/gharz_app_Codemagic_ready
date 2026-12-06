@@ -363,9 +363,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     const types={'share':{'share','opening_share','share_out'},'saving':{'opening_saving','saving_in','saving_out'},'grant':{'grant','grant_out','donation'},'loan':{'loan_given','loan_payment'}};
     final rows=transactions.where((r)=>(types[section]??{}).contains(r['type'])).toList();
     if(section=='share'){
-      final db=await AppDatabase.instance.database;
-      final settings=await db.query('funds',columns:['share_amount'],where:'id=?',whereArgs:[widget.fundId],limit:1);
-      final suggested=await AppDatabase.instance.shareAmountForDate(widget.fundId,DateTime.now());
+            final suggested=await AppDatabase.instance.shareAmountForDate(widget.fundId,DateTime.now());
       final history=rows.where((r)=>r['type']=='share').toList();
       await Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(
         appBar:AppBar(title:const Text('سابقه و ثبت سهم ماهانه')),
