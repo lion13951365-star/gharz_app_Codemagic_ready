@@ -196,19 +196,17 @@ class _LoansScreenState extends State<LoansScreen>{
       }
     }catch(_){}
     if(parsedScheduleDates==0&&issue!=null&&principal>0&&remaining>0){
-      final overdueDates=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now());
-      final installment=(principal/25).round();
-      lateRows.addAll(overdueDates.asMap().entries.map((entry)=><String,Object?>{
-        'due_date':entry.value.toIso8601String(),'unpaid':installment,'loan_id':loan['id'],
-        'loan_label':loan['loan_label']??'وام قبلی','installment_number':entry.key+1,
-      }));
-      final base=(principal/25).round().clamp(1,1<<30);
-      final paidCount=((principal-remaining)~/base).clamp(0,25);
-      for(var i=paidCount+1;i<=25;i++){
-        final month=DateTime(issue.year,issue.month+i,1);
-        final last=DateTime(month.year,month.month+1,0).day;
+      if(loan['member_id']!=null){
+        final month=DateTime(issue.year,issue.month+1,1);final last=DateTime(month.year,month.month+1,0).day;
         final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
-        if(due.isAfter(DateTime.now())){next=due;break;}
+        if(due.isBefore(DateTime.now()))lateRows.add({'due_date':due.toIso8601String(),'unpaid':remaining,'loan_id':loan['id'],'loan_label':loan['loan_label']??'وام قبلی','installment_number':1});
+        else next=due;
+      }else{
+        final overdueDates=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now());
+        final installment=(principal/25).round();
+        lateRows.addAll(overdueDates.asMap().entries.map((entry)=><String,Object?>{'due_date':entry.value.toIso8601String(),'unpaid':installment,'loan_id':loan['id'],'loan_label':loan['loan_label']??'وام قبلی','installment_number':entry.key+1}));
+        final base=(principal/25).round().clamp(1,1<<30);final paidCount=((principal-remaining)~/base).clamp(0,25);
+        for(var i=paidCount+1;i<=25;i++){final month=DateTime(issue.year,issue.month+i,1);final last=DateTime(month.year,month.month+1,0).day;final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);if(due.isAfter(DateTime.now())){next=due;break;}}
       }
     }
     return {...loan,'legacy_overdue':lateRows,'next_due':next?.toIso8601String(),'is_legacy':true};
