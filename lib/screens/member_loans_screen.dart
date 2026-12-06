@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../widgets/payment_history_editor.dart';
 
 class _LoanHeaderEditor extends StatefulWidget {
   final Map<String,Object?> loan;
@@ -176,10 +177,12 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     for (final loan in currentRows) {
       final rows = await db.query('installments', where:'loan_id=?', whereArgs:[loan['id']], orderBy:'due_date,id');
       final remaining = rows.fold<int>(0,(sum,row)=>sum+(_int(row['amount'])-_int(row['paid_amount'])).clamp(0,1<<60));
-      current.add({...loan,'remaining':remaining,'installments':rows,'history_type':'app'});
+      final history=await db.query('transactions',columns:['id','date','amount'],where:'loan_id=? AND type=?',whereArgs:[loanId,'loan_payment'],orderBy:'date,id');
+     current.add({...loan,'remaining':remaining,'installments':rows,'payment_history':history,'history_type':'app'});
     }
     final oldRows = await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,widget.memberId],orderBy:'source_sheet,source_row');
-    final old = oldRows.map((row)=>{...row,'remaining':row['remaining']??row['principal']??0,'history_type':'legacy'}).toList();
+    final old=<Map<String,Object?>>[];
+    for(final row in oldRows){final id=(row['id'] as num).toInt();final history=await db.rawQuery("SELECT id,date,amount FROM transactions WHERE type='loan_payment' AND (period LIKE ? OR period LIKE ?) ORDER BY date,id",['member-legacy-loan:$id:%','managed-legacy-loan:$id:%']);old.add({...row,'remaining':row['remaining']??row['principal']??0,'payment_history':history,'history_type':'legacy'});}
     if (mounted) setState(()=>loans=[...current,...old]);
   }
 
@@ -338,6 +341,19 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           ]),
           const Divider(height:24),
           _LoanHeaderEditor(loan:loan,currency:widget.currency,onSaved:_refresh),
+          PaymentHistoryEditor(
+            title:'سوابق و ثبت پرداخت‌های این وام',
+            currency:widget.currency,
+            suggestedAmount: schedule.where((r)=>_int(r['paid_amount'])<_int(r['amount'])).isEmpty
+              ? (remaining>0?remaining:0)
+              : (_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['amount'])-_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['paid_amount'])).clamp(0,1<<60),
+            history:(loan['payment_history'] as List? ?? const []).cast<Map<String,Object?>>(),
+            onSave:(amount,date)async{
+              if(isLegacy){await AppDatabase.instance.payMemberLegacyLoan(_int(loan['id']),amount,date);}
+              else{await AppDatabase.instance.payLoanAmount(_int(loan['id']),amount,date);}
+              await _refresh();
+            },
+          ),
           if(isLegacy&&remaining>0&&schedule.isNotEmpty&&schedule.any((r)=>_int(r['paid_amount'])<_int(r['amount'])))...[
             const Text('ثبت پرداخت قسط',style:TextStyle(fontWeight:FontWeight.bold)),
             Row(children:[
