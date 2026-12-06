@@ -185,7 +185,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     for(final source in oldRows){
       final row=Map<String,Object?>.from(source);final id=(row['id'] as num).toInt();
       final principal=_int(row['principal']),remaining=_int(row['remaining']??row['principal']);
-      if(row['member_id']!=null&&principal>0&&((row['schedule_json'] as String?)??'[]').trim().isEmpty){
+      if(row['member_id']!=null&&principal>0&&((row['schedule_json'] as String?)??'[]').trim().isEmpty||((row['schedule_json'] as String?)??'[]').trim()=='[]'){
         final issue=parseLegacyDate(row['issued_at_raw']?.toString());
         if(issue!=null){
           final month=DateTime(issue.year,issue.month+1,1);final last=DateTime(month.year,month.month+1,0).day;final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
