@@ -16,7 +16,7 @@ class _PaymentDraft {
   final TextEditingController amount;
   DateTime date;
   bool saving=false;
-  _PaymentDraft(int value):amount=TextEditingController(text:value>0?'$value':''),date=DateTime.now();
+  _PaymentDraft(int value):amount=TextEditingController(text:value>0?groupedNumber(value):''),date=DateTime.now();
   void dispose()=>amount.dispose();
 }
 class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
@@ -33,7 +33,7 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     final value=_amount(draft.amount.text);
     if(value<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ واریزی را وارد کنید.')));return;}
     setState(()=>draft.saving=true);
-    try{await widget.onSave(value,draft.date);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?'${widget.suggestedAmount}':'';draft.date=DateTime.now();draft.saving=false;});}
+    try{await widget.onSave(value,draft.date);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
     catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
   }
   @override
