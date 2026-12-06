@@ -72,7 +72,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
 
   Widget field(String label,TextEditingController c,{double width=150,bool numeric=false})=>SizedBox(
     width:width,
-    child:TextField(controller:c,keyboardType:numeric?TextInputType.number:TextInputType.text,
+    child:TextField(controller:c,keyboardType:numeric?TextInputType.number:TextInputType.text,inputFormatters:numeric?[ThousandsSeparatorInputFormatter()]:null,
       decoration:InputDecoration(labelText:label,isDense:true,border:const OutlineInputBorder(),contentPadding:const EdgeInsets.symmetric(horizontal:9,vertical:10))),
   );
 
@@ -327,7 +327,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                 Expanded(flex:2,child:Text(_date(row['due_date']),style:const TextStyle(fontSize:12))),
                 Expanded(flex:3,child:isLegacy
                   ?Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)
-                  :InkWell(onTap:()async{final c=TextEditingController(text:faDigits(_int(row['amount']).toString()));final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(c.text)),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
+                  :InkWell(onTap:()async{final c=TextEditingController(text:faDigits(_int(row['amount']).toString()));final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(c.text)),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
                 Expanded(flex:2,child:Text(open==0?'پرداخت‌شده':paid>0?'جزئی':late?'معوق':'نشده',style:TextStyle(fontSize:12,color:open==0?Colors.green:paid>0?Colors.orange:late?Colors.red:Colors.blueGrey))),
               ]));
             }),
