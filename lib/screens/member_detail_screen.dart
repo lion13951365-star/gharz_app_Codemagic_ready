@@ -365,7 +365,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     if(section=='share'){
       final db=await AppDatabase.instance.database;
       final settings=await db.query('funds',columns:['share_amount'],where:'id=?',whereArgs:[widget.fundId],limit:1);
-      final suggested=settings.isEmpty?0:(settings.first['share_amount'] as num?)?.toInt()??0;
+      final suggested=await AppDatabase.instance.shareAmountForDate(widget.fundId,DateTime.now());
       final history=rows.where((r)=>r['type']=='share').toList();
       await Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(
         appBar:AppBar(title:const Text('سابقه و ثبت سهم ماهانه')),
