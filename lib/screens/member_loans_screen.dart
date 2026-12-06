@@ -245,7 +245,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
       margin:const EdgeInsets.only(bottom:12),
       clipBehavior:Clip.antiAlias,
       child:InkWell(
-        onTap:()=>setState((){selectedLoanKey=_loanKey(loan);_paymentInstallmentId=null;}),
+        onTap:()=>setState((){selectedLoanKey=_loanKey(loan);}),
         child:Padding(
           padding:const EdgeInsets.all(14),
           child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
