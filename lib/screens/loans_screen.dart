@@ -327,7 +327,7 @@ class _LoansScreenState extends State<LoansScreen>{
       leading:Icon(personal?Icons.account_balance_wallet:Icons.receipt_long),
       title:Text((l['borrower_name']??'وام‌گیرنده').toString(),style:const TextStyle(fontWeight:FontWeight.bold)),
       subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)} • ${l['issued_at_raw']??''} • معوق: ${faDigits(overdue.toString())}'),
-      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='pay')payManaged(l);if(v=='settle')settleLegacy(l);if(v=='edit')managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'settle',child:Text('تسویه وام')),PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))]),
+      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleLegacy(l);if(v=='edit')managedDialog(personal?'husseinzadeh':'miscellaneous',loan:l);if(v=='delete')deleteManaged(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'settle',child:Text('تسویه وام')),PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))]),
       children:[
         ListTile(title:const Text('اصل وام'),trailing:Text(money(principal,widget.currency))),
         ListTile(title:const Text('مانده بدهی'),trailing:Text(money(remaining,widget.currency))),
@@ -354,7 +354,7 @@ class _LoansScreenState extends State<LoansScreen>{
           final amount=row['amount'] as int,paid=row['paid_amount'] as int,open=(amount-paid).clamp(0,1<<60);
           final due=DateTime.parse(row['due_date'] as String);
           final late=due.isBefore(DateTime.now())&&open>0;
-          return ListTile(dense:true,title:Text('قسط ${faDigits(((row['legacy_index'] as int)+1).toString())} • ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)} • ${open==0?'پرداخت‌شده':late?'معوق':'باقی‌مانده'}'),trailing:open>0?IconButton(tooltip:'ثبت پرداخت قسط',icon:const Icon(Icons.payments_outlined),onPressed:()=>payManagedInstallment(l,row)):const Icon(Icons.check_circle,color:Colors.green));
+          return ListTile(dense:true,title:Text('قسط ${faDigits(((row['legacy_index'] as int)+1).toString())} • ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)} • ${open==0?'پرداخت‌شده':late?'معوق':'باقی‌مانده'}'),trailing:Text(open==0?'تسویه':money(open,widget.currency),style:TextStyle(color:open==0?Colors.green:Colors.blueGrey,fontWeight:FontWeight.w600)));
         }),
       ],
     ));
