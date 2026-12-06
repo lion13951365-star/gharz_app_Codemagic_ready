@@ -175,7 +175,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final currentRows = await db.query('loans', where:'fund_id=? AND member_id=?', whereArgs:[widget.fundId,widget.memberId], orderBy:'issued_at DESC');
     final current = <Map<String,Object?>>[];
     for (final loan in currentRows) {
-      final rows = await db.query('installments', where:'loan_id=?', whereArgs:[loan['id']], orderBy:'due_date,id');
+      final loanId=(loan['id'] as num).toInt();
+      final rows = await db.query('installments', where:'loan_id=?', whereArgs:[loanId], orderBy:'due_date,id');
       final remaining = rows.fold<int>(0,(sum,row)=>sum+(_int(row['amount'])-_int(row['paid_amount'])).clamp(0,1<<60));
       final history=await db.query('transactions',columns:['id','date','amount'],where:'loan_id=? AND type=?',whereArgs:[loanId,'loan_payment'],orderBy:'date,id');
      current.add({...loan,'remaining':remaining,'installments':rows,'payment_history':history,'history_type':'app'});
@@ -185,7 +186,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     for(final source in oldRows){
       final row=Map<String,Object?>.from(source);final id=(row['id'] as num).toInt();
       final principal=_int(row['principal']),remaining=_int(row['remaining']??row['principal']);
-      if(row['member_id']!=null&&principal>0&&((row['schedule_json'] as String?)??'[]').trim().isEmpty||((row['schedule_json'] as String?)??'[]').trim()=='[]'){
+      if(row['member_id']!=null&&principal>0&&(((row['schedule_json'] as String?)??'[]').trim().isEmpty||((row['schedule_json'] as String?)??'[]').trim()=='[]')){
         final issue=parseLegacyDate(row['issued_at_raw']?.toString());
         if(issue!=null){
           final month=DateTime(issue.year,issue.month+1,1);final last=DateTime(month.year,month.month+1,0).day;final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
@@ -401,7 +402,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               ]),
               const Divider(height:18),
             ],
-            const Row(children:[Expanded(flex:1,child:Text('ردیف',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('سررسید',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:3,child:Text('مبلغ قسط',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('وضعیت',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('عملیات',style:TextStyle(fontWeight:FontWeight.bold)))]),
+            const Row(children:[Expanded(flex:1,child:Text('قسط',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('سررسید',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:3,child:Text('مبلغ قسط',style:TextStyle(fontWeight:FontWeight.bold))),Expanded(flex:2,child:Text('وضعیت پرداخت',style:TextStyle(fontWeight:FontWeight.bold)))]),
             ...List.generate(schedule.length,(i){
               final row=schedule[i];
               final amount=_int(row['amount']);
@@ -416,7 +417,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                   ?Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)
                   :InkWell(onTap:()async{final c=TextEditingController(text:faDigits(_int(row['amount']).toString()));final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(c.text)),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
                 Expanded(flex:2,child:Text(open==0?'پرداخت‌شده':paid>0?'جزئی':late?'معوق':'نشده',style:TextStyle(fontSize:12,color:open==0?Colors.green:paid>0?Colors.orange:late?Colors.red:Colors.blueGrey))),
-                Expanded(flex:2,child:open>0?TextButton.icon(onPressed:()=>_payScheduleRow(loan,row,isLegacy,open),icon:const Icon(Icons.payments_outlined,size:16),label:const Text('پرداخت',style:TextStyle(fontSize:11)),style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:2))):const Text('—',textAlign:TextAlign.center)),
               ]));
             }),
           ],
