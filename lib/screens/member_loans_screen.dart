@@ -309,6 +309,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               else{await AppDatabase.instance.payLoanAmount(_int(loan['id']),amount,date);}
               await _refresh();
             },
+            onDelete:(row)async{await AppDatabase.instance.deleteTransaction((_int(row['id'])));await _refresh();},
           ),
           if(schedule.isEmpty)
             Padding(padding:const EdgeInsets.all(12),child:Text(isLegacy?'این وام از سوابق قبلی است و جدول اقساط ندارد.':'برای این وام جدول اقساط ثبت نشده است.'))
