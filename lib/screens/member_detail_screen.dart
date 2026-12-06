@@ -5,6 +5,7 @@ import '../data/app_database.dart';
 import '../utils/formatters.dart';
 import '../utils/loan_totals.dart';
 import 'member_loans_screen.dart';
+import '../widgets/payment_history_editor.dart';
 
 class MemberDetailScreen extends StatefulWidget {
   final int fundId;
@@ -361,6 +362,29 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     }
     const types={'share':{'share','opening_share','share_out'},'saving':{'opening_saving','saving_in','saving_out'},'grant':{'grant','grant_out','donation'},'loan':{'loan_given','loan_payment'}};
     final rows=transactions.where((r)=>(types[section]??{}).contains(r['type'])).toList();
+    if(section=='share'){
+      final db=await AppDatabase.instance.database;
+      final settings=await db.query('funds',columns:['share_amount'],where:'id=?',whereArgs:[widget.fundId],limit:1);
+      final suggested=settings.isEmpty?0:(settings.first['share_amount'] as num?)?.toInt()??0;
+      final history=rows.where((r)=>r['type']=='share').toList();
+      await Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(
+        appBar:AppBar(title:const Text('سابقه و ثبت سهم ماهانه')),
+        body:ListView(padding:const EdgeInsets.all(12),children:[
+          PaymentHistoryEditor(
+            title:'واریزی‌های سهم ماهانه',
+            currency:widget.currency,
+            suggestedAmount:suggested,
+            history:history,
+            onSave:(amount,date)=>AppDatabase.instance.addTransaction(
+              fundId:widget.fundId,memberId:widget.memberId,type:'share',amount:amount,date:date,
+              note:'واریز سهم ماهانه',method:'ثبت از پرونده عضو',
+            ),
+          ),
+        ]),
+      )));
+      if(mounted)setState(()=>revision++);
+      return;
+    }
     await Navigator.push(context,MaterialPageRoute(builder:(pageContext)=>Scaffold(
       appBar:AppBar(title:Text('جزئیات $title')),
       body:section=='loan'?ListView(padding:const EdgeInsets.all(12),children:[
