@@ -1,8 +1,24 @@
 import 'package:intl/intl.dart';
+import 'package:flutter/services.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 String faDigits(String s){const en='0123456789',fa='۰۱۲۳۴۵۶۷۸۹';for(var i=0;i<10;i++){s=s.replaceAll(en[i],fa[i]);}return s;}
-String money(num n,String currency)=>'${faDigits(NumberFormat('#,##0','en_US').format(n))} $currency';
+String groupedNumber(num n)=>faDigits(NumberFormat('#,##0','en_US').format(n));
+String money(num n,String currency)=>'${groupedNumber(n)} $currency';
+
+class ThousandsSeparatorInputFormatter extends TextInputFormatter {
+ @override
+ TextEditingValue formatEditUpdate(TextEditingValue oldValue,TextEditingValue newValue){
+  var raw=newValue.text.replaceAll(',','').replaceAll('٬','').replaceAll(' ','');
+  const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
+  for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+  if(raw.isEmpty)return newValue.copyWith(text:'',selection:const TextSelection.collapsed(offset:0));
+  final value=int.tryParse(raw);
+  if(value==null)return oldValue;
+  final formatted=groupedNumber(value);
+  return TextEditingValue(text:formatted,selection:TextSelection.collapsed(offset:formatted.length),composing:TextRange.empty);
+ }
+}
 String jalali(DateTime d){final j=Gregorian.fromDateTime(d).toJalali();const months=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];return '${faDigits(j.day.toString())} ${months[j.month-1]} ${faDigits((j.year%100).toString().padLeft(2,'0'))}';}
 
 DateTime? parseLegacyDate(String? value){
