@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
+import '../utils/formatters.dart';
 
 class FundSettingsScreen extends StatefulWidget {
   final int fundId;
@@ -26,10 +27,10 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
   Future<void> load() async {
     final db = await AppDatabase.instance.database;
     final f = (await db.query('funds', where: 'id = ?', whereArgs: [widget.fundId])).first;
-    share.text = '${f['share_amount']}';
+    share.text = groupedNumber((f['share_amount'] as num?)?.toInt()??0);
     shareEffectiveFrom = DateTime.tryParse((f['share_effective_from'] as String?) ?? '') ?? DateTime.now();
-    target.text = '${f['score_target']}';
-    cap.text = '${f['loan_cap']}';
+    target.text = groupedNumber((f['score_target'] as num?)?.toInt()??0);
+    cap.text = groupedNumber((f['loan_cap'] as num?)?.toInt()??0);
     multiplier.text = '${f['loan_multiplier']}';
     months = f['score_lookback'] as int;
     period = f['share_period'] as String;
@@ -43,8 +44,8 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('تنظیمات صندوق')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(controller: share, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ سهم ماهانه اعضا')),
-        ListTile(contentPadding: EdgeInsets.zero,title: const Text('تاریخ شروع اجرای مبلغ جدید'),subtitle: Text('${shareEffectiveFrom.year}/${shareEffectiveFrom.month.toString().padLeft(2,'0')}/${shareEffectiveFrom.day.toString().padLeft(2,'0')}'),trailing: const Icon(Icons.calendar_month),onTap: () async { final picked = await showDatePicker(context: context, initialDate: shareEffectiveFrom, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setState(() => shareEffectiveFrom = picked); }),
+        TextField(controller: share, inputFormatters:[ThousandsSeparatorInputFormatter()], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ سهم ماهانه اعضا')),
+        ListTile(contentPadding: EdgeInsets.zero,title: const Text('تاریخ شروع اجرای مبلغ جدید'),subtitle: Text(jalali(shareEffectiveFrom)),trailing: const Icon(Icons.calendar_month),onTap: () async { final picked = await showDatePicker(context: context, initialDate: shareEffectiveFrom, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setState(() => shareEffectiveFrom = picked); }),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
           value: period,
@@ -78,9 +79,9 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
           ],
           onChanged: (v) => setState(() => months = v ?? 12),
         ),
-        TextField(controller: target, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'هدف میانگین سرمایه مؤثر', helperText: 'رسیدن به این مبلغ در کل دوره، امتیاز بخش سرمایه را کامل می‌کند.')),
+        TextField(controller: target, inputFormatters:[ThousandsSeparatorInputFormatter()], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'هدف میانگین سرمایه مؤثر', helperText: 'رسیدن به این مبلغ در کل دوره، امتیاز بخش سرمایه را کامل می‌کند.')),
         TextField(controller: multiplier, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'ضریب تبدیل سرمایه مؤثر به وام', helperText: 'مثلاً ۳ یعنی مبنای وام تا ۳ برابر میانگین سرمایه مؤثر است.')),
-        TextField(controller: cap, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سقف نهایی وام (صفر = بدون سقف)')),
+        TextField(controller: cap, inputFormatters:[ThousandsSeparatorInputFormatter()], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سقف نهایی وام (صفر = بدون سقف)')),
         SwitchListTile(value: grantCounts, onChanged: (v) => setState(() => grantCounts = v), title: const Text('احتساب مبالغ بلاعوض در سرمایه عضو'), contentPadding: EdgeInsets.zero),
         const SizedBox(height: 12),
         FilledButton(onPressed: save, child: const Text('ذخیره تنظیمات')),
