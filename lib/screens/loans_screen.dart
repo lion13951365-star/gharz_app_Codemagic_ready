@@ -230,10 +230,11 @@ class _LoansScreenState extends State<LoansScreen>{
     final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous']);
     final rawMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy').toList();
     final memberRowsWithLoans=<int>{for(final row in rawMemberRows)(row['member_id'] as num).toInt()};
-    for(final raw in oldRows.where((row)=>row['member_id']==null)){out.add(_decorateLegacy(raw));}
+    for(final raw in oldRows.where((row)=>row['member_id']==null)){final prepared=await _ensureLegacySchedule(db,raw);out.add(_decorateLegacy(prepared));}
     for(final raw in rawMemberRows){
+      final prepared=await _ensureLegacySchedule(db,raw);
       final memberId=(raw['member_id'] as num).toInt();final member=memberById[memberId];
-      out.add({..._decorateLegacy(raw),'member_name':member?['name']??raw['member_name']??raw['borrower_name'],'group_id':member?['group_id'],'group_name':member==null?'بدون گروه':groupNames[(member['group_id'] as num?)?.toInt()]??'بدون گروه','group_color':member?['group_color']});
+      out.add({..._decorateLegacy(prepared),'member_name':member?['name']??raw['member_name']??raw['borrower_name'],'group_id':member?['group_id'],'group_name':member==null?'بدون گروه':groupNames[(member['group_id'] as num?)?.toInt()]??'بدون گروه','group_color':member?['group_color']});
     }
     final canonical=await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId);
     for(final summary in canonical.where((row)=>row['is_summary']==true)){
@@ -283,6 +284,33 @@ class _LoansScreenState extends State<LoansScreen>{
       onTap:()=>openMemberLoans(l),
     ));
   }
+  Future<Map<String,Object?>> _ensureLegacySchedule(Database db,Map<String,Object?> source)async{
+    final row=Map<String,Object?>.from(source);
+    final raw=(row['schedule_json'] as String?)??'[]';
+    if(raw.trim().isNotEmpty&&raw.trim()!='[]')return row;
+    final principal=(row['principal'] as num?)?.toInt()??0;
+    final remaining=(row['remaining'] as num?)?.toInt()??principal;
+    final issue=_dateValue(row['issued_at_raw']);
+    if(principal<=0||issue==null)return row;
+    final count=row['member_id']!=null?1:(row['auxiliary_fund_id']!=null?10:(row['record_kind']=='miscellaneous'?15:(row['record_kind']=='husseinzadeh'?1:25)));
+    final base=principal~/count,rem=principal%count;
+    var priorPaid=(principal-remaining).clamp(0,principal);
+    final schedule=<Map<String,Object?>>[];
+    for(var i=0;i<count;i++){
+      final month=DateTime(issue.year,issue.month+i+1,1);
+      final last=DateTime(month.year,month.month+1,0).day;
+      final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
+      final amount=base+(i==count-1?rem:0);
+      final paid=priorPaid>=amount?amount:priorPaid;
+      priorPaid-=paid;
+      schedule.add({'label':'قسط ${i+1}','amount':amount,'due':due.toIso8601String(),'paid':'','paid_amount':paid,'unit':'toman'});
+    }
+    final encoded=jsonEncode(schedule);
+    await db.update('legacy_loan_records',{'schedule_json':encoded},where:'id=?',whereArgs:[row['id']]);
+    row['schedule_json']=encoded;
+    return row;
+  }
+
   List<Map<String,Object?>> _managedSchedule(Map<String,Object?> loan){
     try{
       final decoded=jsonDecode((loan['schedule_json'] as String?)??'[]');
