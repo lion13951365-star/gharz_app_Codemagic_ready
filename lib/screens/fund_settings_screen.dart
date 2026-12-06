@@ -90,9 +90,8 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
 
   Future<void> save() async {
     final db = await AppDatabase.instance.database;
+    await AppDatabase.instance.setFundShareRate(widget.fundId, int.tryParse(share.text) ?? 0, shareEffectiveFrom);
     await db.update('funds', {
-      'share_amount': int.tryParse(share.text) ?? 0,
-      'share_effective_from': shareEffectiveFrom.toIso8601String(),
       'share_period': period,
       'score_target': int.tryParse(target.text) ?? 0,
       'loan_cap': int.tryParse(cap.text) ?? 0,
