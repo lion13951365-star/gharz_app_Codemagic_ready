@@ -59,7 +59,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> editTransaction(Map<String,Object?> row) async {
     final amountController=TextEditingController(text:(row['amount'] as int).toString());
     final noteController=TextEditingController(text:row['note'] as String);
-    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('ویرایش تراکنش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amountController,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ')),TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))]));
+    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('ویرایش تراکنش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))]));
     final amount=int.tryParse(amountController.text.replaceAll(',','').trim());
     if(confirmed==true&&amount!=null&&amount>0){await AppDatabase.instance.updateTransaction(row['id'] as int,{'amount':amount,'note':noteController.text.trim()});if(mounted)setState(()=>revision++);widget.onChanged();}
     amountController.dispose();noteController.dispose();
@@ -148,7 +148,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ],
                   onChanged: (value) => setSheetState(() => memberId = value),
                 ),
-                TextField(controller: amountController, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: 'مبلغ به ${widget.currency}')),
+                TextField(controller: amountController, keyboardType: TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()], decoration: InputDecoration(labelText: 'مبلغ به ${widget.currency}')),
                 TextField(controller: periodController, decoration: const InputDecoration(labelText: 'دوره مرتبط (مثلاً ۱۴۰۵/۰۹)')),
                 DropdownButtonFormField<String>(
                   initialValue: method,
@@ -170,7 +170,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 ),
                 FilledButton(
                   onPressed: () {
-                    final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
+                    final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').replaceAll('۰','0').replaceAll('۱','1').replaceAll('۲','2').replaceAll('۳','3').replaceAll('۴','4').replaceAll('۵','5').replaceAll('۶','6').replaceAll('۷','7').replaceAll('۸','8').replaceAll('۹','9').trim());
                     final matches=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();
                     final selected=matches.isEmpty?null:matches.first;
                     if (amount == null || amount <= 0 || (type=='loan_payment'&&(selected==null||amount>(selected['remaining'] as int))) || (type.startsWith('adjustment') && noteController.text.trim().isEmpty)) {
