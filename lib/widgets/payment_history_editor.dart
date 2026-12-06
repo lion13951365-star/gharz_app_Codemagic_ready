@@ -25,6 +25,7 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];history=List<Map<String,Object?>>.from(widget.history);}
   @override
   void didUpdateWidget(covariant PaymentHistoryEditor oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.history!=widget.history)history=List<Map<String,Object?>>.from(widget.history);}
+  @override
   void dispose(){for(final d in drafts){d.dispose();}super.dispose();}
   int _amount(String value){var v=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v)??0;}
   Future<void> _save(_PaymentDraft draft)async{
