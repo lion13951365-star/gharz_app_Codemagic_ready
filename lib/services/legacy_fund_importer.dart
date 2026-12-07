@@ -147,9 +147,10 @@ class LegacyFundImporter {
           final l = rawLoan as Map<String,dynamic>;
           final principal = _number(l['principal']);
           final remaining = _number(l['remaining']);
+          final isSettledPrevious = remaining == null || remaining <= 0;
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,l['label']?.toString()??'وام قبلی',
             principal==null?null:principal*_multiplier,remaining==null?null:remaining*_multiplier,
-            '',sheet,(l['row'] as num).toInt(),'legacy',const []);
+            '',sheet,(l['row'] as num).toInt(),isSettledPrevious?'legacy_settled':'legacy',const []);
           legacyLoanCount++;
         }
         final schedules = m['loanSchedules'] as List<dynamic>;
