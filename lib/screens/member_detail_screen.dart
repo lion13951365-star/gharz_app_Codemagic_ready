@@ -155,7 +155,11 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       final remaining=(row['remaining'] as num?)?.toInt()??0;
       var parsedDates=0;
       var overdue=0;
-      if(remaining>0){
+      final label=(row['loan_label']??'').toString();
+      final isMainLegacy=label.startsWith('وام اصلی')||label.startsWith('اصلی');
+      if(remaining>0&&isMainLegacy&&issue!=null){
+        overdue=legacyOverdueDueDates(issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now()).length;
+      }else if(remaining>0){
         try{
           final schedule=jsonDecode((row['schedule_json'] as String?)??'[]');
           if(schedule is List){
