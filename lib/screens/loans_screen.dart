@@ -314,11 +314,26 @@ class _LoansScreenState extends State<LoansScreen>{
   Future<Map<String,Object?>> _ensureLegacySchedule(dynamic db,Map<String,Object?> source)async{
     final row=Map<String,Object?>.from(source);
     final raw=(row['schedule_json'] as String?)??'[]';
-    if(raw.trim().isNotEmpty&&raw.trim()!='[]')return row;
+    final label=(row['loan_label']??'').toString();
+    final ordinal=mainLoanOrdinal(label);
+    final needsSyntheticMain= row['member_id']!=null&&(ordinal==2||ordinal==3);
+    if(raw.trim().isNotEmpty&&raw.trim()!='[]'&&!needsSyntheticMain)return row;
+    if(needsSyntheticMain){
+      var decoded=<dynamic>[];
+      try{final value=jsonDecode(raw);if(value is List)decoded=value;}catch(_){}
+      if(decoded.length==25&&decoded.every((item)=>item is Map&&item['synthetic_25']==true))return row;
+    }
     final principal=(row['principal'] as num?)?.toInt()??0;
     final remaining=(row['remaining'] as num?)?.toInt()??principal;
     final issue=_dateValue(row['issued_at_raw']);
     if(principal<=0||issue==null)return row;
+    if(needsSyntheticMain){
+      final schedule=buildLegacy25InstallmentSchedule(issueDate:issue,principal:principal,remaining:remaining);
+      final encoded=jsonEncode(schedule);
+      await db.update('legacy_loan_records',{'schedule_json':encoded},where:'id=?',whereArgs:[row['id']]);
+      row['schedule_json']=encoded;
+      return row;
+    }
     final count=row['member_id']!=null?1:(row['auxiliary_fund_id']!=null?10:(row['record_kind']=='miscellaneous'?15:(row['record_kind']=='husseinzadeh'?1:25)));
     final base=principal~/count,rem=principal%count;
     var priorPaid=(principal-remaining).clamp(0,principal);
