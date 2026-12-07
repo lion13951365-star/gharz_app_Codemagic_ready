@@ -22,8 +22,10 @@ int totalMemberLoanOutstanding(Iterable<Map<String, Object?>> loans) {
 /// خواندن عددهای ذخیره‌شده در فایل اکسل واردشده؛ بعضی سلول‌ها مقدار cached دارند.
 int? sourceLoanNumber(dynamic value) {
   if (value is num) return value.toInt();
-  if (value is Map && value['cached'] != null) {
-    return sourceLoanNumber(value['cached']);
+  if (value is Map) {
+    for (final key in ['cached','value','result','v','text']) {
+      if (value[key] != null) return sourceLoanNumber(value[key]);
+    }
   }
   if (value is String) {
     return int.tryParse(value.replaceAll(',', '').replaceAll('٬', '').trim());
@@ -106,4 +108,33 @@ int? importedMainLoanScheduleIndex({
   if (number == null) return schedules.length == 1 ? 0 : null;
   final index = (int.tryParse(number.group(1)!) ?? 0) - 1;
   return index >= 0 && index < schedules.length ? index : null;
+}
+
+/// Sum specifically the two settled historical rows labelled «وام قبلی».
+/// Source amounts are stored in thousand-toman units.
+int sourceSettledPreviousLoanTotal(Map payload) {
+  final oldLoans=payload['oldLoans'] is List ? payload['oldLoans'] as List : const [];
+  var total=0;
+  for(final raw in oldLoans){
+    if(raw is! Map)continue;
+    final label=(raw['label']??'').toString().replaceAll('‌',' ').trim();
+    if(!label.contains('قبلی')&&!label.toLowerCase().contains('previous'))continue;
+    final principal=sourceLoanNumber(raw['principal']??raw['amount']??raw['loan_amount']??raw['value']);
+    final remaining=sourceLoanNumber(raw['remaining']);
+    final amount=principal!=null&&principal>0?principal:(remaining!=null&&remaining>0?remaining:0);
+    total+=amount;
+  }
+  return total*1000;
+}
+
+/// Extract the ordinal from labels such as «وام اصلی ۲».
+int? mainLoanOrdinal(String label) {
+  if(!label.startsWith('وام اصلی')&&!label.startsWith('اصلی'))return null;
+  const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
+  var value=label;
+  for(var i=0;i<10;i++){
+    value=value.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);
+  }
+  final match=RegExp(r'([0-9]+)').firstMatch(value);
+  return match==null?null:int.tryParse(match.group(1)!);
 }
