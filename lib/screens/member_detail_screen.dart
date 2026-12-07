@@ -70,7 +70,16 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               );
         final currentLoanDebt = totalMemberLoanOutstanding(allLoans);
         final activeLoanPrincipal=allLoans.where((loan)=>((loan['remaining'] as num?)?.toInt()??0)>0).fold<int>(0,(sum,loan)=>sum+((loan['principal'] as num?)?.toInt()??((loan['remaining'] as num?)?.toInt()??0)));
-        final settledLoanPrincipal=(totalLoanPrincipal-activeLoanPrincipal).clamp(0,1<<60).toInt();
+        final storedSettledPrevious=legacyLoans.where((loan)=>
+          loan['record_kind']=='legacy_settled'&&((loan['loan_label']??'').toString().contains('قبلی'))
+        ).fold<int>(0,(sum,loan)=>sum+((loan['principal'] as num?)?.toInt()??0));
+        final sourceSettledPrevious=(data['sourceSettledPreviousTotal'] as int?)??0;
+        final settledPreviousTotal=storedSettledPrevious>sourceSettledPrevious?storedSettledPrevious:sourceSettledPrevious;
+        final settledLoanPrincipal=(
+          totalLoanPrincipal-activeLoanPrincipal>settledPreviousTotal
+            ? totalLoanPrincipal-activeLoanPrincipal
+            : settledPreviousTotal
+        ).clamp(0,1<<60).toInt();
         final lateInstallments=(data['lateInstallments'] as int?)??0;
         
         return Scaffold(
@@ -187,6 +196,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     // وام‌های تسویه‌شده‌ای که در اکسل ستون مانده ندارند، در فهرست وام‌های باز نیستند؛
     // اما باید از ردیف‌های خام فایل اولیه در مجموع عمر وام‌ها محاسبه شوند.
     int? sourceLifetimeTotal;
+    var sourceSettledPreviousTotal=0;
     final batches = await db.query(
       'import_batches',
       where: 'source_key=?',
@@ -203,9 +213,13 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         try {
           final payload = jsonDecode(sourceRow['cells_json'] as String);
           if (payload is! Map || payload['name'] == null || payload['summary'] is! Map) continue;
-          if (normalizeLoanMemberName(payload['name'].toString()) ==
+          final payloadName=payload['name'].toString()
+              .replaceAll(RegExp(r'\\s*\\(\\s*\\d+\\s*سهم\\s*\\)'), '').trim();
+          if (normalizeLoanMemberName(payloadName) ==
               normalizeLoanMemberName(member['name'] as String)) {
-            sourceLifetimeTotal = sourceLifetimeLoanTotal(Map.from(payload));
+            final source=Map.from(payload);
+            sourceLifetimeTotal = sourceLifetimeLoanTotal(source);
+            sourceSettledPreviousTotal=sourceSettledPreviousLoanTotal(source);
             break;
           }
         } catch (_) {}
@@ -232,6 +246,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       'loans': loans,
       'legacyLoans': legacyLoanHistory,
       'sourceLifetimeTotal': sourceLifetimeTotal,
+      'sourceSettledPreviousTotal': sourceSettledPreviousTotal,
       'lateInstallments': lateInstallments,
     };
   }
