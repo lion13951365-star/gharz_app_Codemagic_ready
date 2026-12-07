@@ -78,6 +78,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   double get _exportScale => (ThemeSettings.fontScale.value.clamp(1.0, 1.7) * 1.15).toDouble();
   double get _previewScale => _capturingExport ? _exportScale : 1.0;
 
+  String _moneyWithoutUnit(int value) => money(value,currency).replaceAll(currency,'').trim();
+
   int? _sourceNumber(dynamic value) {
     if (value is num) return value.toInt();
     if (value is Map && value['cached'] != null) return _sourceNumber(value['cached']);
@@ -289,26 +291,26 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final rawDate = latestCurrent['issued_at'] as String;
         final parsed = DateTime.tryParse(rawDate);
         loanDate = parsed == null ? rawDate : jalali(parsed);
-        loanAmount = money((latestCurrent['principal'] as num).toInt(), currency);
+        loanAmount = _moneyWithoutUnit((latestCurrent['principal'] as num).toInt());
         final loanId = latestCurrent['id'];
         final installments = installmentRows.where((r) => r['parent_loan_id'] == loanId).toList();
         if (installments.isNotEmpty) {
           final unpaid = installments.where((r) => (r['paid_amount'] as num).toInt() < (r['amount'] as num).toInt()).toList();
           final chosen = unpaid.isNotEmpty ? unpaid.first : installments.first;
-          installment = money((chosen['amount'] as num).toInt(), currency);
+          installment = _moneyWithoutUnit((chosen['amount'] as num).toInt());
         }
       } else if (memberLegacyLoans.isNotEmpty) {
         final latest = memberLegacyLoans.first;
         final rawDate = (latest['issued_at_raw'] as String?) ?? '';
         loanDate = rawDate.isEmpty ? '—' : rawDate;
         final principal = (latest['principal'] as num?)?.toInt();
-        loanAmount = principal == null ? '—' : money(principal, currency);
+        loanAmount = principal == null ? '—' : _moneyWithoutUnit(principal);
         final rawSchedule = (latest['schedule_json'] as String?) ?? '[]';
         try {
           final schedule = jsonDecode(rawSchedule);
           if (schedule is List && schedule.isNotEmpty && schedule.first is Map) {
             final amount = num.tryParse('${schedule.first['amount']}');
-            if (amount != null && amount > 0) installment = money((amount * 1000).round(), currency);
+            if (amount != null && amount > 0) installment = _moneyWithoutUnit((amount * 1000).round());
           }
         } catch (_) {}
       }
@@ -325,12 +327,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
         'loanAmount': loanAmount,
         'installment': installment,
         'loanTotalValue': totalLoan,
-        'share': money(share, currency),
-        'saving': money(saving, currency),
-        'grant': money(grant, currency),
-        'loanOutstanding': money(loanOutstanding, currency),
+        'share': _moneyWithoutUnit(share),
+        'saving': _moneyWithoutUnit(saving),
+        'grant': _moneyWithoutUnit(grant),
+        'loanOutstanding': _moneyWithoutUnit(loanOutstanding),
         'lateInstallments': faDigits(lateInstallments.toString()),
-        'loanTotal': money(totalLoan, currency),
+        'loanTotal': _moneyWithoutUnit(totalLoan),
       });
     }
 
@@ -345,7 +347,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final totals = <String,Object?>{};
     for (final entry in numericTotals.entries) {
       totals[entry.key] = entry.value;
-      totals['${entry.key}Text'] = entry.key == 'lateInstallments' ? faDigits(entry.value.toString()) : money(entry.value, currency);
+      totals['${entry.key}Text'] = entry.key == 'lateInstallments' ? faDigits(entry.value.toString()) : _moneyWithoutUnit(entry.value);
     }
     return {
       'groupName': groupName,
@@ -370,7 +372,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     ),
   );
 
-  Widget _tableCell(String value, {bool header = false, bool bold = false, Color? color}) => Container(
+  Widget _tableCell(String value, {bool header = false, bool bold = false, Color? color, double? fontSize}) => Container(
     alignment: Alignment.center,
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
     decoration: BoxDecoration(
@@ -381,7 +383,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     ),
     child: Text(value, textAlign: TextAlign.center, style: TextStyle(
-      fontSize: (_capturingExport ? (header ? 18.0 : 17.0) : (header ? 14.0 : 13.0)) * _previewScale,
+      fontSize: (fontSize ?? (_capturingExport ? (header ? 18.0 : 17.0) : (header ? 14.0 : 13.0))) * _previewScale,
       fontWeight: header || bold ? FontWeight.bold : FontWeight.w600,
       color: const Color(0xFF192F50),
     )),
@@ -403,7 +405,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return TableRow(children: [
           _tableCell(faDigits('${entry.key + 1}'), color: bg),
           ...columns.map((column) => _tableCell((r[column['key']] ?? '—').toString(),
-            bold: column['key']=='memberName', color: bg)),
+            bold: column['key']=='memberName',
+            fontSize: column['key']=='memberName'?13.0:15.0, color: bg)),
         ]);
       }),
       TableRow(children: [
