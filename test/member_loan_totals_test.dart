@@ -26,7 +26,7 @@ void main() {
       ],
     };
 
-    // 500 old settled + 200 schedule/main pair; the matched main row is not doubled.
-    expect(sourceLifetimeLoanTotal(source), 700000);
+    // 500 old settled + 200 schedule/main pair + 300 settled row with zero balance.
+    expect(sourceLifetimeLoanTotal(source), 1000000);
   });
 }
