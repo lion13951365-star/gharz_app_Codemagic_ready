@@ -64,4 +64,35 @@ void main() {
     );
   });
 
+  test('sums both settled previous-loan rows from source data', () {
+    final source = {
+      'oldLoans': [
+        {'label': 'وام قبلی ۱', 'principal': 450, 'remaining': 0},
+        {'label': 'وام اصلی ۱', 'principal': 700, 'remaining': 300},
+        {'label': 'وام قبلی ۲', 'principal': 250, 'remaining': 0},
+      ],
+    };
+    expect(sourceSettledPreviousLoanTotal(source), 700000);
+  });
+
+  test('creates exactly 25 monthly installments and allocates paid amount', () {
+    final rows = buildLegacy25InstallmentSchedule(
+      issueDate: DateTime(2024, 12, 8),
+      principal: 50000000,
+      remaining: 11000000,
+    );
+    expect(rows, hasLength(25));
+    expect(rows.first['due'], DateTime(2025, 1, 8).toIso8601String());
+    expect(rows.last['due'], DateTime(2027, 1, 8).toIso8601String());
+    expect(rows.fold<int>(0, (sum, row) => sum + (row['amount'] as int)), 50000000);
+    expect(rows.fold<int>(0, (sum, row) => sum + (row['paid_amount'] as int)), 39000000);
+    expect(rows.every((row) => row['synthetic_25'] == true), isTrue);
+  });
+
+  test('reads main loan ordinals written with Persian digits', () {
+    expect(mainLoanOrdinal('وام اصلی ۲'), 2);
+    expect(mainLoanOrdinal('اصلی ۳'), 3);
+    expect(mainLoanOrdinal('وام قبلی ۲'), isNull);
+  });
+
 }
