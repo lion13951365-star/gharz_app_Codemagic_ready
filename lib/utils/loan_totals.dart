@@ -80,3 +80,30 @@ int sourceLifetimeLoanTotal(Map payload) {
 /// یکسان‌سازی نام برای تطبیق عضو با ردیف‌های فایل اولیه.
 String normalizeLoanMemberName(String value) =>
     value.replaceAll(' ', '').replaceAll('‌', '');
+/// Find the matching source schedule for an imported main loan.
+/// The exact source row is authoritative; the visible loan number is only a fallback.
+int? importedMainLoanScheduleIndex({
+  required String loanLabel,
+  required int sourceRow,
+  required List schedules,
+}) {
+  if (sourceRow > 0) {
+    for (var i = 0; i < schedules.length; i++) {
+      final raw = schedules[i];
+      if (raw is! Map) continue;
+      final row = raw['startRow'];
+      if (row is num && row.toInt() == sourceRow) return i;
+    }
+  }
+  final label = loanLabel.trim();
+  if (!label.startsWith('وام اصلی') && !label.startsWith('اصلی')) return null;
+  const fa = '۰۱۲۳۴۵۶۷۸۹', ar = '٠١٢٣٤٥٦٧٨٩', en = '0123456789';
+  var normalized = label;
+  for (var i = 0; i < 10; i++) {
+    normalized = normalized.replaceAll(fa[i], en[i]).replaceAll(ar[i], en[i]);
+  }
+  final number = RegExp(r'([0-9]+)').firstMatch(normalized);
+  if (number == null) return schedules.length == 1 ? 0 : null;
+  final index = (int.tryParse(number.group(1)!) ?? 0) - 1;
+  return index >= 0 && index < schedules.length ? index : null;
+}
