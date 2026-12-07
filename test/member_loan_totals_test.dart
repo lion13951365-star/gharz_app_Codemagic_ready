@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sandogh_yar/utils/loan_totals.dart';
+import 'package:sandogh_yar/utils/formatters.dart';
 
 void main() {
   test('sums current, previous and settled loan principals exactly once', () {
@@ -12,6 +13,16 @@ void main() {
 
     expect(totalMemberLoanPrincipal(loans), 1750000);
     expect(totalMemberLoanOutstanding(loans), 650000);
+  });
+
+  test('calculates four overdue installments from the 25-month repayment plan', () {
+    final overdue = legacyOverdueDueDates(
+      issueDate: DateTime(2024, 12, 8),
+      principal: 50000000,
+      remaining: 11000000,
+      asOf: DateTime(2026, 12, 7),
+    );
+    expect(overdue.length, 4);
   });
 
   test('includes settled historical loans and counts paired schedule rows once', () {
