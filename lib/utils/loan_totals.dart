@@ -59,10 +59,12 @@ int sourceLifetimeLoanTotal(Map payload) {
     final old = oldLoans[i] as Map;
     final principal = sourceLoanNumber(old['principal']);
     final remaining = sourceLoanNumber(old['remaining']);
-    if (remaining == null && principal != null && principal > 0) {
+    // ردیف‌های دارای اصل وام و مانده صفر، وام‌های تسویه‌شده قبلی هستند
+    // و باید در مجموع کل وام عضو محاسبه شوند.
+    if (principal != null && principal > 0) {
       total += principal;
     } else if (remaining != null && remaining != 0) {
-      total += principal != null && principal > 0 ? principal : remaining.abs();
+      total += remaining.abs();
     }
   }
   // مبالغ فایل اصلی بر حسب هزار تومان ثبت شده‌اند.
