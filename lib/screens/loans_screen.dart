@@ -168,6 +168,32 @@ class _LoansScreenState extends State<LoansScreen>{
     final lateRows=<Map<String,Object?>>[];
     DateTime? next;
     if(remaining<=0)return {...loan,'legacy_overdue':lateRows,'next_due':null,'is_legacy':true};
+    final loanLabel=(loan['loan_label']??'').toString();
+    final isMemberMainLoan=loan['member_id']!=null&&
+        (loanLabel.startsWith('وام اصلی')||loanLabel.startsWith('اصلی'));
+    if(isMemberMainLoan&&issue!=null&&principal>0){
+      final overdueDates=legacyOverdueDueDates(
+        issueDate:issue,principal:principal,remaining:remaining,asOf:DateTime.now(),
+      );
+      final installmentAmount=(principal/25).round();
+      for(var i=0;i<overdueDates.length;i++){
+        lateRows.add({
+          'due_date':overdueDates[i].toIso8601String(),
+          'unpaid':installmentAmount,
+          'loan_id':loan['id'],
+          'loan_label':loanLabel,
+          'installment_number':i+1,
+        });
+      }
+      final paidCount=((principal-remaining)~/installmentAmount).clamp(0,25);
+      for(var i=paidCount+1;i<=25;i++){
+        final month=DateTime(issue.year,issue.month+i,1);
+        final last=DateTime(month.year,month.month+1,0).day;
+        final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
+        if(due.isAfter(DateTime.now())){next=due;break;}
+      }
+      return {...loan,'legacy_overdue':lateRows,'next_due':next?.toIso8601String(),'is_legacy':true};
+    }
     var parsedScheduleDates=0;
     final rawSchedule=(loan['schedule_json'] as String?)??'[]';
     try{
