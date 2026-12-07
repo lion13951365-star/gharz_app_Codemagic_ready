@@ -42,6 +42,7 @@ class LegacyFundImporter {
     await db.transaction((tx) async {
       final batchId = await tx.insert('import_batches', {
         'source_key':_sourceKey,
+        'fund_id':fundId,
         'source_name':package['source'] ?? 'صندوق امام حسن مجتبی',
         'imported_at':now.toIso8601String(),
         'member_count':0,
