@@ -649,7 +649,7 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    const markerKey='legacy_settled_member_loans_v8';
+    const markerKey='legacy_settled_member_loans_v9';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
@@ -660,7 +660,9 @@ class LegacyFundImporter {
       for(final sourceRow in sourceRows){
         try{
           final decoded=jsonDecode(sourceRow['cells_json'] as String);
-          if(decoded is! Map||decoded['oldLoans'] is! List||decoded['name']==null){failedSourceRows++;continue;}
+          // این جدول آرشیو علاوه بر اعضا، ردیف صندوق‌های متفرقه و کمک‌ها را هم دارد؛
+          // فقط ردیف‌های واقعی اعضا باید در این تعمیر بررسی شوند.
+          if(decoded is! Map||decoded['oldLoans'] is! List||decoded['name']==null)continue;
           final payload=Map<String,dynamic>.from(decoded);
           final sheet=(payload['sheet']??sourceRow['sheet_name']).toString();
           final displayName=payload['name'].toString().trim();
@@ -717,12 +719,17 @@ class LegacyFundImporter {
             if(principal==null||principal<=0){failedSourceRows++;continue;}
             final sourceRow=(old['row'] as num?)?.toInt()??i+1;
             final label=(old['label']??'وام قبلی').toString();
-            final current=bySourceRow[sourceRow];
+            Map<String,Object?>? current=bySourceRow[sourceRow];
+            // اگر نسخهٔ قبلی ردیف را با شمارهٔ منبع متفاوت ذخیره کرده باشد،
+            // همان وام قبلی را با عنوان دقیق پیدا می‌کنیم تا رکورد تکراری نسازیم.
+            current??=existing.cast<Map<String,Object?>>().where((row)=>
+              (row['loan_label']??'').toString().trim()==label.trim()).firstOrNull;
             if(current!=null){
               await tx.update('legacy_loan_records',{
                 'loan_label':label,'principal':principal*_multiplier,'remaining':0,
-                'record_kind':'legacy_settled','schedule_json':'[]',
+                'record_kind':'legacy_settled','schedule_json':'[]','source_row':sourceRow,
               },where:'id=?',whereArgs:[current['id']]);
+              bySourceRow[sourceRow]=current;
             }else{
               final id=await tx.insert('legacy_loan_records',{
                 'fund_id':fundId,'member_id':memberId,'borrower_name':cleanName,
