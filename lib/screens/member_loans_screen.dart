@@ -252,7 +252,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
       final principal=_int(row['principal']),remaining=_int(row['remaining']??row['principal']);
       final isMainLoan=(row['loan_label']?.toString().startsWith('وام اصلی')??false)||
           (row['loan_label']?.toString().startsWith('اصلی')??false);
-      if(isMainLoan||_legacySchedule(row).isEmpty){
+      if(row['record_kind']!='legacy_settled'&&(isMainLoan||_legacySchedule(row).isEmpty)){
         final sourceSchedule=await _findImportedSchedule(db,row);
         if(sourceSchedule!=null&&sourceSchedule.isNotEmpty){
           final encoded=jsonEncode(sourceSchedule);
@@ -261,8 +261,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         }
       }
       // وام‌های اصلی باید جدول واقعی خودشان را از فایل منبع بازیابی کنند؛ برایشان قسط ساختگی نساز.
-      if(_legacySchedule(row).isEmpty&&principal>0&&
-          !(row['loan_label']?.toString().startsWith('وام اصلی')??false)){
+      if(row['record_kind']!='legacy_settled'&&_legacySchedule(row).isEmpty&&principal>0&&
+          !(row['loan_label']?.toString().startsWith('وام اصلی')??false)&&
+          !(row['loan_label']?.toString().startsWith('اصلی')??false)){
         final issue=parseLegacyDate(row['issued_at_raw']?.toString());
         if(issue!=null){
           final month=DateTime(issue.year,issue.month+1,1);final last=DateTime(month.year,month.month+1,0).day;final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
@@ -362,7 +363,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final remaining = _int(loan['remaining']);
     final issue = isLegacy ? loan['issued_at_raw'] : loan['issued_at'];
     final schedule = isLegacy ? _legacySchedule(loan) : (loan['installments'] as List).cast<Map<String,Object?>>();
-    final late = schedule.where((r){final due=_legacyDate(r['due_date']);return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
+    final late = _lateCount(loan);
     return Card(
       margin:const EdgeInsets.only(bottom:16),
       child:Padding(
