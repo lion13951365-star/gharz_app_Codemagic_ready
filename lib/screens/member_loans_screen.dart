@@ -378,7 +378,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               CircleAvatar(backgroundColor:const Color(0xFFE2F2EF),child:Text(faDigits('${index+1}'),style:const TextStyle(color:Color(0xFF147D72),fontWeight:FontWeight.bold))),
               const SizedBox(width:10),
               Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),
-              if(remaining==0)IconButton(
+              if(remaining==0&&loan['record_kind']!='legacy_settled'&&!(loan['history_type']!='legacy'&&loan['status']=='closed'))IconButton(
                 tooltip:'انتقال به وام‌های تسویه‌شده',
                 icon:const Icon(Icons.move_to_inbox_outlined,color:Colors.teal),
                 onPressed:()=>_transferZeroBalance(loan),
