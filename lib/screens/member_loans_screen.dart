@@ -206,18 +206,14 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         if(wantedSheet.isNotEmpty&&sheet!=wantedSheet)continue;
         final schedules=payload['loanSchedules'] as List;
         Map? matched;
-        // شماره وام اصلی در عنوان، از تطبیق ردیف/مبلغ قابل‌اتکاتر است؛
-        // به‌خصوص وقتی چند وام مبلغ یا مانده یکسان دارند.
-        if(preferredIndex!=null&&preferredIndex>=0&&preferredIndex<schedules.length&&schedules[preferredIndex] is Map){
-          matched=Map<String,dynamic>.from(schedules[preferredIndex] as Map);
-        }
-        if(matched==null){
-          for(var i=0;i<schedules.length;i++){
-            final raw=schedules[i];if(raw is! Map)continue;
-            final candidate=Map<String,dynamic>.from(raw);
-            final start=(candidate['startRow'] as num?)?.toInt()??i+1;
-            if(start==wantedRow){matched=candidate;break;}
-          }
+        // ابتدا ردیف دقیق جدول را مبنا قرار می‌دهیم؛ شماره وام فقط جایگزین است.
+        final matchedIndex=importedMainLoanScheduleIndex(
+          loanLabel:label,
+          sourceRow:wantedRow,
+          schedules:schedules,
+        );
+        if(matchedIndex!=null&&schedules[matchedIndex] is Map){
+          matched=Map<String,dynamic>.from(schedules[matchedIndex] as Map);
         }
         if(matched==null&&preferredIndex==null){
           for(final raw in schedules){
