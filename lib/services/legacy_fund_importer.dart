@@ -641,7 +641,7 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    const markerKey='legacy_settled_member_loans_v1';
+    const markerKey='legacy_settled_member_loans_v2';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
