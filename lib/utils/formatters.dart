@@ -75,3 +75,33 @@ List<DateTime> legacyOverdueDueDates({required DateTime issueDate,required int p
   }
   return overdue;
 }
+/// برنامه محاسباتی ۲۵ قسط ماهانه برای وام‌های اصلی قدیمی که جدول معتبر ندارند.
+List<Map<String,dynamic>> buildLegacy25InstallmentSchedule({
+  required DateTime issueDate,
+  required int principal,
+  required int remaining,
+}) {
+  if(principal<=0||remaining<0||remaining>principal)return <Map<String,dynamic>>[];
+  final base=principal~/25;
+  final extra=principal%25;
+  var paidTotal=(principal-remaining).clamp(0,principal);
+  final rows=<Map<String,dynamic>>[];
+  for(var i=0;i<25;i++){
+    final month=DateTime(issueDate.year,issueDate.month+i+1,1);
+    final last=DateTime(month.year,month.month+1,0).day;
+    final due=DateTime(month.year,month.month,issueDate.day>last?last:issueDate.day);
+    final amount=base+(i==24?extra:0);
+    final paid=paidTotal>=amount?amount:paidTotal;
+    paidTotal-=paid;
+    rows.add({
+      'label':'قسط ${i+1}',
+      'amount':amount,
+      'due':due.toIso8601String(),
+      'paid':'',
+      'paid_amount':paid,
+      'unit':'toman',
+      'synthetic_25':true,
+    });
+  }
+  return rows;
+}
