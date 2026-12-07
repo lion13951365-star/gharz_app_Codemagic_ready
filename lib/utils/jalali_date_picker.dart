@@ -4,8 +4,8 @@ import 'package:shamsi_date/shamsi_date.dart';
 import 'formatters.dart';
 
 /// انتخاب‌گر تقویم شمسی؛ مقدار خروجی DateTime میلادی متناظر با روز انتخاب‌شده است.
-Future<DateTime?> showJalaliDatePicker(
-  BuildContext context, {
+Future<DateTime?> showJalaliDatePicker({
+  required BuildContext context,
   DateTime? initialDate,
   DateTime? firstDate,
   DateTime? lastDate,
