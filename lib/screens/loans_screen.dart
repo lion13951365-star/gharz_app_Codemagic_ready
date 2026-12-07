@@ -254,14 +254,19 @@ class _LoansScreenState extends State<LoansScreen>{
       out.add({...loan,'installments':installments,'remaining':remaining,'next_due':unpaid.isEmpty?null:unpaid.first['due_date'],'is_legacy':false});
     }
 
-    final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous']);
+    final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous','legacy_settled']);
     final rawMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy').toList();
+    final settledMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy_settled').toList();
     final memberRowsWithLoans=<int>{for(final row in rawMemberRows)(row['member_id'] as num).toInt()};
     for(final raw in oldRows.where((row)=>row['member_id']==null)){final prepared=await _ensureLegacySchedule(db,raw);out.add(_decorateLegacy(prepared));}
     for(final raw in rawMemberRows){
       final prepared=await _ensureLegacySchedule(db,raw);
       final memberId=(raw['member_id'] as num).toInt();final member=memberById[memberId];
       out.add({..._decorateLegacy(prepared),'member_name':member?['name']??raw['member_name']??raw['borrower_name'],'group_id':member?['group_id'],'group_name':member==null?'بدون گروه':groupNames[(member['group_id'] as num?)?.toInt()]??'بدون گروه','group_color':member?['group_color']});
+    }
+    for(final raw in settledMemberRows){
+      final memberId=(raw['member_id'] as num).toInt();final member=memberById[memberId];
+      out.add({..._decorateLegacy(raw),'member_name':member?['name']??raw['member_name']??raw['borrower_name'],'group_id':member?['group_id'],'group_name':member==null?'بدون گروه':groupNames[(member['group_id'] as num?)?.toInt()]??'بدون گروه','group_color':member?['group_color']});
     }
     final canonical=await AppDatabase.instance.memberOutstandingLegacyLoans(widget.fundId);
     for(final summary in canonical.where((row)=>row['is_summary']==true)){
@@ -285,7 +290,7 @@ class _LoansScreenState extends State<LoansScreen>{
       final remaining=installments.fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()).clamp(0,1<<60).toInt());
       all.add({...current,'installments':installments,'remaining':remaining,'history_type':'app'});
     }
-    final legacyRows=await db.query('legacy_loan_records',where:"fund_id=? AND member_id=? AND record_kind='legacy'",whereArgs:[widget.fundId,memberId],orderBy:'source_sheet,source_row');
+    final legacyRows=await db.query('legacy_loan_records',where:"fund_id=? AND member_id=? AND record_kind IN ('legacy','legacy_settled')",whereArgs:[widget.fundId,memberId],orderBy:'source_sheet,source_row');
     all.addAll(legacyRows.map((row)=>{..._decorateLegacy(row),'history_type':'legacy'}));
     if(!mounted)return;
     await Navigator.push(context,MaterialPageRoute(builder:(_)=>MemberLoansScreen(
