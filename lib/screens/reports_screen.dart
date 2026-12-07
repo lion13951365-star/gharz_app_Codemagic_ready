@@ -130,8 +130,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   int _legacyLateInstallmentCount(Map<String,Object?> loan, DateTime cutoffExclusive) {
-    final currentRemaining=(loan['remaining'] as num?)?.toInt()??0;
-    if(currentRemaining<=0)return 0;
+    // اگر جدول اقساط موجود است، معوقات را از خود اقساط می‌خوانیم؛
+    // ماندهٔ تجمیعی صفر نباید معوقهٔ ثبت‌شده در جدول را پنهان کند.
     final rawSchedule = (loan['schedule_json'] as String?) ?? '[]';
     var parsedDueDates = 0;
     var lateCount = 0;
