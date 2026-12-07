@@ -641,7 +641,7 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    const markerKey='legacy_settled_member_loans_v3';
+    const markerKey='legacy_settled_member_loans_v4';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
@@ -688,7 +688,7 @@ class LegacyFundImporter {
           for(var i=0;i<oldLoans.length;i++){
             if(mainRows.contains(i)||oldLoans[i] is! Map)continue;
             final old=oldLoans[i] as Map;
-            final principal=_number(old['principal']);
+            final principal=_number(old['principal']??old['amount']??old['loan_amount']??old['value']);
             final remaining=_number(old['remaining']);
             if(principal==null||principal<=0||(remaining!=null&&remaining!=0))continue;
             final sourceRow=(old['row'] as num?)?.toInt()??i+1;
