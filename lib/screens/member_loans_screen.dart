@@ -170,7 +170,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         final amount=_legacyRawAmount(raw['amount']??raw['installment_amount']??raw['value'])*(raw['unit']=='toman'?1:1000);
         if(amount<=0||_legacyDate(due)==null)continue;
         final savedPaid=(raw['paid_amount'] as num?)?.toInt();
-        final paidAmount=(savedPaid??(paid==null?0:amount)).clamp(0,amount);
+        final paidDate=paid is Map?(paid['date']??paid['cached']):paid;
+        final hasPaidDate=paidDate!=null&&paidDate.toString().trim().isNotEmpty;
+        final paidAmount=(savedPaid??(hasPaidDate?amount:0)).clamp(0,amount);
         rows.add({'legacy_index':i,'due_date':due,'amount':amount,'paid_amount':paidAmount,'paid_at':paid});
       }
       return rows;
@@ -181,7 +183,10 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
     if(batches.isEmpty)return null;
     final sourceRows=await db.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
-    final wantedName=normalizeLoanMemberName(widget.memberName);
+    String cleanName(String value)=>normalizeLoanMemberName(
+      value.replaceAll(RegExp(r'\s*\(\s*\d+\s*سهم\s*\)'), '').trim(),
+    );
+    final wantedName=cleanName(widget.memberName);
     final wantedSheet=(loan['source_sheet']??'').toString();
     final wantedRow=_int(loan['source_row']);
     final wantedPrincipal=_int(loan['principal']);
@@ -195,7 +200,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         final decoded=jsonDecode(source['cells_json'] as String);
         if(decoded is! Map||decoded['loanSchedules'] is! List||decoded['name']==null)continue;
         final payload=Map<String,dynamic>.from(decoded);
-        if(normalizeLoanMemberName(payload['name'].toString())!=wantedName)continue;
+        if(cleanName(payload['name'].toString())!=wantedName)continue;
         final sheet=(payload['sheet']??source['sheet_name']).toString();
         if(wantedSheet.isNotEmpty&&sheet!=wantedSheet)continue;
         final schedules=payload['loanSchedules'] as List;
