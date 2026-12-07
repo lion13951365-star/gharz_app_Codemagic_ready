@@ -715,7 +715,6 @@ class LegacyFundImporter {
     final loanModelMarker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_member_loan_model_v1'],limit:1);
     if (loanModelMarker.isEmpty) await _repairImportedMemberLoans(db,fundId);
     await _normalizeImportedMemberLoanAmounts(db,fundId);
-    await _repairSettledHistoricalLoans(db,fundId);
     final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v6'],limit:1);
     if (marker.isNotEmpty) return;
     await db.transaction((tx) async {
@@ -833,6 +832,8 @@ class LegacyFundImporter {
       }
       await tx.insert('app_settings',{'key':'legacy_import_repair_v6','value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
     });
+    // بعد از اصلاحات قدیمی نوع رکوردها را تثبیت می‌کنیم تا وام‌های تسویه‌شده دوباره فعال نشوند.
+    await _repairSettledHistoricalLoans(db,fundId);
   }
 
 
