@@ -192,10 +192,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final wantedPrincipal=_int(loan['principal']);
     final wantedRemaining=_int(loan['remaining']);
     final label=(loan['loan_label']??'').toString();
-    final labelDigits=RegExp(r'\d+').allMatches(label).toList();
-    final parsedLabelNumber=labelDigits.isEmpty?null:int.tryParse(labelDigits.last.group(0)!);
+    final parsedLabelNumber=_parseAmount(label);
     final isMainLoan=label.startsWith('وام اصلی')||label.startsWith('اصلی');
-    final preferredIndex=isMainLoan?(parsedLabelNumber==null?0:parsedLabelNumber-1):null;
+    final preferredIndex=isMainLoan?(parsedLabelNumber<=0?0:parsedLabelNumber-1):null;
     for(final source in sourceRows){
       try{
         final decoded=jsonDecode(source['cells_json'] as String);
