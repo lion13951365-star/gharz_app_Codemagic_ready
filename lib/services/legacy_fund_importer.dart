@@ -210,9 +210,11 @@ class LegacyFundImporter {
           final principal = _number(l['principal']);
           final remaining = _number(l['remaining']);
           if (principal == null || principal <= 0) continue;
-          final settled = remaining == null || remaining == 0;
+          final historicalLabel=(l['label']??'').toString();
+          final isPreviousLoan=historicalLabel.contains('قبلی')||historicalLabel.toLowerCase().contains('previous');
+          final settled = isPreviousLoan || remaining == null || remaining == 0;
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,
-            l['label']?.toString() ?? 'وام قبلی',
+            historicalLabel.isEmpty?'وام قبلی':historicalLabel,
             principal*_multiplier,
             settled ? 0 : remaining*_multiplier,'',sheet,(l['row'] as num).toInt(),
             settled ? 'legacy_settled' : 'legacy',const []);
@@ -641,7 +643,7 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    const markerKey='legacy_settled_member_loans_v5';
+    const markerKey='legacy_settled_member_loans_v6';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
@@ -692,8 +694,9 @@ class LegacyFundImporter {
             final principal=_number(old['principal']??old['amount']??old['loan_amount']??old['value']);
             final remaining=_number(old['remaining']);
             final oldLabel=(old['label']??'').toString();
-            if((oldLabel.contains('قبلی')||oldLabel.toLowerCase().contains('previous'))&&(principal==null||principal<=0)){failedSourceRows++;continue;}
-            if(principal==null||principal<=0||(remaining!=null&&remaining!=0))continue;
+            final isPreviousLoan=oldLabel.contains('قبلی')||oldLabel.toLowerCase().contains('previous');
+            if(isPreviousLoan&&(principal==null||principal<=0)){failedSourceRows++;continue;}
+            if(principal==null||principal<=0||(!isPreviousLoan&&remaining!=null&&remaining!=0))continue;
             final sourceRow=(old['row'] as num?)?.toInt()??i+1;
             final label=(old['label']??'وام قبلی').toString();
             final current=bySourceRow[sourceRow];
