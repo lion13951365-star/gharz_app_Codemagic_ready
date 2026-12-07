@@ -183,7 +183,7 @@ class _LoansScreenState extends State<LoansScreen>{
           'unpaid':installmentAmount,
           'loan_id':loan['id'],
           'loan_label':loanLabel,
-          'installment_number':i+1,
+          'installment_number':(overdueDates[i].year-issue.year)*12+overdueDates[i].month-issue.month,
         });
       }
       final paidCount=((principal-remaining)~/installmentAmount).clamp(0,25);
