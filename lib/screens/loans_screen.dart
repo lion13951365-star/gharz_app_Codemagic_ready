@@ -314,7 +314,7 @@ class _LoansScreenState extends State<LoansScreen>{
       leading:const Icon(Icons.account_balance_wallet,color:Colors.green),
       title:Text(showMember?' ${l['member_name']} • وام شماره ${l['id']}':'وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),
       subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\nمعوق: ${faDigits(overdue.toString())} قسط • سررسید بعدی: ${next==null?'—':jalali(next)}'),
-      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleCurrentLoan(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'settle',child:Text('تسویه وام'))]),
+      trailing:remaining==0?PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleCurrentLoan(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'settle',child:Text('انتقال به وام‌های تسویه‌شده'))]):null,
       onTap:()=>openMemberLoans(l),
     ));
   }
@@ -407,7 +407,7 @@ class _LoansScreenState extends State<LoansScreen>{
         leading:const Icon(Icons.history,color:Colors.teal),
         title:Text('${l['member_name']??l['borrower_name']??'عضو'} • ${l['loan_label']??'وام قبلی'}',style:const TextStyle(fontWeight:FontWeight.bold)),
         subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\n${date==null?'تاریخ ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),
-        trailing:PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleLegacy(l);if(v=='open')openMemberLoans(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'open',child:Text('مشاهده جزئیات')),PopupMenuItem(value:'settle',child:Text('تسویه وام'))]),
+        trailing:PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleLegacy(l);if(v=='open')openMemberLoans(l);},itemBuilder:(_)=>[const PopupMenuItem(value:'open',child:Text('مشاهده جزئیات')),if(remaining==0)const PopupMenuItem(value:'settle',child:Text('انتقال به وام‌های تسویه‌شده'))]),
         onTap:()=>openMemberLoans(l),
       ));
     }
