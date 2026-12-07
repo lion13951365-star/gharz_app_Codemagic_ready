@@ -28,9 +28,9 @@ void main() {
   test('includes settled historical loans and counts paired schedule rows once', () {
     final source = <String, Object?>{
       'oldLoans': [
-        {'principal': 500, 'remaining': null},
-        {'principal': 200, 'remaining': 100},
-        {'principal': 300, 'remaining': 0},
+        {'label': 'وام قبلی ۱', 'principal': 500, 'remaining': 0},
+        {'label': 'اصلی ۱', 'principal': 200, 'remaining': 100},
+        {'label': 'وام قبلی ۲', 'principal': 300, 'remaining': 0},
       ],
       'loanSchedules': [
         {'principal': 200, 'remaining': 100},
