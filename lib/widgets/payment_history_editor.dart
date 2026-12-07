@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 
 class PaymentHistoryEditor extends StatefulWidget {
   final String title;
@@ -41,7 +42,7 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
     const Text('ثبت واریزی جدید',style:TextStyle(fontWeight:FontWeight.w600)),
     ...drafts.asMap().entries.map((entry){final index=entry.key,draft=entry.value;return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
-      Expanded(flex:2,child:OutlinedButton(style:OutlinedButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.symmetric(horizontal:8,vertical:14)),onPressed:draft.saving?null:()async{final picked=await showDatePicker(context:context,initialDate:draft.date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null&&mounted)setState(()=>draft.date=picked);},child:Text(jalali(draft.date),maxLines:1,softWrap:false))),
+      Expanded(flex:2,child:OutlinedButton(style:OutlinedButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.symmetric(horizontal:8,vertical:14)),onPressed:draft.saving?null:()async{final picked=await showJalaliDatePicker(context:context,initialDate:draft.date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null&&mounted)setState(()=>draft.date=picked);},child:Text(jalali(draft.date),maxLines:1,softWrap:false))),
       const SizedBox(width:6),Expanded(flex:3,child:TextField(controller:draft.amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(isDense:true,labelText:'مبلغ (${widget.currency})',border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:Colors.blueGrey.shade200)),contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:13)))),
       IconButton(tooltip:'ثبت این واریزی',onPressed:draft.saving?null:()=>_save(draft),icon:draft.saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.check_circle_outline)),
       if(drafts.length>1)IconButton(tooltip:'حذف ردیف',onPressed:()=>setState(()=>drafts.removeAt(index).dispose()),icon:const Icon(Icons.remove_circle_outline)),
