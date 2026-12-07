@@ -194,7 +194,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     final label=(loan['loan_label']??'').toString();
     final labelDigits=RegExp(r'\d+').allMatches(label).toList();
     final parsedLabelNumber=labelDigits.isEmpty?null:int.tryParse(labelDigits.last.group(0)!);
-    final preferredIndex=label.startsWith('وام اصلی')&&parsedLabelNumber!=null?parsedLabelNumber-1:null;
+    final isMainLoan=label.startsWith('وام اصلی')||label.startsWith('اصلی');
+    final preferredIndex=isMainLoan?(parsedLabelNumber==null?0:parsedLabelNumber-1):null;
     for(final source in sourceRows){
       try{
         final decoded=jsonDecode(source['cells_json'] as String);
@@ -249,7 +250,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     for(final source in oldRows){
       final row=Map<String,Object?>.from(source);final id=(row['id'] as num).toInt();
       final principal=_int(row['principal']),remaining=_int(row['remaining']??row['principal']);
-      if(_legacySchedule(row).isEmpty){
+      final isMainLoan=(row['loan_label']?.toString().startsWith('وام اصلی')??false)||
+          (row['loan_label']?.toString().startsWith('اصلی')??false);
+      if(isMainLoan||_legacySchedule(row).isEmpty){
         final sourceSchedule=await _findImportedSchedule(db,row);
         if(sourceSchedule!=null&&sourceSchedule.isNotEmpty){
           final encoded=jsonEncode(sourceSchedule);
@@ -298,11 +301,17 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
 
   int _lateCount(Map<String,Object?> loan) {
     final isLegacy=loan['history_type']=='legacy';
+    final issue=parseLegacyDate((isLegacy?loan['issued_at_raw']:loan['issued_at'])?.toString());
+    final label=(loan['loan_label']??'').toString();
+    final isMainLegacy=isLegacy&&(label.startsWith('وام اصلی')||label.startsWith('اصلی'));
+    if(isMainLegacy&&issue!=null){
+      return legacyOverdueDueDates(issueDate:issue,principal:_int(loan['principal']),
+        remaining:_int(loan['remaining']),asOf:DateTime.now()).length;
+    }
     if(isLegacy){
       final rows=_legacySchedule(loan);
       if(rows.isNotEmpty)return rows.where((r){final due=_legacyDate(r['due_date']);return due!=null&&due.isBefore(DateTime.now())&&_int(r['paid_amount'])<_int(r['amount']);}).length;
     }
-    final issue=parseLegacyDate((isLegacy?loan['issued_at_raw']:loan['issued_at'])?.toString());
     final principal=_int(loan['principal']);
     final remaining=_int(loan['remaining']);
     if(issue==null||principal<=0)return 0;
@@ -450,7 +459,14 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                 padding:EdgeInsets.only(bottom:12),
                 child:Text('برای مشاهده جزئیات و ویرایش هر وام، خلاصه همان وام را انتخاب کنید.',style:TextStyle(color:Colors.blueGrey)),
               ),
-              ...loans.asMap().entries.map((entry)=>_loanSummaryCard(entry.value,entry.key)),
+              ...loans.where((loan)=>loan['record_kind']!='legacy_settled').toList()
+                  .asMap().entries.map((entry)=>_loanSummaryCard(entry.value,entry.key)),
+              if(loans.any((loan)=>loan['record_kind']=='legacy_settled'))...[
+                const Padding(padding:EdgeInsets.only(top:10,bottom:8),
+                  child:Text('وام‌های تسویه‌شده قبلی',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))),
+                ...loans.where((loan)=>loan['record_kind']=='legacy_settled').toList()
+                    .asMap().entries.map((entry)=>_loanSummaryCard(entry.value,entry.key)),
+              ],
             ],
           ),
     );
