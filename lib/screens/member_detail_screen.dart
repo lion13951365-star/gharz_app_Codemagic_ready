@@ -63,7 +63,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final outstandingLoans = allLoans.where((loan)=>((loan['remaining'] as num?)?.toInt()??0)>0).toList();
         // اصل وام‌های جاری و همه سوابق قبلی، حتی وام‌های تسویه‌شده.
         final sourceLifetimeTotal = data['sourceLifetimeTotal'] as int?;
-        final totalLoanPrincipal = sourceLifetimeTotal == null
+        final calculatedTotalLoanPrincipal = sourceLifetimeTotal == null
             ? totalMemberLoanPrincipal(allLoans)
             : sourceLifetimeTotal + loans.fold<int>(
                 0, (sum, loan) => sum + ((loan['principal'] as num?)?.toInt() ?? 0),
@@ -75,11 +75,11 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         ).fold<int>(0,(sum,loan)=>sum+((loan['principal'] as num?)?.toInt()??0));
         final sourceSettledPrevious=(data['sourceSettledPreviousTotal'] as int?)??0;
         final settledPreviousTotal=storedSettledPrevious>sourceSettledPrevious?storedSettledPrevious:sourceSettledPrevious;
-        final settledLoanPrincipal=(
-          totalLoanPrincipal-activeLoanPrincipal>settledPreviousTotal
-            ? totalLoanPrincipal-activeLoanPrincipal
-            : settledPreviousTotal
-        ).clamp(0,1<<60).toInt();
+        final totalLoanPrincipal=calculatedTotalLoanPrincipal>(activeLoanPrincipal+settledPreviousTotal)
+            ? calculatedTotalLoanPrincipal
+            : activeLoanPrincipal+settledPreviousTotal;
+        final settledLoanPrincipal=(totalLoanPrincipal-activeLoanPrincipal)
+            .clamp(0,1<<60).toInt();
         final lateInstallments=(data['lateInstallments'] as int?)??0;
         
         return Scaffold(
@@ -214,7 +214,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           final payload = jsonDecode(sourceRow['cells_json'] as String);
           if (payload is! Map || payload['name'] == null || payload['summary'] is! Map) continue;
           final payloadName=payload['name'].toString()
-              .replaceAll(RegExp(r'\\s*\\(\\s*\\d+\\s*سهم\\s*\\)'), '').trim();
+              .replaceAll(RegExp(r'\s*\(\s*\d+\s*سهم\s*\)'), '').trim();
           if (normalizeLoanMemberName(payloadName) ==
               normalizeLoanMemberName(member['name'] as String)) {
             final source=Map.from(payload);
