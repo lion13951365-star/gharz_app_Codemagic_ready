@@ -370,6 +370,15 @@ class LegacyFundImporter {
     return null;
   }
 
+  String _normalizeLoanLabel(dynamic raw) {
+    return _digits((raw??'').toString())
+      .replaceAll('‌','')
+      .replaceAll(' ','')
+      .replaceAll('ك','ک')
+      .replaceAll('ي','ی')
+      .toLowerCase();
+  }
+
   bool _isPreviousLoanOneOrTwo(dynamic rawLabel) {
     final label=_digits((rawLabel??'').toString()).replaceAll('‌',' ').trim().toLowerCase();
     return RegExp(r'(?:وام\s*)?قبلی\s*(?:شماره\s*)?([12])(?:\D|$)').hasMatch(label) ||
@@ -649,7 +658,7 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    const markerKey='legacy_settled_member_loans_v9';
+    const markerKey='legacy_settled_member_loans_v10';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
@@ -720,11 +729,16 @@ class LegacyFundImporter {
             final sourceRow=(old['row'] as num?)?.toInt()??i+1;
             final label=(old['label']??'وام قبلی').toString();
             Map<String,Object?>? current=bySourceRow[sourceRow];
-            // اگر نسخهٔ قبلی ردیف را با شمارهٔ منبع متفاوت ذخیره کرده باشد،
-            // همان وام قبلی را با عنوان دقیق پیدا می‌کنیم تا رکورد تکراری نسازیم.
+            // شماره ردیف منبع ممکن است در نسخه‌های قبلی تکراری/جابجا ذخیره شده باشد.
+            // فقط وقتی عنوان هم یکی است همان رکورد را به‌روزرسانی می‌کنیم؛
+            // در غیر این صورت رکورد وام قبلی ۱ نباید روی وام قبلی ۲ یا وام دیگری نوشته شود.
+            if(current!=null&&_normalizeLoanLabel(current['loan_label'])!=_normalizeLoanLabel(label)){
+              current=null;
+            }
             if(current==null){
+              final wantedLabel=_normalizeLoanLabel(label);
               for(final candidate in existing){
-                if((candidate['loan_label']??'').toString().trim()==label.trim()){
+                if(_normalizeLoanLabel(candidate['loan_label'])==wantedLabel){
                   current=candidate;
                   break;
                 }
