@@ -125,7 +125,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   DateTime? _reportDate(dynamic value) {
-    if (value is Map && value['date'] != null) return parseLegacyDate(value['date'].toString());
+    if (value is Map) {
+      final raw = value['date'] ?? value['cached'] ?? value['value'];
+      return raw == null ? null : parseLegacyDate(raw.toString());
+    }
     return parseLegacyDate(value?.toString());
   }
 
