@@ -260,7 +260,22 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           row['schedule_json']=encoded;
         }
       }
-      // وام‌های اصلی باید جدول واقعی خودشان را از فایل منبع بازیابی کنند؛ برایشان قسط ساختگی نساز.
+      final mainOrdinal=mainLoanOrdinal((row['loan_label']??'').toString());
+      if(row['record_kind']!='legacy_settled'&&(mainOrdinal==2||mainOrdinal==3)&&principal>0){
+        final issue=parseLegacyDate(row['issued_at_raw']?.toString());
+        if(issue!=null){
+          var decoded=<dynamic>[];
+          try{final value=jsonDecode((row['schedule_json'] as String?)??'[]');if(value is List)decoded=value;}catch(_){}
+          final alreadySynthetic=decoded.length==25&&decoded.every((item)=>item is Map&&item['synthetic_25']==true);
+          if(!alreadySynthetic){
+            final generated=buildLegacy25InstallmentSchedule(issueDate:issue,principal:principal,remaining:remaining);
+            final encoded=jsonEncode(generated);
+            await db.update('legacy_loan_records',{'schedule_json':encoded},where:'id=?',whereArgs:[id]);
+            row['schedule_json']=encoded;
+          }
+        }
+      }
+      // برای وام‌های اصلی ۲ و ۳ در صورت نبود برنامه معتبر، جدول محاسباتی ۲۵ قسطی ذخیره می‌شود.
       if(row['record_kind']!='legacy_settled'&&_legacySchedule(row).isEmpty&&principal>0&&
           !(row['loan_label']?.toString().startsWith('وام اصلی')??false)&&
           !(row['loan_label']?.toString().startsWith('اصلی')??false)){
