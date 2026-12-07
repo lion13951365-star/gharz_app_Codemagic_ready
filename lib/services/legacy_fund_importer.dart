@@ -711,7 +711,6 @@ class LegacyFundImporter {
             if(mainRows.contains(i)||oldLoans[i] is! Map)continue;
             final old=oldLoans[i] as Map;
             final principal=_number(old['principal']??old['amount']??old['loan_amount']??old['value']);
-            final remaining=_number(old['remaining']);
             final oldLabel=(old['label']??'').toString();
             // فقط دو ردیف مشخص «وام قبلی ۱» و «وام قبلی ۲» باید به سوابق تسویه‌شده منتقل شوند.
             if(!_isPreviousLoanOneOrTwo(oldLabel))continue;
