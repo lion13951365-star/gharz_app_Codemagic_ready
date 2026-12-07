@@ -632,26 +632,6 @@ Future<void> payManagedLegacyInstallment(int id,int installmentIndex,int amount,
   await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'installment_payment','details':'installment:${installmentIndex+1} • amount:$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
  });
 }
-Future<void> transferMemberLoanToSettled(int id,{required bool legacy})async{
- final d=await database;
- await d.transaction((tx)async{
-  if(legacy){
-   final rows=await tx.query('legacy_loan_records',where:"id=? AND member_id IS NOT NULL AND record_kind IN ('legacy','legacy_settled')",whereArgs:[id],limit:1);
-   if(rows.isEmpty)throw StateError('وام عضو پیدا نشد.');
-   final loan=rows.first;
-   if(loan['record_kind']!='legacy_settled'){
-    await tx.update('legacy_loan_records',{'record_kind':'legacy_settled'},where:'id=?',whereArgs:[id]);
-   }
-   await tx.insert('audit_log',{'entity':'member_legacy_loan','entity_id':id,'action':'transfer_to_settled_without_payment','details':'remaining:${loan['remaining']??0}; no payment transaction created','created_at':DateTime.now().toIso8601String()});
-  }else{
-   final rows=await tx.query('loans',where:'id=? AND member_id IS NOT NULL',whereArgs:[id],limit:1);
-   if(rows.isEmpty)throw StateError('وام عضو پیدا نشد.');
-   await tx.update('loans',{'status':'settled_without_payment'},where:'id=?',whereArgs:[id]);
-   await tx.insert('audit_log',{'entity':'loan','entity_id':id,'action':'transfer_to_settled_without_payment','details':'No payment transaction created; installments and balances preserved','created_at':DateTime.now().toIso8601String()});
-  }
- });
-}
-
 Future<void> settleLegacyLoan(int id,DateTime date,{int? accountId})async{
  final d=await database;
  await d.transaction((tx)async{

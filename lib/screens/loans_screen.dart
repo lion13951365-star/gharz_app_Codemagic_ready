@@ -32,8 +32,8 @@ class _LoansScreenState extends State<LoansScreen>{
         final all=s.data??[];
         final current=all.where((x)=>x['is_legacy']!=true).toList();
         final legacy=all.where((x)=>x['is_legacy']==true).toList();
-        final active=<Map<String,Object?>>[...current.where((x)=>!['closed','settled_without_payment'].contains(x['status'])&&(x['remaining'] as int)>0),...legacy.where((x)=>x['member_id']!=null&&x['record_kind']!='legacy_settled'&&((x['remaining'] as num?)?.toInt()??0)>0)];
-        final settledMemberLoans=<Map<String,Object?>>[...current.where((x)=>['closed','settled_without_payment'].contains(x['status'])||(x['remaining'] as int)<=0),...legacy.where((x)=>x['member_id']!=null&&(x['record_kind']=='legacy_settled'||((x['remaining'] as num?)?.toInt()??0)<=0))];
+        final active=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)>0),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)>0)];
+        final settledMemberLoans=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)<=0),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)<=0)];
         active.sort((a,b){final x=_date(a['next_due']?.toString())??_date(a['issued_at']?.toString())??_date(a['issued_at_raw']?.toString());final y=_date(b['next_due']?.toString())??_date(b['issued_at']?.toString())??_date(b['issued_at_raw']?.toString());if(x==null)return y==null?0:1;if(y==null)return -1;return x.compareTo(y);});
         final late=<Map<String,Object?>>[];
         for(final loan in current){
@@ -312,7 +312,7 @@ class _LoansScreenState extends State<LoansScreen>{
       leading:const Icon(Icons.account_balance_wallet,color:Colors.green),
       title:Text(showMember?' ${l['member_name']} • وام شماره ${l['id']}':'وام شماره ${l['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),
       subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\nمعوق: ${faDigits(overdue.toString())} قسط • سررسید بعدی: ${next==null?'—':jalali(next)}'),
-      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleCurrentLoan(l);if(v=='transfer')transferMemberLoanToSettled(l,legacy:false);},itemBuilder:(_)=>const [PopupMenuItem(value:'settle',child:Text('تسویه با دریافت وجه')),PopupMenuItem(value:'transfer',child:Text('انتقال به تسویه‌شده بدون دریافت وجه'))]),
+      trailing:PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleCurrentLoan(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'settle',child:Text('تسویه وام'))]),
       onTap:()=>openMemberLoans(l),
     ));
   }
@@ -405,7 +405,7 @@ class _LoansScreenState extends State<LoansScreen>{
         leading:const Icon(Icons.history,color:Colors.teal),
         title:Text('${l['member_name']??l['borrower_name']??'عضو'} • ${l['loan_label']??'وام قبلی'}',style:const TextStyle(fontWeight:FontWeight.bold)),
         subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\n${date==null?'تاریخ ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),
-        trailing:PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleLegacy(l);if(v=='open')openMemberLoans(l);if(v=='transfer')transferMemberLoanToSettled(l,legacy:true);},itemBuilder:(_)=>const [PopupMenuItem(value:'open',child:Text('مشاهده جزئیات')),PopupMenuItem(value:'settle',child:Text('تسویه با دریافت وجه')),PopupMenuItem(value:'transfer',child:Text('انتقال به تسویه‌شده بدون دریافت وجه'))]),
+        trailing:PopupMenuButton<String>(onSelected:(v){if(v=='settle')settleLegacy(l);if(v=='open')openMemberLoans(l);},itemBuilder:(_)=>const [PopupMenuItem(value:'open',child:Text('مشاهده جزئیات')),PopupMenuItem(value:'settle',child:Text('تسویه وام'))]),
         onTap:()=>openMemberLoans(l),
       ));
     }
@@ -493,20 +493,6 @@ class _LoansScreenState extends State<LoansScreen>{
     final remaining=(loan['remaining'] as num?)?.toInt()??0;
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تسویه کامل وام'),content:Text('با ثبت تسویه، مبلغ مانده ${money(remaining,widget.currency)} به‌عنوان بازپرداخت ثبت و وام از فهرست فعال خارج می‌شود. ادامه می‌دهید؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))]));
     if(ok==true){try{if(remaining>0)await AppDatabase.instance.payLoanAmount(loan['id'] as int,remaining,DateTime.now());if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
-  }
-  Future<void> transferMemberLoanToSettled(Map<String,Object?> loan,{required bool legacy})async{
-    final remaining=(loan['remaining'] as num?)?.toInt()??0;
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
-      title:const Text('انتقال وام به تسویه‌شده'),
-      content:Text('این عملیات فقط وضعیت وام را تغییر می‌دهد؛ هیچ مبلغی به‌عنوان بازپرداخت ثبت نمی‌شود و موجودی یا گردش حساب صندوق تغییر نمی‌کند. مانده ثبت‌شده و سابقه اقساط حفظ می‌شود.\n\nمانده فعلی: ${money(remaining,widget.currency)}\n\nادامه می‌دهید؟'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('انتقال به تسویه‌شده'))],
-    ));
-    if(ok!=true)return;
-    try{
-      await AppDatabase.instance.transferMemberLoanToSettled(loan['id'] as int,legacy:legacy);
-      if(mounted){_refresh();ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('وام بدون ثبت دریافت وجه به بخش تسویه‌شده منتقل شد.')));}
-      widget.onChanged();
-    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('انتقال انجام نشد: $e')));}
   }
   Future<void> settleLegacy(Map<String,Object?> loan)async{
     final remaining=(loan['remaining'] as num?)?.toInt()??0;

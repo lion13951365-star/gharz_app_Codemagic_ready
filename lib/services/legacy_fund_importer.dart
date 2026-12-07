@@ -210,11 +210,9 @@ class LegacyFundImporter {
           final principal = _number(l['principal']);
           final remaining = _number(l['remaining']);
           if (principal == null || principal <= 0) continue;
-          final historicalLabel=(l['label']??'').toString();
-          final isPreviousLoan=historicalLabel.contains('قبلی')||historicalLabel.toLowerCase().contains('previous');
-          final settled = isPreviousLoan || remaining == null || remaining == 0;
+          final settled = _isPreviousLoanOneOrTwo(l['label']) || remaining == null || remaining == 0;
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,
-            historicalLabel.isEmpty?'وام قبلی':historicalLabel,
+            l['label']?.toString() ?? 'وام قبلی',
             principal*_multiplier,
             settled ? 0 : remaining*_multiplier,'',sheet,(l['row'] as num).toInt(),
             settled ? 'legacy_settled' : 'legacy',const []);
@@ -368,6 +366,12 @@ class LegacyFundImporter {
       return int.tryParse(s);
     }
     return null;
+  }
+
+  bool _isPreviousLoanOneOrTwo(dynamic rawLabel) {
+    final label=_digits((rawLabel??'').toString()).replaceAll('‌',' ').trim().toLowerCase();
+    return RegExp(r'(?:وام\s*)?قبلی\s*(?:شماره\s*)?([12])(?:\D|$)').hasMatch(label) ||
+      RegExp(r'previous\s*loan\s*(?:no\.?\s*)?([12])(?:\D|$)').hasMatch(label);
   }
 
   String _digits(String value) {
@@ -643,7 +647,7 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    const markerKey='legacy_settled_member_loans_v6';
+    const markerKey='legacy_settled_member_loans_v7';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
@@ -694,9 +698,9 @@ class LegacyFundImporter {
             final principal=_number(old['principal']??old['amount']??old['loan_amount']??old['value']);
             final remaining=_number(old['remaining']);
             final oldLabel=(old['label']??'').toString();
-            final isPreviousLoan=oldLabel.contains('قبلی')||oldLabel.toLowerCase().contains('previous');
-            if(isPreviousLoan&&(principal==null||principal<=0)){failedSourceRows++;continue;}
-            if(principal==null||principal<=0||(!isPreviousLoan&&remaining!=null&&remaining!=0))continue;
+            // فقط دو ردیف مشخص «وام قبلی ۱» و «وام قبلی ۲» باید به سوابق تسویه‌شده منتقل شوند.
+            if(!_isPreviousLoanOneOrTwo(oldLabel))continue;
+            if(principal==null||principal<=0){failedSourceRows++;continue;}
             final sourceRow=(old['row'] as num?)?.toInt()??i+1;
             final label=(old['label']??'وام قبلی').toString();
             final current=bySourceRow[sourceRow];

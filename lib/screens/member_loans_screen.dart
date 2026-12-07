@@ -130,10 +130,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   late List<Map<String,Object?>> loans;
   String? selectedLoanKey;
   String _loanKey(Map<String,Object?> loan)=>'${loan['history_type']}:${loan['id']}';
-  bool _isSettledLoan(Map<String,Object?> loan){
-    if(loan['history_type']=='legacy')return loan['record_kind']=='legacy_settled';
-    return ['closed','settled_without_payment'].contains(loan['status']);
-  }
 
   @override
   void initState() {
@@ -479,12 +475,12 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                 padding:EdgeInsets.only(bottom:12),
                 child:Text('برای مشاهده جزئیات و ویرایش هر وام، خلاصه همان وام را انتخاب کنید.',style:TextStyle(color:Colors.blueGrey)),
               ),
-              ...loans.where((loan)=>!_isSettledLoan(loan)).toList()
+              ...loans.where((loan)=>loan['record_kind']!='legacy_settled').toList()
                   .asMap().entries.map((entry)=>_loanSummaryCard(entry.value,entry.key)),
-              if(loans.any(_isSettledLoan))...[
+              if(loans.any((loan)=>loan['record_kind']=='legacy_settled'))...[
                 const Padding(padding:EdgeInsets.only(top:10,bottom:8),
-                  child:Text('وام‌های تسویه‌شده',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))),
-                ...loans.where(_isSettledLoan).toList()
+                  child:Text('وام‌های تسویه‌شده قبلی',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))),
+                ...loans.where((loan)=>loan['record_kind']=='legacy_settled').toList()
                     .asMap().entries.map((entry)=>_loanSummaryCard(entry.value,entry.key)),
               ],
             ],
