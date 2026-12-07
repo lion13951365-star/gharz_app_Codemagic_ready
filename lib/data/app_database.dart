@@ -601,7 +601,7 @@ Future<void> settleCurrentLoanWithoutPayment(int loanId)async{
   final loans=await tx.query('loans',where:'id=?',whereArgs:[loanId],limit:1);
   if(loans.isEmpty)throw StateError('وام پیدا نشد.');
   final installments=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId]);
-  final remaining=installments.fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()).clamp(0,1<<60));
+  final remaining=installments.fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()).clamp(0,1<<60).toInt());
   if(remaining>0)throw StateError('این وام هنوز مانده دارد؛ برای تسویه باید وجه دریافت شود.');
   await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[loanId]);
   await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'settle_zero_balance','details':'remaining:0; no payment transaction created','created_at':DateTime.now().toIso8601String()});
