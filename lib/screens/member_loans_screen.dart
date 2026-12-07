@@ -30,7 +30,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
   }
   Future<void> _pickLoanDate()async{
     final initial=parseLegacyDate(date.text)??DateTime.tryParse(date.text)??DateTime.now();
-    final picked=await showJalaliDatePicker(context,initialDate:initial);
+    final picked=await showJalaliDatePicker(context:context,initialDate:initial);
     if(picked!=null&&mounted)setState(()=>date.text=jalali(picked));
   }
 
