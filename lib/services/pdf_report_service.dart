@@ -74,7 +74,7 @@ class PdfReportService {
           children: [
             dataCell('${entry.key + 1}', size: rowFontSize),
             ...List.generate(values.length, (i) => dataCell(values[i],
-              bold: columns[i]['key'] == 'memberName', size: rowFontSize)),
+              bold: columns[i]['key'] == 'memberName', size: columns[i]['key'] == 'memberName' ? rowFontSize : rowFontSize + 2)),
           ],
         );
       }),
