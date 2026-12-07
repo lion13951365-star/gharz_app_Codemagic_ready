@@ -130,8 +130,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   int _legacyLateInstallmentCount(Map<String,Object?> loan, DateTime cutoffExclusive) {
-    // اگر جدول اقساط موجود است، معوقات را از خود اقساط می‌خوانیم؛
-    // ماندهٔ تجمیعی صفر نباید معوقهٔ ثبت‌شده در جدول را پنهان کند.
+    final issue = parseLegacyDate(loan['issued_at_raw'] as String?);
+    final principal = (loan['principal'] as num?)?.toInt() ?? 0;
+    final remaining = (loan['remaining'] as num?)?.toInt() ?? 0;
+    final label = (loan['loan_label'] ?? '').toString();
+    final isMainLegacy = label.startsWith('وام اصلی') || label.startsWith('اصلی');
+
+    // در صفحهٔ وام‌های عضو، وام‌های اصلی قدیمی با همین تابع محاسبه می‌شوند؛
+    // گزارش نیز باید دقیقاً همان منطق و همان تاریخ مبنا را به کار ببرد.
+    if (isMainLegacy && issue != null) {
+      return legacyOverdueDueDates(
+        issueDate: issue,
+        principal: principal,
+        remaining: remaining,
+        asOf: cutoffExclusive.subtract(const Duration(milliseconds: 1)),
+      ).length;
+    }
+
     final rawSchedule = (loan['schedule_json'] as String?) ?? '[]';
     var parsedDueDates = 0;
     var lateCount = 0;
@@ -140,11 +155,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
       if (decoded is List) {
         for (final raw in decoded) {
           if (raw is! Map) continue;
-          final due = _reportDate(raw['due']);
+          final due = _reportDate(raw['due'] ?? raw['due_date'] ?? raw['date'] ?? raw['سررسید']);
           if (due == null) continue;
           parsedDueDates++;
-          final paid = _reportDate(raw['paid']);
-          final rawAmount = raw['amount'];
+          final paid = _reportDate(raw['paid'] ?? raw['paid_at'] ?? raw['payment_date']);
+          final rawAmount = raw['amount'] ?? raw['installment_amount'] ?? raw['value'];
           final factor = raw['unit'] == 'toman' ? 1 : 1000;
           final amount = (rawAmount is num ? rawAmount.toInt() : _sourceNumber(rawAmount) ?? 0) * factor;
           final paidAmount = (raw['paid_amount'] as num?)?.toInt() ?? (paid == null ? 0 : amount);
@@ -153,10 +168,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       }
     } catch (_) {}
     if (parsedDueDates > 0) return lateCount;
-    final issue = parseLegacyDate(loan['issued_at_raw'] as String?);
-    final principal = (loan['principal'] as num?)?.toInt() ?? 0;
-    final remaining = (loan['remaining'] as num?)?.toInt();
-    if (issue == null || principal <= 0 || remaining == null || remaining <= 0) return 0;
+    if (issue == null || principal <= 0 || remaining <= 0) return 0;
     return legacyOverdueDueDates(
       issueDate: issue,
       principal: principal,
