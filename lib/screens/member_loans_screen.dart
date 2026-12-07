@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
 import '../utils/jalali_date_picker.dart';
+import '../utils/loan_totals.dart';
 import '../widgets/payment_history_editor.dart';
 
 class _LoanHeaderEditor extends StatefulWidget {
