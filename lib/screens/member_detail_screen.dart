@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 import '../utils/loan_totals.dart';
 import 'member_loans_screen.dart';
 import '../widgets/payment_history_editor.dart';
@@ -257,7 +258,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           TextField(controller: interval, keyboardType: TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()], decoration: const InputDecoration(labelText: 'فاصله اقساط به ماه')),
           TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات')),
           DropdownButtonFormField<int>(value: accountId, decoration: const InputDecoration(labelText: 'حساب پرداخت وام'), items: accounts.map((a) => DropdownMenuItem(value: a['id'] as int, child: Text(a['name'] as String))).toList(), onChanged: (v) => setDialogState(() => accountId = v ?? accountId)),
-          OutlinedButton(onPressed: () async { final picked = await showDatePicker(context: dialogContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setDialogState(() => date = picked); }, child: Text('تاریخ وام: ${jalali(date)}')),
+          OutlinedButton(onPressed: () async { final picked = await showJalaliDatePicker(context: dialogContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setDialogState(() => date = picked); }, child: Text('تاریخ وام: ${jalali(date)}')),
         ])),
         actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')), FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ثبت وام'))],
       ),
@@ -280,7 +281,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
 
   Future<void> editLegacyLoan(Map<String,Object?> loan)async{
     final principal=TextEditingController(text:((loan['principal'] as num?)?.toInt()??0).toString());final remaining=TextEditingController(text:((loan['remaining'] as num?)?.toInt()??0).toString());final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');var date=parseLegacyDate(loan['issued_at_raw'] as String?)??DateTime.now();
-    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(title:const Text('ویرایش وام'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام (${widget.currency})')),TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده بدهی (${widget.currency})')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ وام: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))])));
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(title:const Text('ویرایش وام'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام (${widget.currency})')),TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده بدهی (${widget.currency})')),TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),TextButton(onPressed:()async{final d=await showJalaliDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ وام: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))])));
     final p=_parseMoney(principal.text),r=_parseMoney(remaining.text);if(ok==true&&p!=null&&r!=null){try{await AppDatabase.instance.updateMemberLegacyLoan(loan['id'] as int,borrowerName:(loan['borrower_name']??'').toString(),principal:p,remaining:r,issuedAt:date.toIso8601String(),note:note.text);if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}principal.dispose();remaining.dispose();note.dispose();
   }
   Future<void> payLegacyLoan(Map<String,Object?> loan)async{final amount=TextEditingController();final remaining=(loan['remaining'] as num?)?.toInt()??0;final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('دریافت قسط وام'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده وام: ${money(remaining,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ دریافتی (حداکثر ${money(remaining,widget.currency)})'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت پرداخت'))]));final value=_parseMoney(amount.text);amount.dispose();if(ok==true&&value!=null){try{await AppDatabase.instance.payMemberLegacyLoan(loan['id'] as int,value,DateTime.now());if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}}
@@ -296,7 +297,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: principal, keyboardType: TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()], decoration: InputDecoration(labelText: 'اصل وام به ${widget.currency}')),
           TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات')),
-          OutlinedButton(onPressed: () async { final picked = await showDatePicker(context: dialogContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setDialogState(() => date = picked); }, child: Text('تاریخ وام: ${jalali(date)}')),
+          OutlinedButton(onPressed: () async { final picked = await showJalaliDatePicker(context: dialogContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setDialogState(() => date = picked); }, child: Text('تاریخ وام: ${jalali(date)}')),
         ]),
         actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')), FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('ذخیره'))],
       ),
@@ -414,7 +415,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         DropdownButtonFormField<String>(initialValue:type,items:choices.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),onChanged:(v)=>setStateDialog(()=>type=v??type)),
         TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
-        OutlinedButton(onPressed:()async{final picked=await showDatePicker(context:dc,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setStateDialog(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
+        OutlinedButton(onPressed:()async{final picked=await showJalaliDatePicker(context:dc,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setStateDialog(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('ذخیره'))],
     )));
@@ -443,7 +444,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         if(type=='loan_payment')DropdownButtonFormField<int>(initialValue:installmentId,decoration:const InputDecoration(labelText:'قسط وام'),items:paymentOptions.map((x)=>DropdownMenuItem(value:x['id'] as int,child:Text('وام ${x['loan_id']} • ${jalali(DateTime.parse(x['due_date'] as String))} • ${money(x['remaining'] as int,widget.currency)}'))).toList(),onChanged:(v)=>setDialogState(()=>installmentId=v)),
         TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
-        OutlinedButton(onPressed:()async{final picked=await showDatePicker(context:dialogContext,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialogState(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
+        OutlinedButton(onPressed:()async{final picked=await showJalaliDatePicker(context:dialogContext,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialogState(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ثبت'))],
     )));
