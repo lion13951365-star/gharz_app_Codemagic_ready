@@ -400,8 +400,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   }
 }
 ).firstMatch(label);
-    final preferredIndex=label.startsWith('وام اصلی')&&labelNumber!=null
-        ?int.tryParse(labelNumber.group(1)!)-1:null;
+    final parsedLabelNumber=labelNumber==null?null:int.tryParse(labelNumber.group(1)!);
+    final preferredIndex=label.startsWith('وام اصلی')&&parsedLabelNumber!=null
+        ?parsedLabelNumber-1:null;
     for(final source in sourceRows){
       try{
         final decoded=jsonDecode(source['cells_json'] as String);
