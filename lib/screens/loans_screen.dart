@@ -48,6 +48,7 @@ class _LoansScreenState extends State<LoansScreen>{
               'due_date':due.toIso8601String(),
               'member_name':loan['member_name'],
               'loan_id':loan['id'],
+              'loan_key':'app:${loan['id']}',
               'loan_label':'وام شماره ${loan['id']}',
               'unpaid':unpaid,
             });
@@ -55,13 +56,13 @@ class _LoansScreenState extends State<LoansScreen>{
         }
         for(final loan in legacy){
           for(final item in (loan['legacy_overdue'] as List<Map<String,Object?>>? ?? const [])){
-            late.add({...item,'member_name':loan['member_name']??loan['borrower_name']??'وام‌گیرنده غیرعضو','loan_id':item['loan_id']??loan['id'],'loan_label':item['loan_label']??loan['loan_label']??'وام متفرقه'});
+            late.add({...item,'member_name':loan['member_name']??loan['borrower_name']??'وام‌گیرنده غیرعضو','loan_id':item['loan_id']??loan['id'],'loan_key':'legacy:${loan['id']}','loan_label':item['loan_label']??loan['loan_label']??'وام متفرقه'});
           }
         }
         late.sort((a,b)=>DateTime.parse(a['due_date'] as String).compareTo(DateTime.parse(b['due_date'] as String)));
         final lateByLoan=<String,List<Map<String,Object?>>>{};
         final lateLoanTitles=<String,String>{};
-        for(final item in late){final key=(item['loan_id']??'${item['member_name']}|${item['loan_label']}').toString();final name=(item['member_name']??'وام‌گیرنده نامشخص').toString();final label=(item['loan_label']??'وام شماره ${item['loan_id']}').toString();lateLoanTitles[key]='$name • $label';lateByLoan.putIfAbsent(key,()=>[]).add(item);}
+        for(final item in late){final key=(item['loan_key']??item['loan_id']??'${item['member_name']}|${item['loan_label']}').toString();final name=(item['member_name']??'وام‌گیرنده نامشخص').toString();final label=(item['loan_label']??'وام شماره ${item['loan_id']}').toString();lateLoanTitles[key]='$name • $label';lateByLoan.putIfAbsent(key,()=>[]).add(item);}
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
         final activeMemberCount=active.where((x)=>x['member_id']!=null).map((x)=>x['member_id']).toSet().length;
         final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
