@@ -237,7 +237,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     );
     var legacyLoanTotal = 0;
     var hasLegacyLoanSummary = false;
-    final batches = await db.query('import_batches', where: 'source_key=?', whereArgs: ['fund-imam-hasan-1405-v1'], limit: 1);
+    final batches = await db.query('import_batches', where: 'fund_id=?', whereArgs: [widget.fundId], limit: 1);
     if (batches.isNotEmpty) {
       final sourceRows = await db.query('imported_source_rows', where: 'batch_id=? AND row_number=0', whereArgs: [batches.first['id']]);
       String normalize(String value) => value.replaceAll(' ', '').replaceAll('‌', '').trim();
