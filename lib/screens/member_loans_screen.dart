@@ -314,6 +314,29 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));
   }
+  Future<void> _transferZeroBalance(Map<String,Object?> loan) async {
+    final remaining=_int(loan['remaining']);
+    if(remaining!=0){_message('فقط وام با مانده صفر قابل انتقال است.');return;}
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('انتقال به وام‌های تسویه‌شده'),
+      content:const Text('این وام بدون ثبت تراکنش مالی به فهرست وام‌های تسویه‌شده منتقل شود؟'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('انتقال')),
+      ],
+    ));
+    if(ok!=true||!mounted)return;
+    try{
+      if(loan['history_type']=='legacy'){
+        await AppDatabase.instance.settleLegacyLoan(_int(loan['id']),DateTime.now());
+      }else{
+        await AppDatabase.instance.settleCurrentLoanWithoutPayment(_int(loan['id']));
+      }
+      selectedLoanKey=null;
+      await _refresh();
+      _message('وام به فهرست تسویه‌شده منتقل شد؛ موجودی صندوق تغییری نکرد.');
+    }catch(error){_message('انتقال انجام نشد: $error');}
+  }
 
   int _lateCount(Map<String,Object?> loan) {
     final isLegacy=loan['history_type']=='legacy';
@@ -355,6 +378,11 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               CircleAvatar(backgroundColor:const Color(0xFFE2F2EF),child:Text(faDigits('${index+1}'),style:const TextStyle(color:Color(0xFF147D72),fontWeight:FontWeight.bold))),
               const SizedBox(width:10),
               Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),
+              if(remaining==0)IconButton(
+                tooltip:'انتقال به وام‌های تسویه‌شده',
+                icon:const Icon(Icons.move_to_inbox_outlined,color:Colors.teal),
+                onPressed:()=>_transferZeroBalance(loan),
+              ),
               Icon(Icons.chevron_left,color:Colors.blueGrey.shade400),
             ]),
             const SizedBox(height:12),
@@ -475,12 +503,15 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                 padding:EdgeInsets.only(bottom:12),
                 child:Text('برای مشاهده جزئیات و ویرایش هر وام، خلاصه همان وام را انتخاب کنید.',style:TextStyle(color:Colors.blueGrey)),
               ),
-              ...loans.where((loan)=>loan['record_kind']!='legacy_settled').toList()
+              ...loans.where((loan)=>loan['record_kind']!='legacy_settled'&&
+                    !(loan['history_type']!='legacy'&&loan['status']=='closed')).toList()
                   .asMap().entries.map((entry)=>_loanSummaryCard(entry.value,entry.key)),
-              if(loans.any((loan)=>loan['record_kind']=='legacy_settled'))...[
+              if(loans.any((loan)=>loan['record_kind']=='legacy_settled'||
+                    (loan['history_type']!='legacy'&&loan['status']=='closed')))...[
                 const Padding(padding:EdgeInsets.only(top:10,bottom:8),
-                  child:Text('وام‌های تسویه‌شده قبلی',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))),
-                ...loans.where((loan)=>loan['record_kind']=='legacy_settled').toList()
+                  child:Text('وام‌های تسویه‌شده',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold))),
+                ...loans.where((loan)=>loan['record_kind']=='legacy_settled'||
+                    (loan['history_type']!='legacy'&&loan['status']=='closed')).toList()
                     .asMap().entries.map((entry)=>_loanSummaryCard(entry.value,entry.key)),
               ],
             ],
