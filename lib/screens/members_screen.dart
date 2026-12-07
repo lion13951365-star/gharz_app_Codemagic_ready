@@ -178,17 +178,37 @@ class _MembersScreenState extends State<MembersScreen> {
     final n = TextEditingController();
     final p = TextEditingController();
     final note = TextEditingController();
+    final groups = await AppDatabase.instance.groups(widget.fundId);
+    int? selectedGroupId;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('افزودن عضو'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: n, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
-            TextField(controller: p, decoration: const InputDecoration(labelText: 'شماره تماس اختیاری')),
-            TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات')),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: n, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
+              TextField(controller: p, decoration: const InputDecoration(labelText: 'شماره تماس اختیاری')),
+              TextField(controller: note, decoration: const InputDecoration(labelText: 'توضیحات')),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int>(
+                value: -1,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'گروه عضو'),
+                items: [
+                  const DropdownMenuItem<int>(value: -1, child: Text('بدون گروه')),
+                  ...groups.map((group) => DropdownMenuItem<int>(
+                    value: (group['id'] as num).toInt(),
+                    child: Text(group['name'] as String),
+                  )),
+                ],
+                onChanged: (value) {
+                  selectedGroupId = value == null || value == -1 ? null : value;
+                },
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
@@ -197,7 +217,10 @@ class _MembersScreenState extends State<MembersScreen> {
       ),
     );
     if (ok == true && n.text.trim().isNotEmpty) {
-      await AppDatabase.instance.addMember(widget.fundId, n.text, p.text, note.text);
+      final memberId = await AppDatabase.instance.addMember(widget.fundId, n.text, p.text, note.text);
+      if (selectedGroupId != null) {
+        await AppDatabase.instance.updateMemberGroup(memberId, selectedGroupId);
+      }
       if (mounted) setState(() => revision++);
       widget.onChanged();
     }
