@@ -65,7 +65,7 @@ int sourceLifetimeLoanTotal(Map payload) {
   for (var i = 0; i < oldLoans.length; i++) {
     if (matchedOldRows.contains(i) || oldLoans[i] is! Map) continue;
     final old = oldLoans[i] as Map;
-    final principal = sourceLoanNumber(old['principal']);
+    final principal = sourceLoanNumber(old['principal'] ?? old['amount'] ?? old['loan_amount'] ?? old['value']);
     final remaining = sourceLoanNumber(old['remaining']);
     // ردیف‌های دارای اصل وام و مانده صفر، وام‌های تسویه‌شده قبلی هستند
     // و باید در مجموع کل وام عضو محاسبه شوند.
