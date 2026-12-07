@@ -44,8 +44,14 @@ int sourceLifetimeLoanTotal(Map payload) {
     for (var i = 0; i < oldLoans.length; i++) {
       if (matchedOldRows.contains(i) || oldLoans[i] is! Map) continue;
       final mainRow = oldLoans[i] as Map;
-      if (sourceLoanNumber(mainRow['principal']) == principal &&
-          sourceLoanNumber(mainRow['remaining']) == remaining) {
+      final label = (mainRow['label'] ?? '').toString().trim();
+      final explicitlyMain = label.startsWith('اصلی') || label.startsWith('وام اصلی');
+      final explicitlyPrevious = label.contains('قبلی');
+      if (!explicitlyPrevious &&
+          (explicitlyMain ||
+              (label.isEmpty &&
+                  sourceLoanNumber(mainRow['principal']) == principal &&
+                  sourceLoanNumber(mainRow['remaining']) == remaining))) {
         matchedOldRows.add(i);
         break;
       }
