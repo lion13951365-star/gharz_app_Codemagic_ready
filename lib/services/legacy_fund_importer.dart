@@ -160,9 +160,14 @@ class LegacyFundImporter {
           for (var i = 0; i < oldLoans.length; i++) {
             if (matchedMainRows.contains(i)) continue;
             final mainRow = oldLoans[i] as Map<String,dynamic>;
-            if (_number(mainRow['principal']) == principal &&
-                _number(mainRow['remaining']) == remaining) {
-              matchedIndex = i;
+            final rowLabel=(mainRow['label']??'').toString().trim();
+            final explicitlyMain=rowLabel.startsWith('اصلی')||rowLabel.startsWith('وام اصلی');
+            final explicitlyPrevious=rowLabel.contains('قبلی');
+            if(!explicitlyPrevious&&
+                (explicitlyMain||(rowLabel.isEmpty&&
+                  _number(mainRow['principal'])==principal&&
+                  _number(mainRow['remaining'])==remaining))){
+              matchedIndex=i;
               matchedMainRows.add(i);
               break;
             }
@@ -671,7 +676,10 @@ class LegacyFundImporter {
                 mainRows.add(i);
                 break;
               }
-              if(_number(old['principal'])==principal&&_number(old['remaining'])==remaining){
+              // اگر عنوان صراحتاً «وام قبلی» است، حتی با مبلغ مشابه،
+              // نباید با یکی از جدول‌های اقساط وام اصلی جفت شود.
+              if(!label.contains('قبلی')&&label.isEmpty&&
+                  _number(old['principal'])==principal&&_number(old['remaining'])==remaining){
                 mainRows.add(i);
                 break;
               }
