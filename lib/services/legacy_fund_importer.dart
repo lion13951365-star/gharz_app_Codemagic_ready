@@ -722,8 +722,14 @@ class LegacyFundImporter {
             Map<String,Object?>? current=bySourceRow[sourceRow];
             // اگر نسخهٔ قبلی ردیف را با شمارهٔ منبع متفاوت ذخیره کرده باشد،
             // همان وام قبلی را با عنوان دقیق پیدا می‌کنیم تا رکورد تکراری نسازیم.
-            current??=existing.cast<Map<String,Object?>>().where((row)=>
-              (row['loan_label']??'').toString().trim()==label.trim()).firstOrNull;
+            if(current==null){
+              for(final candidate in existing){
+                if((candidate['loan_label']??'').toString().trim()==label.trim()){
+                  current=candidate;
+                  break;
+                }
+              }
+            }
             if(current!=null){
               await tx.update('legacy_loan_records',{
                 'loan_label':label,'principal':principal*_multiplier,'remaining':0,
