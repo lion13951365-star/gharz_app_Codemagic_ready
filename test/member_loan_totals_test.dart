@@ -40,4 +40,28 @@ void main() {
     // 500 old settled + 200 schedule/main pair + 300 settled row with zero balance.
     expect(sourceLifetimeLoanTotal(source), 1000000);
   });
+  test('matches main loan schedules by exact source row before label ordinal', () {
+    final schedules = [
+      {'startRow': 41, 'principal': 200, 'remaining': 100},
+      {'startRow': 52, 'principal': 300, 'remaining': 150},
+      {'startRow': 63, 'principal': 400, 'remaining': 200},
+    ];
+    expect(
+      importedMainLoanScheduleIndex(
+        loanLabel: 'وام اصلی ۲',
+        sourceRow: 52,
+        schedules: schedules,
+      ),
+      1,
+    );
+    expect(
+      importedMainLoanScheduleIndex(
+        loanLabel: 'وام اصلی ۳',
+        sourceRow: 0,
+        schedules: schedules,
+      ),
+      2,
+    );
+  });
+
 }
