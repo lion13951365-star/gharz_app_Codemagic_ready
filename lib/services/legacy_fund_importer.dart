@@ -716,7 +716,10 @@ class LegacyFundImporter {
     if (loanModelMarker.isEmpty) await _repairImportedMemberLoans(db,fundId);
     await _normalizeImportedMemberLoanAmounts(db,fundId);
     final marker=await db.query('app_settings',where:'key=?',whereArgs:['legacy_import_repair_v6'],limit:1);
-    if (marker.isNotEmpty) return;
+    if (marker.isNotEmpty) {
+      await _repairSettledHistoricalLoans(db,fundId);
+      return;
+    }
     await db.transaction((tx) async {
       await tx.update('legacy_loan_records',{'record_kind':'husseinzadeh'},where:"fund_id=? AND source_sheet LIKE '%حسین زاده%'",whereArgs:[fundId]);
       await tx.update('legacy_loan_records',{'record_kind':'legacy'},where:"fund_id=? AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%'",whereArgs:[fundId]);
