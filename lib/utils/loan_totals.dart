@@ -118,7 +118,12 @@ int sourceSettledPreviousLoanTotal(Map payload) {
   for(final raw in oldLoans){
     if(raw is! Map)continue;
     final label=(raw['label']??'').toString().replaceAll('‌',' ').trim();
-    if(!label.contains('قبلی')&&!label.toLowerCase().contains('previous'))continue;
+    const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
+    var normalized=label.toLowerCase();
+    for(var i=0;i<10;i++)normalized=normalized.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);
+    final isPreviousOneOrTwo=RegExp(r'(?:وام\s*)?قبلی\s*(?:شماره\s*)?([12])(?:\D|$)').hasMatch(normalized)||
+      RegExp(r'previous\s*loan\s*(?:no\.?\s*)?([12])(?:\D|$)').hasMatch(normalized);
+    if(!isPreviousOneOrTwo)continue;
     final principal=sourceLoanNumber(raw['principal']??raw['amount']??raw['loan_amount']??raw['value']);
     final remaining=sourceLoanNumber(raw['remaining']);
     final amount=principal!=null&&principal>0?principal:(remaining!=null&&remaining>0?remaining:0);

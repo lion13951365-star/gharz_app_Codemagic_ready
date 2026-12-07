@@ -32,8 +32,10 @@ class _LoansScreenState extends State<LoansScreen>{
         final all=s.data??[];
         final current=all.where((x)=>x['is_legacy']!=true).toList();
         final legacy=all.where((x)=>x['is_legacy']==true).toList();
-        final active=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)>0),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)>0)];
-        final settledMemberLoans=<Map<String,Object?>>[...current.where((x)=>(x['remaining'] as int)<=0),...legacy.where((x)=>x['member_id']!=null&&((x['remaining'] as num?)?.toInt()??0)<=0)];
+        // وضعیت فعال/تسویه‌شده بر اساس وضعیت صریح رکورد است، نه صرفاً مانده صفر.
+        // بنابراین وام صفرمانده هم تا زمان تأیید مدیر در فهرست فعال باقی می‌ماند.
+        final active=<Map<String,Object?>>[...current.where((x)=>x['status']!='closed'),...legacy.where((x)=>x['member_id']!=null&&x['record_kind']!='legacy_settled')];
+        final settledMemberLoans=<Map<String,Object?>>[...current.where((x)=>x['status']=='closed'),...legacy.where((x)=>x['member_id']!=null&&x['record_kind']=='legacy_settled')];
         active.sort((a,b){final x=_date(a['next_due']?.toString())??_date(a['issued_at']?.toString())??_date(a['issued_at_raw']?.toString());final y=_date(b['next_due']?.toString())??_date(b['issued_at']?.toString())??_date(b['issued_at_raw']?.toString());if(x==null)return y==null?0:1;if(y==null)return -1;return x.compareTo(y);});
         final late=<Map<String,Object?>>[];
         for(final loan in current){
@@ -491,13 +493,32 @@ class _LoansScreenState extends State<LoansScreen>{
   }
   Future<void> settleCurrentLoan(Map<String,Object?> loan)async{
     final remaining=(loan['remaining'] as num?)?.toInt()??0;
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تسویه کامل وام'),content:Text('با ثبت تسویه، مبلغ مانده ${money(remaining,widget.currency)} به‌عنوان بازپرداخت ثبت و وام از فهرست فعال خارج می‌شود. ادامه می‌دهید؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))]));
-    if(ok==true){try{if(remaining>0)await AppDatabase.instance.payLoanAmount(loan['id'] as int,remaining,DateTime.now());if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('تسویه کامل وام'),
+      content:Text(remaining>0
+        ?'با تأیید، مبلغ مانده ${money(remaining,widget.currency)} به‌عنوان بازپرداخت ثبت و وام تسویه می‌شود.'
+        :'مانده این وام صفر است. فقط وضعیت آن به «تسویه‌شده» تغییر می‌کند و هیچ تراکنش بانکی ثبت نمی‌شود. ادامه می‌دهید؟'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))],
+    ));
+    if(ok==true){try{
+      if(remaining>0)await AppDatabase.instance.payLoanAmount(loan['id'] as int,remaining,DateTime.now());
+      else await AppDatabase.instance.settleCurrentLoanWithoutPayment(loan['id'] as int);
+      if(mounted)_refresh();widget.onChanged();
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
   }
   Future<void> settleLegacy(Map<String,Object?> loan)async{
     final remaining=(loan['remaining'] as num?)?.toInt()??0;
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تسویه کامل وام'),content:Text('مانده ${money(remaining,widget.currency)} به‌عنوان بازپرداخت کامل ثبت شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))]));
-    if(ok==true){try{if(remaining>0){await AppDatabase.instance.settleLegacyLoan(loan['id'] as int,DateTime.now());}if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('تسویه کامل وام'),
+      content:Text(remaining>0
+        ?'مانده ${money(remaining,widget.currency)} به‌عنوان بازپرداخت کامل ثبت شود؟'
+        :'مانده این وام صفر است. فقط به فهرست وام‌های تسویه‌شده منتقل می‌شود و هیچ تراکنش بانکی ثبت نمی‌شود. ادامه می‌دهید؟'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))],
+    ));
+    if(ok==true){try{
+      await AppDatabase.instance.settleLegacyLoan(loan['id'] as int,DateTime.now());
+      if(mounted)_refresh();widget.onChanged();
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
   }
   Future<void> deleteManaged(Map<String,Object?> l)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف وام'),content:Text('«${l['borrower_name']}» حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));if(ok==true){if(l['member_id']!=null){await AppDatabase.instance.deleteMemberLegacyLoan(l['id'] as int);}else{await AppDatabase.instance.deleteManagedLegacyLoan(l['id'] as int);}if(mounted)_refresh();widget.onChanged();}}
 

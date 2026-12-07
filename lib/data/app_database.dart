@@ -595,6 +595,18 @@ Future<void> payLoanAmount(int loanId,int amount,DateTime date,{int? accountId})
   await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'bulk_payment','details':'$amount','created_at':DateTime.now().toIso8601String()});
  });
 }
+Future<void> settleCurrentLoanWithoutPayment(int loanId)async{
+ final d=await database;
+ await d.transaction((tx)async{
+  final loans=await tx.query('loans',where:'id=?',whereArgs:[loanId],limit:1);
+  if(loans.isEmpty)throw StateError('وام پیدا نشد.');
+  final installments=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId]);
+  final remaining=installments.fold<int>(0,(sum,row)=>sum+((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()).clamp(0,1<<60));
+  if(remaining>0)throw StateError('این وام هنوز مانده دارد؛ برای تسویه باید وجه دریافت شود.');
+  await tx.update('loans',{'status':'closed'},where:'id=?',whereArgs:[loanId]);
+  await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'settle_zero_balance','details':'remaining:0; no payment transaction created','created_at':DateTime.now().toIso8601String()});
+ });
+}
 Future<void> payManagedLegacyInstallment(int id,int installmentIndex,int amount,DateTime date,{int? accountId})async{
  final d=await database;
  await d.transaction((tx)async{
@@ -639,27 +651,32 @@ Future<void> settleLegacyLoan(int id,DateTime date,{int? accountId})async{
   if(rows.isEmpty)throw StateError('وام پیدا نشد.');
   final loan=rows.first;
   final remaining=(loan['remaining'] as num?)?.toInt()??0;
-  final decoded=jsonDecode((loan['schedule_json'] as String?)??'[]');
-  if(decoded is List){
-   final schedule=decoded.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();
-   for(final item in schedule){
-    int number(dynamic value){
-     if(value is Map&&value['cached']!=null)return number(value['cached']);
-     if(value is num)return value.toInt();
-     var raw=value?.toString()??'';
-     const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
-     for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
-     return int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''))??0;
-    }
-    final factor=item['unit']=='toman'?1:1000;
-    final installmentAmount=number(item['amount'])*factor;
-    if(installmentAmount>0){item['paid_amount']=installmentAmount;item['paid']=date.toIso8601String();}
-   }
-   await tx.update('legacy_loan_records',{'schedule_json':jsonEncode(schedule),'remaining':0},where:'id=?',whereArgs:[id]);
-  }else{
-   await tx.update('legacy_loan_records',{'remaining':0},where:'id=?',whereArgs:[id]);
-  }
   final memberId=(loan['member_id'] as num?)?.toInt();
+  final updates=<String,Object?>{'remaining':0};
+  if(memberId!=null)updates['record_kind']='legacy_settled';
+  // فقط در تسویه دارای مانده، اقساط پرداخت‌شده و تراکنش بازپرداخت ثبت می‌شوند.
+  // اگر مانده از قبل صفر است، صرفاً وضعیت رکورد عوض می‌شود.
+  if(remaining>0){
+   final decoded=jsonDecode((loan['schedule_json'] as String?)??'[]');
+   if(decoded is List){
+    final schedule=decoded.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();
+    for(final item in schedule){
+     int number(dynamic value){
+      if(value is Map&&value['cached']!=null)return number(value['cached']);
+      if(value is num)return value.toInt();
+      var raw=value?.toString()??'';
+      const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
+      for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+      return int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''))??0;
+     }
+     final factor=item['unit']=='toman'?1:1000;
+     final installmentAmount=number(item['amount'])*factor;
+     if(installmentAmount>0){item['paid_amount']=installmentAmount;item['paid']=date.toIso8601String();}
+    }
+    updates['schedule_json']=jsonEncode(schedule);
+   }
+  }
+  await tx.update('legacy_loan_records',updates,where:'id=?',whereArgs:[id]);
   if(memberId!=null&&remaining>0)await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),memberId,-remaining);
   if(remaining>0){
    final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);

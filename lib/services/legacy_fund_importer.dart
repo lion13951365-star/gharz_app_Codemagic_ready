@@ -210,12 +210,14 @@ class LegacyFundImporter {
           final principal = _number(l['principal']);
           final remaining = _number(l['remaining']);
           if (principal == null || principal <= 0) continue;
-          final settled = _isPreviousLoanOneOrTwo(l['label']) || remaining == null || remaining == 0;
+          // فقط دو ستون «وام قبلی ۱ و ۲» سابقه تسویه‌شده محسوب می‌شوند.
+          // سایر ردیف‌ها حتی با مانده صفر، فعال می‌مانند تا مدیر خودش تسویه‌شان کند.
+          final settledPrevious = _isPreviousLoanOneOrTwo(l['label']);
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,
             l['label']?.toString() ?? 'وام قبلی',
             principal*_multiplier,
-            settled ? 0 : remaining*_multiplier,'',sheet,(l['row'] as num).toInt(),
-            settled ? 'legacy_settled' : 'legacy',const []);
+            settledPrevious ? 0 : (remaining ?? 0)*_multiplier,'',sheet,(l['row'] as num).toInt(),
+            settledPrevious ? 'legacy_settled' : 'legacy',const []);
           legacyLoanCount++;
         }
       }
@@ -647,7 +649,7 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    const markerKey='legacy_settled_member_loans_v7';
+    const markerKey='legacy_settled_member_loans_v8';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
@@ -669,6 +671,19 @@ class LegacyFundImporter {
           final memberId=(members.first['id'] as num).toInt();
           final existing=await tx.query('legacy_loan_records',where:'fund_id=? AND member_id=? AND source_sheet=?',whereArgs:[fundId,memberId,sheet]);
           final bySourceRow=<int,Map<String,Object?>>{for(final row in existing)(row['source_row'] as num).toInt():row};
+          // ردیف‌هایی که نسخه قبلی صرفاً به‌دلیل مانده صفر تسویه‌شده علامت زده بود،
+          // دوباره فعال می‌شوند؛ تسویه‌های دستی ثبت‌شده در audit_log حفظ می‌شوند.
+          for(final record in existing){
+            if(record['record_kind']!='legacy_settled'||
+                _isPreviousLoanOneOrTwo(record['loan_label']))continue;
+            final manualSettlement=await tx.query('audit_log',
+              where:'entity=? AND entity_id=? AND action IN (?,?)',
+              whereArgs:['legacy_loan',record['id'],'settle','transfer_to_settled_without_payment'],limit:1);
+            if(manualSettlement.isEmpty){
+              await tx.update('legacy_loan_records',{'record_kind':'legacy'},
+                where:'id=?',whereArgs:[record['id']]);
+            }
+          }
           final oldLoans=payload['oldLoans'] as List;
           final mainRows=<int>{};
           for(final raw in (payload['loanSchedules'] as List? ?? const [])){
