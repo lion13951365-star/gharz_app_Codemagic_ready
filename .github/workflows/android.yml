@@ -3,7 +3,7 @@ name: SandoghYar Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/member-loan-total-and-intro-splash]
+    branches: [main, feature/member-loan-total-and-intro-splash, restore-last-good-518]
   pull_request:
     branches: [main]
 concurrency:
