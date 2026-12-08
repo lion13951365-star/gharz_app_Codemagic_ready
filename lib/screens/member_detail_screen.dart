@@ -49,6 +49,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         final loans = data['loans'] as List<Map<String, Object?>>;
         final outstandingLegacyLoans =
             data['outstandingLegacyLoans'] as List<Map<String, Object?>>;
+        final settledPreviousLoans =
+            data['settledPreviousLoans'] as List<Map<String, Object?>>;
         final legacyDebtWarnings =
             outstandingLegacyLoans.where((loan) => loan['detail_mismatch'] == true).toList();
         final outstandingLoans = <Map<String, Object?>>[
@@ -125,6 +127,20 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                   ),
                 ),
               ...outstandingLoans.map(_outstandingLoanCard),
+              const SizedBox(height: 14),
+              const Text(
+                'وام‌های تسویه‌شده قبلی',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              if (settledPreviousLoans.isEmpty)
+                const Card(
+                  child: ListTile(
+                    leading: Icon(Icons.check_circle_outline),
+                    title: Text('وام تسویه‌شده قبلی ثبت نشده است.'),
+                  ),
+                ),
+              ...settledPreviousLoans.map((loan) =>
+                  _historyLoanCard({...loan, 'history_type': 'legacy'})),
               const SizedBox(height: 14),
               const Text(
                 'سوابق وام‌های قبلی و جدید عضو',
@@ -213,9 +229,15 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       whereArgs: [widget.fundId, widget.memberId],
       orderBy: 'source_sheet,source_row',
     );
+    final settledPreviousLoans = await db.query(
+      'legacy_loan_records',
+      where: "fund_id=? AND member_id=? AND record_kind='legacy_settled'",
+      whereArgs: [widget.fundId, widget.memberId],
+      orderBy: 'source_sheet,source_row',
+    );
     var legacyLoanTotal = 0;
     var hasLegacyLoanSummary = false;
-    final batches = await db.query('import_batches', where: 'source_key=?', whereArgs: ['fund-imam-hasan-1405-v1'], limit: 1);
+    final batches = await db.query('import_batches', where: 'fund_id=?', whereArgs: [widget.fundId], limit: 1);
     if (batches.isNotEmpty) {
       final sourceRows = await db.query('imported_source_rows', where: 'batch_id=? AND row_number=0', whereArgs: [batches.first['id']]);
       String normalize(String value) => value.replaceAll(' ', '').replaceAll('‌', '').trim();
@@ -243,6 +265,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     return {
       'member': member,
       'outstandingLegacyLoans': outstandingLegacyLoans,
+      'settledPreviousLoans': settledPreviousLoans,
       'legacyLoanTotal': legacyLoanTotal,
       'transactions': transactionRows,
       'totals': totals,
@@ -290,11 +313,14 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     final date = isLegacy
         ? ((loan['issued_at_raw'] as String?) ?? '')
         : _safeJalali(loan['issued_at'] as String?);
-    final status = remaining == null
-        ? 'مانده در فایل ثبت نشده'
-        : remaining > 0
-            ? 'دارای مانده: ${money(remaining, widget.currency)}'
-            : 'تسویه‌شده';
+    final isSettledPrevious = loan['record_kind'] == 'legacy_settled';
+    final status = isSettledPrevious
+        ? 'تسویه‌شده'
+        : remaining == null
+            ? 'مانده در فایل ثبت نشده'
+            : remaining > 0
+                ? 'دارای مانده: ${money(remaining, widget.currency)}'
+                : 'تسویه‌شده';
 
     List<dynamic> schedule = [];
     if (isLegacy) {
