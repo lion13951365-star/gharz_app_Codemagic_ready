@@ -2,7 +2,7 @@ name: SandoghYar Android
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, recovery-from-519]
   pull_request:
     branches: [main]
 concurrency:
@@ -56,6 +56,17 @@ jobs:
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --release
+      - name: Verify APK alignment and signature
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -name zipalign | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          test -n "$ZIPALIGN"
+          test -n "$APKSIGNER"
+          "$ZIPALIGN" -c -v 4 "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          sha256sum "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: sandogh-yar-apk
