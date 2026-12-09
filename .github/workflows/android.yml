@@ -1,5 +1,6 @@
 name: SandoghYar Android
 # Build trigger for the latest reconciled financial and reporting changes
+# Rebuild after analyzer cleanup in historical loan repair
 on:
   workflow_dispatch:
   push:
