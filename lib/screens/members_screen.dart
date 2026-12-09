@@ -45,7 +45,6 @@ class _MembersScreenState extends State<MembersScreen> {
       icon: const Icon(Icons.person_add),
     ),
     body: FutureBuilder<List<dynamic>>(
-      key: ValueKey(revision),
       future: load(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -100,6 +99,7 @@ class _MembersScreenState extends State<MembersScreen> {
               child: members.isEmpty
                 ? const Center(child: Text('عضوی با این مشخصات پیدا نشد.'))
                 : ListView(
+                    key: PageStorageKey<String>('members-list-${widget.fundId}'),
                     padding: const EdgeInsets.fromLTRB(10, 4, 10, 90),
                     children: [
                       ...groups.map((group) {
@@ -108,7 +108,8 @@ class _MembersScreenState extends State<MembersScreen> {
                         final color = Color((group['color'] as int?) ?? 0xFF147D72);
                         return Card(
                           child: ExpansionTile(
-                            initiallyExpanded: true,
+                            key: PageStorageKey<String>('members-group-${widget.fundId}-${group['id']}'),
+                            initiallyExpanded: false,
                             leading: CircleAvatar(
                               radius: 13,
                               backgroundColor: color.withOpacity(0.16),
@@ -125,7 +126,8 @@ class _MembersScreenState extends State<MembersScreen> {
                         if (ungrouped.isEmpty) return const SizedBox.shrink();
                         return Card(
                           child: ExpansionTile(
-                            initiallyExpanded: true,
+                            key: PageStorageKey<String>('members-group-${widget.fundId}-ungrouped'),
+                            initiallyExpanded: false,
                             leading: const CircleAvatar(radius: 13, child: Icon(Icons.person_outline, size: 17)),
                             title: const Text('بدون گروه', style: TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: Text('${ungrouped.length} عضو'),
