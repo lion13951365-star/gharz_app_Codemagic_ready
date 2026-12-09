@@ -64,16 +64,9 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
     setState(()=>saving=true);
     try{
       if(legacy){
-        await AppDatabase.instance.updateMemberLegacyLoan(
-          (widget.loan['id'] as num).toInt(),
-          borrowerName:(widget.loan['borrower_name']??'').toString(),
-          principal:p,remaining:r,issuedAt:d.toIso8601String(),note:note.text.trim(),
-        );
+        await AppDatabase.instance.updateLoanRecord(source:'member_legacy',id:(widget.loan['id'] as num).toInt(),borrowerName:(widget.loan['borrower_name']??'').toString(),principal:p,remaining:r,issuedAt:d,note:note.text.trim());
       }else{
-        await AppDatabase.instance.updateLoan(
-          (widget.loan['id'] as num).toInt(),
-          principal:p,issuedAt:d,note:note.text.trim(),
-        );
+        await AppDatabase.instance.updateLoanRecord(source:'standard',id:(widget.loan['id'] as num).toInt(),principal:p,remaining:_int(widget.loan['remaining']),issuedAt:d,note:note.text.trim());
       }
       await widget.onSaved();
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اطلاعات وام ذخیره شد.')));
@@ -328,9 +321,9 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     if(ok!=true||!mounted)return;
     try{
       if(loan['history_type']=='legacy'){
-        await AppDatabase.instance.settleLegacyLoan(_int(loan['id']),DateTime.now());
+        await AppDatabase.instance.settleLoanRecord(source:'member_legacy',id:_int(loan['id']),date:DateTime.now());
       }else{
-        await AppDatabase.instance.settleCurrentLoanWithoutPayment(_int(loan['id']));
+        await AppDatabase.instance.settleLoanRecord(source:'standard',id:_int(loan['id']),date:DateTime.now());
       }
       selectedLoanKey=null;
       await _refresh();
@@ -435,8 +428,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               : (_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['amount'])-_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['paid_amount'])).clamp(0,1<<60),
             history:(loan['payment_history'] as List? ?? const []).cast<Map<String,Object?>>(),
             onSave:(amount,date)async{
-              if(isLegacy){await AppDatabase.instance.payMemberLegacyLoan(_int(loan['id']),amount,date);}
-              else{await AppDatabase.instance.payLoanAmount(_int(loan['id']),amount,date);}
+              await AppDatabase.instance.payLoanRecord(source:isLegacy?'member_legacy':'standard',id:_int(loan['id']),amount:amount,date:date);
               await _refresh();
             },
             onDelete:(row)async{await AppDatabase.instance.deleteTransaction((_int(row['id'])));await _refresh();},
