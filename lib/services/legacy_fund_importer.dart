@@ -217,7 +217,7 @@ class LegacyFundImporter {
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,
             l['label']?.toString() ?? 'وام قبلی',
             principal == null || principal <= 0 ? null : principal*_multiplier,
-            settledPrevious ? 0 : (remaining ?? 0)*_multiplier,'',sheet,(l['row'] as num).toInt(),
+            settledPrevious ? 0 : remaining*_multiplier,'',sheet,(l['row'] as num).toInt(),
             settledPrevious ? 'legacy_settled' : 'legacy',const []);
           legacyLoanCount++;
         }
