@@ -792,12 +792,12 @@ class LegacyFundImporter {
               // طبق دستور کاربر اصل وام برابر همان مانده ثبت می‌شود.
               final effectivePrincipal=(sourcePrincipal!=null&&sourcePrincipal>0)
                 ?sourcePrincipal
-                :(!sourceSettled?(sourceRemaining??0):null);
+                :(!sourceSettled?sourceRemaining:null);
               final id=await tx.insert('legacy_loan_records',{
                 'fund_id':fundId,'member_id':memberId,'borrower_name':displayName,
                 'guarantor_name':'','loan_label':label,
                 'principal':effectivePrincipal==null?null:effectivePrincipal*_multiplier,
-                'remaining':sourceSettled?0:(sourceRemaining??0)*_multiplier,
+                'remaining':sourceSettled?0:sourceRemaining*_multiplier,
                 'issued_at_raw':'','source_sheet':sheet,'source_row':sourceRow,
                 'record_kind':sourceSettled?'legacy_settled':'legacy',
                 'schedule_json':'[]',
@@ -821,7 +821,7 @@ class LegacyFundImporter {
             final currentRemaining=(current['remaining'] as num?)?.toInt();
             final effectiveRemaining=hasManualChanges&&currentRemaining!=null
               ?currentRemaining
-              :(sourceSettled?0:(sourceRemaining??0)*_multiplier);
+              :(sourceSettled?0:sourceRemaining*_multiplier);
             final effectiveSettled=manualSettled||effectiveRemaining<=0;
 
             final currentPrincipal=(current['principal'] as num?)?.toInt();
@@ -832,7 +832,7 @@ class LegacyFundImporter {
               }
             }else if(currentPrincipal==null&&!sourceSettled){
               // مورد هادی امیری: اصل خالی و مانده مثبت؛ اصل = مانده.
-              effectivePrincipal=(sourceRemaining??0)*_multiplier;
+              effectivePrincipal=sourceRemaining*_multiplier;
             }
             if(hasManualChanges)preservedManual++;
 
