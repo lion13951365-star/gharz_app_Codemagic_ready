@@ -832,7 +832,7 @@ class LegacyFundImporter {
               }
             }else if(currentPrincipal==null&&!sourceSettled){
               // مورد هادی امیری: اصل خالی و مانده مثبت؛ اصل = مانده.
-              effectivePrincipal=sourceRemaining*_multiplier;
+              effectivePrincipal=(sourceRemaining??0)*_multiplier;
             }
             if(hasManualChanges)preservedManual++;
 
