@@ -726,7 +726,7 @@ class LegacyFundImporter {
               await tx.update('legacy_loan_records',{
                 'loan_label':label,
                 'principal':principal==null||principal<=0?current['principal']:principal*_multiplier,
-                'remaining':effectiveSettled?0:(sourceRemaining??0)*_multiplier,
+                'remaining':effectiveSettled?0:sourceRemaining*_multiplier,
                 'record_kind':effectiveSettled?'legacy_settled':'legacy',
                 'schedule_json':'[]','source_row':sourceRow,
               },where:'id=?',whereArgs:[id]);
@@ -736,7 +736,7 @@ class LegacyFundImporter {
                 'fund_id':fundId,'member_id':memberId,'borrower_name':cleanName,
                 'guarantor_name':'','loan_label':label,
                 'principal':principal==null||principal<=0?null:principal*_multiplier,
-                'remaining':settled?0:(sourceRemaining??0)*_multiplier,
+                'remaining':settled?0:sourceRemaining*_multiplier,
                 'issued_at_raw':'','source_sheet':sheet,'source_row':sourceRow,
                 'record_kind':settled?'legacy_settled':'legacy','schedule_json':'[]',
               });
