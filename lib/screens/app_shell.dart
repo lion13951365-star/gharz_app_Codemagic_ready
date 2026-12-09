@@ -2,23 +2,29 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';
 class AppShell extends StatefulWidget{const AppShell({super.key});@override State<AppShell> createState()=>_AppShellState();}
 class _AppShellState extends State<AppShell>{
- int tab=0,revision=0;int? fundId;String currency='تومان';
+ int tab=0,revision=0;int? fundId;String currency='تومان';String? loadError;
  Future<void> reload()async{
-  final f=await AppDatabase.instance.funds();
-  final db=await AppDatabase.instance.database;
-  final saved=await db.query('app_settings',where:'key=?',whereArgs:['last_selected_fund_id'],limit:1);
-  final savedId=saved.isEmpty?null:int.tryParse((saved.first['value']??'').toString());
-  if(!mounted)return;
-  setState((){
-   if(f.isNotEmpty){
-    final exists=f.any((x)=>x['id']==savedId);
-    fundId=exists?savedId:(fundId??f.first['id'] as int);
-    final selected=f.firstWhere((x)=>x['id']==fundId,orElse:()=>f.first);
-    fundId=selected['id'] as int;
-    currency=selected['currency'] as String;
-   }
-   revision++;
-  });
+  try {
+   final f=await AppDatabase.instance.funds();
+   final db=await AppDatabase.instance.database;
+   final saved=await db.query('app_settings',where:'key=?',whereArgs:['last_selected_fund_id'],limit:1);
+   final savedId=saved.isEmpty?null:int.tryParse((saved.first['value']??'').toString());
+   if(!mounted)return;
+   setState(()=>loadError=null);
+   setState((){
+    if(f.isNotEmpty){
+     final exists=f.any((x)=>x['id']==savedId);
+     fundId=exists?savedId:(fundId??f.first['id'] as int);
+     final selected=f.firstWhere((x)=>x['id']==fundId,orElse:()=>f.first);
+     fundId=selected['id'] as int;
+     currency=selected['currency'] as String;
+    }
+    revision++;
+   });
+  } catch(error, stack){
+   debugPrint('AppShell loading failed: $error\\n$stack');
+   if(mounted)setState(()=>loadError=error.toString());
+  }
  }
  Future<void> selectFund(int value)async{
   final db=await AppDatabase.instance.database;
@@ -30,7 +36,7 @@ class _AppShellState extends State<AppShell>{
   setState((){fundId=value;currency=fs.firstWhere((f)=>f['id']==value)['currency'] as String;revision++;});
  }
  @override void initState(){super.initState();reload();}
-@override Widget build(BuildContext context){if(fundId==null)return const Scaffold(body:Center(child:CircularProgressIndicator()));final pages=[dashboard(),MembersScreen(fundId:fundId!,currency:currency,onChanged:reload),TransactionsScreen(fundId:fundId!,currency:currency,onChanged:reload),LoansScreen(fundId:fundId!,currency:currency,onChanged:reload),ToolsScreen(fundId:fundId!,onChanged:reload)];return Scaffold(appBar:AppBar(title:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('صندوق‌یار',style:TextStyle(fontWeight:FontWeight.w900,fontSize:21)),Text('مدیریت شفاف صندوق‌های شما',style:TextStyle(fontSize:11,color:Colors.grey))]),actions:[IconButton(onPressed:reload,icon:const Icon(Icons.refresh))]),body:IndexedStack(index:tab,children:pages),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const[NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'اعضا'),NavigationDestination(icon:Icon(Icons.receipt_long_outlined),label:'تراکنش'),NavigationDestination(icon:Icon(Icons.account_balance_outlined),label:'وام‌ها'),NavigationDestination(icon:Icon(Icons.settings_outlined),label:'ابزارها')]));}
+@override Widget build(BuildContext context){if(fundId==null)return Scaffold(body:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.error_outline,color:Colors.red,size:42),const SizedBox(height:12),const Text('بارگذاری اطلاعات برنامه ناموفق بود.'),if(loadError!=null)Text(loadError!,textAlign:TextAlign.center,style:const TextStyle(fontSize:12,color:Colors.grey)),const SizedBox(height:16),FilledButton.icon(onPressed:reload,icon:const Icon(Icons.refresh),label:const Text('تلاش دوباره'))]))));final pages=[dashboard(),MembersScreen(fundId:fundId!,currency:currency,onChanged:reload),TransactionsScreen(fundId:fundId!,currency:currency,onChanged:reload),LoansScreen(fundId:fundId!,currency:currency,onChanged:reload),ToolsScreen(fundId:fundId!,onChanged:reload)];return Scaffold(appBar:AppBar(title:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('صندوق‌یار',style:TextStyle(fontWeight:FontWeight.w900,fontSize:21)),Text('مدیریت شفاف صندوق‌های شما',style:TextStyle(fontSize:11,color:Colors.grey))]),actions:[IconButton(onPressed:reload,icon:const Icon(Icons.refresh))]),body:IndexedStack(index:tab,children:pages),bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const[NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'خانه'),NavigationDestination(icon:Icon(Icons.groups_outlined),label:'اعضا'),NavigationDestination(icon:Icon(Icons.receipt_long_outlined),label:'تراکنش'),NavigationDestination(icon:Icon(Icons.account_balance_outlined),label:'وام‌ها'),NavigationDestination(icon:Icon(Icons.settings_outlined),label:'ابزارها')]));}
 Widget dashboard()=>FutureBuilder<Map<String,int>>(
   key:ValueKey(revision),
   future:AppDatabase.instance.fundReconciliation(fundId!),
