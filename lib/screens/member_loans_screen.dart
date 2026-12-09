@@ -66,7 +66,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
       if(legacy){
         await AppDatabase.instance.updateLoanRecord(source:'member_legacy',id:(widget.loan['id'] as num).toInt(),borrowerName:(widget.loan['borrower_name']??'').toString(),principal:p,remaining:r,issuedAt:d,note:note.text.trim());
       }else{
-        await AppDatabase.instance.updateLoanRecord(source:'standard',id:(widget.loan['id'] as num).toInt(),principal:p,remaining:_int(widget.loan['remaining']),issuedAt:d,note:note.text.trim());
+        await AppDatabase.instance.updateLoanRecord(source:'standard',id:(widget.loan['id'] as num).toInt(),principal:p,remaining:(widget.loan['remaining'] as num?)?.toInt()??0,issuedAt:d,note:note.text.trim());
       }
       await widget.onSaved();
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اطلاعات وام ذخیره شد.')));
