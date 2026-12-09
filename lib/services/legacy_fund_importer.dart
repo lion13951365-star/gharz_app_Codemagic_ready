@@ -657,15 +657,15 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    await _repairSettledHistoricalLoansV3(db,fundId);
+    await _repairSettledHistoricalLoansV4(db,fundId);
   }
 
   // نسخه سوم اصلاح سوابق وام قبلی:
   // مستقل از نشانگرهای نسخه‌های قدیمی اجرا می‌شود، گزارش قابل‌بررسی می‌سازد
   // و فقط پس از پردازش موفق تمام برگه‌های اعضا نشانگر تکمیل را ثبت می‌کند.
-  Future<void> _repairSettledHistoricalLoansV3(Database db,int fundId) async {
-    const markerKey='legacy_previous_loan_balance_rule_v3';
-    const reportKey='legacy_previous_loan_balance_rule_v3_report';
+  Future<void> _repairSettledHistoricalLoansV4(Database db,int fundId) async {
+    const markerKey='legacy_previous_loan_balance_rule_v4';
+    const reportKey='legacy_previous_loan_balance_rule_v4_report';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
 
@@ -819,10 +819,13 @@ class LegacyFundImporter {
               row['action']=='settle'||
               row['action']=='transfer_to_settled_without_payment');
             final currentRemaining=(current['remaining'] as num?)?.toInt();
-            final effectiveRemaining=hasManualChanges&&currentRemaining!=null
-              ?currentRemaining
-              :(sourceSettled?0:sourceRemaining*_multiplier);
-            final effectiveSettled=manualSettled||effectiveRemaining<=0;
+            final effectiveRemaining=sourceSettled
+              ?0
+              :(hasManualChanges&&currentRemaining!=null
+                  ?currentRemaining
+                  :sourceRemaining*_multiplier);
+            // مانده صفر/خالی در منبع، حتی با وجود سابقه ویرایش یا پرداخت، یعنی وام قبلی تسویه شده است.
+            final effectiveSettled=sourceSettled||manualSettled||effectiveRemaining<=0;
 
             final currentPrincipal=(current['principal'] as num?)?.toInt();
             int? effectivePrincipal=currentPrincipal;
@@ -854,7 +857,7 @@ class LegacyFundImporter {
       }
 
       final report=<String,Object?>{
-        'version':3,
+        'version':4,
         'fundId':fundId,
         'sourceMemberSheets':memberSheets,
         'processedMemberSheets':processedSheets,
