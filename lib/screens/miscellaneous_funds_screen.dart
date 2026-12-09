@@ -378,7 +378,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ وام را بررسی کنید.')));
       }else{
         final scheduleJson=existingSchedule.isEmpty?jsonEncode(monthlySchedule(p,date.text,10,remaining:rem)):null;
-        await AppDatabase.instance.updateManagedLegacyLoan(loan['id'] as int,borrowerName:name.text,principal:p,remaining:rem,issuedAt:date.text,note:note.text,scheduleJson:scheduleJson);
+        await AppDatabase.instance.updateLoanRecord(source:'auxiliary_legacy',id:loan['id'] as int,borrowerName:name.text,principal:p,remaining:rem,issuedAt:parseLegacyDate(date.text)??DateTime.now(),note:note.text,scheduleJson:scheduleJson);
         refresh();
       }
     }
@@ -400,7 +400,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         currency:currency,
         suggestedAmount:suggested,
         history:history,
-        onSave:(amount,date)async{await AppDatabase.instance.payAuxiliaryLegacyLoan(id,amount,date);refresh();widget.onChanged();},
+        onSave:(amount,date)async{await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:id,amount:amount,date:date);refresh();widget.onChanged();},
       )),
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))],
     ));
@@ -412,7 +412,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       content:Text('وام «${loan['borrower_name']}» حذف شود؟ سوابق دیگر صندوق حفظ می‌شود.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))],
     ));
-    if(ok==true){await AppDatabase.instance.deleteManagedLegacyLoan(loan['id'] as int);refresh();}
+    if(ok==true){await AppDatabase.instance.deleteLoanRecord(source:'auxiliary_legacy',id:loan['id'] as int);refresh();}
   }
   Future<void> addAuxiliaryEntry(Map<String,Object?> f)async{final amount=TextEditingController();final note=TextEditingController();String type='loan_given';DateTime date=DateTime.now();final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(title:Text('ثبت وام در گروه ${f['name']}'),content:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<String>(value:type,decoration:const InputDecoration(labelText:'نوع گردش'),items:const [DropdownMenuItem(value:'loan_given',child:Text('پرداخت وام')),DropdownMenuItem(value:'loan_payment',child:Text('بازپرداخت وام'))],onChanged:(v)=>setS(()=>type=v??type)),TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ (${currency})')),TextField(controller:note,decoration:const InputDecoration(labelText:'شرح / طرف حساب')),TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))])));final value=int.tryParse(amount.text.replaceAll(',','').replaceAll('٬',''));if(ok==true&&value!=null&&value>0){final balance=await AppDatabase.instance.auxiliaryFundBalance(f['id'] as int);if(type=='loan_given'&&value>await AppDatabase.instance.totalAccountBalance(widget.fundId)){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موجودی حساب بانکی صندوق برای پرداخت این وام کافی نیست.')));}else if(type=='loan_payment'&&value>(balance['loanOutstanding']??0)){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ بازپرداخت از مانده وام‌های صندوق بیشتر است.')));}else{await AppDatabase.instance.addAuxiliaryFundTransaction(fundId:widget.fundId,auxiliaryFundId:f['id'] as int,type:type,amount:value,date:date,note:note.text);refresh();}}amount.dispose();note.dispose();}
 }
