@@ -210,9 +210,10 @@ class LegacyFundImporter {
           final principal = _number(l['principal']);
           final remaining = _number(l['remaining']);
           final previousLoan = _isPreviousLoan(l['label']);
-          if ((principal == null || principal <= 0) && !previousLoan) continue;
-          // قاعده عمومی وام قبلی: فقط مانده مثبت بدهی فعال است؛ صفر و خانه خالی تسویه‌شده‌اند.
-          final settledPrevious = previousLoan && (remaining == null || remaining <= 0);
+          final settledHistorical = previousLoan || remaining == null || remaining <= 0;
+          if ((principal == null || principal <= 0) && !settledHistorical) continue;
+          // ردیف‌های خارج از جدول اقساط با مانده صفر/خالی نیز سابقه تسویه‌شده‌اند.
+          final settledPrevious = settledHistorical && (remaining == null || remaining <= 0);
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,
             l['label']?.toString() ?? 'وام قبلی',
             principal == null || principal <= 0 ? null : principal*_multiplier,
@@ -657,15 +658,15 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    await _repairSettledHistoricalLoansV4(db,fundId);
+    await _repairSettledHistoricalLoansV5(db,fundId);
   }
 
   // نسخه سوم اصلاح سوابق وام قبلی:
   // مستقل از نشانگرهای نسخه‌های قدیمی اجرا می‌شود، گزارش قابل‌بررسی می‌سازد
   // و فقط پس از پردازش موفق تمام برگه‌های اعضا نشانگر تکمیل را ثبت می‌کند.
-  Future<void> _repairSettledHistoricalLoansV4(Database db,int fundId) async {
-    const markerKey='legacy_previous_loan_balance_rule_v4';
-    const reportKey='legacy_previous_loan_balance_rule_v4_report';
+  Future<void> _repairSettledHistoricalLoansV5(Database db,int fundId) async {
+    const markerKey='legacy_previous_loan_balance_rule_v5';
+    const reportKey='legacy_previous_loan_balance_rule_v5_report';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
 
@@ -761,12 +762,16 @@ class LegacyFundImporter {
             if(mainRows.contains(i)||oldLoans[i] is! Map)continue;
             final old=oldLoans[i] as Map;
             final label=(old['label']??'').toString().trim();
-            if(!_isPreviousLoan(label))continue;
+            final sourceRemaining=_number(old['remaining']);
+            // علاوه بر عنوان «وام قبلی»، هر ردیف دفتر وامِ خارج از جدول اقساط
+            // که مانده صفر/خالی دارد، سابقه تسویه‌شده محسوب می‌شود.
+            if(!_isPreviousLoan(label)&&sourceRemaining!=null&&sourceRemaining>0)continue;
+            if(!_isPreviousLoan(label)&&sourceRemaining==null&&
+                _number(old['principal']??old['amount']??old['loan_amount']??old['value'])==null)continue;
             previousLoans++;
 
             final sourcePrincipal=_number(old['principal']??old['amount']??
               old['loan_amount']??old['value']);
-            final sourceRemaining=_number(old['remaining']);
             final sourceRow=(old['row'] as num?)?.toInt()??i+1;
             final sourceSettled=sourceRemaining==null||sourceRemaining<=0;
 
@@ -857,7 +862,7 @@ class LegacyFundImporter {
       }
 
       final report=<String,Object?>{
-        'version':4,
+        'version':5,
         'fundId':fundId,
         'sourceMemberSheets':memberSheets,
         'processedMemberSheets':processedSheets,
