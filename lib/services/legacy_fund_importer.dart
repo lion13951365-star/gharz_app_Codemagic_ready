@@ -209,13 +209,13 @@ class LegacyFundImporter {
           final l = oldLoans[i] as Map<String,dynamic>;
           final principal = _number(l['principal']);
           final remaining = _number(l['remaining']);
-          if (principal == null || principal <= 0) continue;
-          // فقط دو ستون «وام قبلی ۱ و ۲» سابقه تسویه‌شده محسوب می‌شوند.
-          // سایر ردیف‌ها حتی با مانده صفر، فعال می‌مانند تا مدیر خودش تسویه‌شان کند.
-          final settledPrevious = _isPreviousLoanOneOrTwo(l['label']);
+          final previousLoan = _isPreviousLoan(l['label']);
+          if ((principal == null || principal <= 0) && !previousLoan) continue;
+          // قاعده عمومی وام قبلی: فقط مانده مثبت بدهی فعال است؛ صفر و خانه خالی تسویه‌شده‌اند.
+          final settledPrevious = previousLoan && (remaining == null || remaining <= 0);
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,
             l['label']?.toString() ?? 'وام قبلی',
-            principal*_multiplier,
+            principal == null || principal <= 0 ? null : principal*_multiplier,
             settledPrevious ? 0 : (remaining ?? 0)*_multiplier,'',sheet,(l['row'] as num).toInt(),
             settledPrevious ? 'legacy_settled' : 'legacy',const []);
           legacyLoanCount++;
@@ -379,10 +379,9 @@ class LegacyFundImporter {
       .toLowerCase();
   }
 
-  bool _isPreviousLoanOneOrTwo(dynamic rawLabel) {
+  bool _isPreviousLoan(dynamic rawLabel) {
     final label=_digits((rawLabel??'').toString()).replaceAll('‌',' ').trim().toLowerCase();
-    return RegExp(r'(?:وام\s*)?قبلی\s*(?:شماره\s*)?([12])(?:\D|$)').hasMatch(label) ||
-      RegExp(r'previous\s*loan\s*(?:no\.?\s*)?([12])(?:\D|$)').hasMatch(label);
+    return label.contains('قبلی') || RegExp(r'previous\s*loan').hasMatch(label);
   }
 
   String _digits(String value) {
@@ -658,7 +657,7 @@ class LegacyFundImporter {
   }
 
   Future<void> _repairSettledHistoricalLoans(Database db,int fundId) async {
-    const markerKey='legacy_settled_member_loans_v10';
+    const markerKey='legacy_previous_loan_balance_rule_v2';
     final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
     if(marker.isNotEmpty)return;
     final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
@@ -669,32 +668,17 @@ class LegacyFundImporter {
       for(final sourceRow in sourceRows){
         try{
           final decoded=jsonDecode(sourceRow['cells_json'] as String);
-          // این جدول آرشیو علاوه بر اعضا، ردیف صندوق‌های متفرقه و کمک‌ها را هم دارد؛
-          // فقط ردیف‌های واقعی اعضا باید در این تعمیر بررسی شوند.
           if(decoded is! Map||decoded['oldLoans'] is! List||decoded['name']==null)continue;
           final payload=Map<String,dynamic>.from(decoded);
           final sheet=(payload['sheet']??sourceRow['sheet_name']).toString();
           final displayName=payload['name'].toString().trim();
-          final cleanName=displayName.replaceAll(RegExp(r'\s*\(\s*\d+\s*سهم\s*\)'), '').trim();
+          final cleanName=displayName.replaceAll(RegExp(r'\\s*\\(\\s*\\d+\\s*سهم\\s*\\)'), '').trim();
           var members=await tx.query('members',where:'fund_id=? AND note=?',whereArgs:[fundId,'انتقال از برگه «$sheet» در فایل اکسل صندوق'],limit:1);
           if(members.isEmpty)members=await tx.query('members',where:'fund_id=? AND name=?',whereArgs:[fundId,cleanName],limit:1);
           if(members.isEmpty){failedSourceRows++;continue;}
           final memberId=(members.first['id'] as num).toInt();
           final existing=await tx.query('legacy_loan_records',where:'fund_id=? AND member_id=? AND source_sheet=?',whereArgs:[fundId,memberId,sheet]);
           final bySourceRow=<int,Map<String,Object?>>{for(final row in existing)(row['source_row'] as num).toInt():row};
-          // ردیف‌هایی که نسخه قبلی صرفاً به‌دلیل مانده صفر تسویه‌شده علامت زده بود،
-          // دوباره فعال می‌شوند؛ تسویه‌های دستی ثبت‌شده در audit_log حفظ می‌شوند.
-          for(final record in existing){
-            if(record['record_kind']!='legacy_settled'||
-                _isPreviousLoanOneOrTwo(record['loan_label']))continue;
-            final manualSettlement=await tx.query('audit_log',
-              where:'entity=? AND entity_id=? AND action IN (?,?)',
-              whereArgs:['legacy_loan',record['id'],'settle','transfer_to_settled_without_payment'],limit:1);
-            if(manualSettlement.isEmpty){
-              await tx.update('legacy_loan_records',{'record_kind':'legacy'},
-                where:'id=?',whereArgs:[record['id']]);
-            }
-          }
           final oldLoans=payload['oldLoans'] as List;
           final mainRows=<int>{};
           for(final raw in (payload['loanSchedules'] as List? ?? const [])){
@@ -706,56 +690,55 @@ class LegacyFundImporter {
               final old=oldLoans[i] as Map;
               final label=(old['label']??'').toString();
               if(label.startsWith('اصلی')||label.startsWith('وام اصلی')){
-                mainRows.add(i);
-                break;
+                mainRows.add(i);break;
               }
-              // اگر عنوان صراحتاً «وام قبلی» است، حتی با مبلغ مشابه،
-              // نباید با یکی از جدول‌های اقساط وام اصلی جفت شود.
-              if(!label.contains('قبلی')&&label.isEmpty&&
+              if(!_isPreviousLoan(label)&&label.isEmpty&&
                   _number(old['principal'])==principal&&_number(old['remaining'])==remaining){
-                mainRows.add(i);
-                break;
+                mainRows.add(i);break;
               }
             }
           }
           for(var i=0;i<oldLoans.length;i++){
             if(mainRows.contains(i)||oldLoans[i] is! Map)continue;
             final old=oldLoans[i] as Map;
+            final label=(old['label']??'').toString().trim();
+            if(!_isPreviousLoan(label))continue;
             final principal=_number(old['principal']??old['amount']??old['loan_amount']??old['value']);
-            final oldLabel=(old['label']??'').toString();
-            // فقط دو ردیف مشخص «وام قبلی ۱» و «وام قبلی ۲» باید به سوابق تسویه‌شده منتقل شوند.
-            if(!_isPreviousLoanOneOrTwo(oldLabel))continue;
-            if(principal==null||principal<=0){failedSourceRows++;continue;}
+            final sourceRemaining=_number(old['remaining']);
             final sourceRow=(old['row'] as num?)?.toInt()??i+1;
-            final label=(old['label']??'وام قبلی').toString();
+            final settled=sourceRemaining==null||sourceRemaining<=0;
             Map<String,Object?>? current=bySourceRow[sourceRow];
-            // شماره ردیف منبع ممکن است در نسخه‌های قبلی تکراری/جابجا ذخیره شده باشد.
-            // فقط وقتی عنوان هم یکی است همان رکورد را به‌روزرسانی می‌کنیم؛
-            // در غیر این صورت رکورد وام قبلی ۱ نباید روی وام قبلی ۲ یا وام دیگری نوشته شود.
-            if(current!=null&&_normalizeLoanLabel(current['loan_label'])!=_normalizeLoanLabel(label)){
-              current=null;
-            }
+            if(current!=null&&_normalizeLoanLabel(current['loan_label'])!=_normalizeLoanLabel(label))current=null;
             if(current==null){
-              final wantedLabel=_normalizeLoanLabel(label);
               for(final candidate in existing){
-                if(_normalizeLoanLabel(candidate['loan_label'])==wantedLabel){
-                  current=candidate;
-                  break;
+                if(_normalizeLoanLabel(candidate['loan_label'])==_normalizeLoanLabel(label)){
+                  current=candidate;break;
                 }
               }
             }
             if(current!=null){
+              final id=(current['id'] as num).toInt();
+              final audit=await tx.query('audit_log',
+                where:'entity=? AND entity_id=? AND action IN (?,?)',
+                whereArgs:['legacy_loan',id,'settle','transfer_to_settled_without_payment'],limit:1);
+              final manuallySettled=audit.isNotEmpty;
+              final effectiveSettled=settled||manuallySettled;
               await tx.update('legacy_loan_records',{
-                'loan_label':label,'principal':principal*_multiplier,'remaining':0,
-                'record_kind':'legacy_settled','schedule_json':'[]','source_row':sourceRow,
-              },where:'id=?',whereArgs:[current['id']]);
+                'loan_label':label,
+                'principal':principal==null||principal<=0?current['principal']:principal*_multiplier,
+                'remaining':effectiveSettled?0:(sourceRemaining??0)*_multiplier,
+                'record_kind':effectiveSettled?'legacy_settled':'legacy',
+                'schedule_json':'[]','source_row':sourceRow,
+              },where:'id=?',whereArgs:[id]);
               bySourceRow[sourceRow]=current;
             }else{
               final id=await tx.insert('legacy_loan_records',{
                 'fund_id':fundId,'member_id':memberId,'borrower_name':cleanName,
-                'guarantor_name':'','loan_label':label,'principal':principal*_multiplier,
-                'remaining':0,'issued_at_raw':'','source_sheet':sheet,
-                'source_row':sourceRow,'record_kind':'legacy_settled','schedule_json':'[]',
+                'guarantor_name':'','loan_label':label,
+                'principal':principal==null||principal<=0?null:principal*_multiplier,
+                'remaining':settled?0:(sourceRemaining??0)*_multiplier,
+                'issued_at_raw':'','source_sheet':sheet,'source_row':sourceRow,
+                'record_kind':settled?'legacy_settled':'legacy','schedule_json':'[]',
               });
               bySourceRow[sourceRow]={'id':id,'source_row':sourceRow};
             }
