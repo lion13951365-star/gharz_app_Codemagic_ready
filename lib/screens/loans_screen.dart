@@ -97,7 +97,7 @@ class _LoansScreenState extends State<LoansScreen>{
             ...visibleMisc.map((loan)=>managedCard(loan,false)),
           ]);
         }
-        return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+        return ListView(key:PageStorageKey<String>('loans-list-${widget.fundId}'),padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
           TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی وام‌گیرنده، تاریخ، مبلغ، مانده یا عضو',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
 
           if(query.isNotEmpty)FutureBuilder<List<Map<String,Object?>>>(
@@ -128,14 +128,16 @@ class _LoansScreenState extends State<LoansScreen>{
             final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();
             final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();
             return Card(child:ExpansionTile(
-              initiallyExpanded:true,
+              key:PageStorageKey<String>('loans-group-${widget.fundId}-$groupId'),
+              initiallyExpanded:false,
               leading:const Icon(Icons.groups_2_outlined),
               title:Text(groupLabels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),
               subtitle:Text('${faDigits(membersInGroup.length.toString())} عضو • ${faDigits(groupLoans.length.toString())} وام فعال'),
               children:membersInGroup.map((memberKey){
                 final memberLoans=groupedLoans[memberKey]!;
                 return ExpansionTile(
-                  initiallyExpanded:true,
+                  key:PageStorageKey<String>('loans-member-${widget.fundId}-$memberKey'),
+                  initiallyExpanded:false,
                   title:Text(memberNames[memberKey]??'عضو'),
                   subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),
                   children:memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)).toList(),
