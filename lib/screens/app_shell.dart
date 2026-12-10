@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';import 'miscellaneous_loans_screen.dart';import 'petty_cash_screen.dart';
+import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';import 'miscellaneous_loans_screen.dart';import 'petty_cash_screen.dart';import 'legacy_loans_screen.dart';
 class AppShell extends StatefulWidget{const AppShell({super.key});@override State<AppShell> createState()=>_AppShellState();}
 class _AppShellState extends State<AppShell>{
  int tab=0,revision=0;int? fundId;String currency='تومان';String? loadError;
@@ -97,6 +97,13 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           subtitle:const Text('مدیریت وام‌های افراد غیرعضو؛ شامل سوابق قبلی و ثبت وام جدید'),
           trailing:const Icon(Icons.chevron_left),
           onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>LoansScreen(fundId:fundId!,currency:currency,onChanged:reload,onlyNonMember:true))),
+        )),
+        Card(child:ListTile(
+          leading:const Icon(Icons.history_edu,color:Colors.deepPurple),
+          title:const Text('ثبت وام‌های تسویه‌شده قبلی'),
+          subtitle:const Text('ثبت مجموع یکجا یا افزودن وام‌های قدیمی به‌صورت تکی؛ بدون تغییر مانده مطالبات'),
+          trailing:const Icon(Icons.chevron_left),
+          onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>LegacyLoansScreen(fundId:fundId!,currency:currency)));await reload();},
         )),
         Card(child:ListTile(
           leading:const Icon(Icons.volunteer_activism,color:Colors.teal),
