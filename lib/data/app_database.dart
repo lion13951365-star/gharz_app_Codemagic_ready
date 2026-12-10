@@ -43,7 +43,8 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final shareGrant=(t['share']??0)+(t['opening_share']??0)+(t['grant']??0)-(t['grant_out']??0)-(t['share_out']??0);
  final memberSaving=(t['saving_in']??0)+(t['opening_saving']??0)-(t['saving_out']??0);
  final miscellaneousLoanOutstanding=await miscellaneousLoanBalance(id);
- final saving=memberSaving+miscellaneousLoanOutstanding;
+ final saving=memberSaving;
+ final mainCapital=shareGrant+miscDonation+adjustment+(control['unclaimed_adjustment']??0);
  final memberDebt=(t['opening_loan']??0)+active.toInt();
  final ordinaryDebt=ordinary.toInt();
  final capitalRows=await d.query('app_settings',where:'key=?',whereArgs:['legacy_hz_capital_$id'],limit:1);
@@ -58,7 +59,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final unclaimed=control['unclaimed_adjustment']??0;
  final miscDonation=(t['misc_donation']??t['donation']??0)-(t['misc_donation_out']??0);
  final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
- final calculated=shareGrant+saving+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
+ final calculated=shareGrant+memberSaving+miscellaneousLoanOutstanding+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
  final bank=await totalAccountBalance(id);
  final auxiliaryRows=await auxiliaryFunds(id,includeInactive:true);
  var auxiliaryLoanOutstanding=0;
@@ -67,7 +68,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
   auxiliaryLoanOutstanding+=balance['loanOutstanding']??0;
  }
  final totalIssued=await totalLoansIssued(id);
- return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-bank,'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'saving':saving,'memberSaving':memberSaving,'miscellaneousLoanOutstanding':miscellaneousLoanOutstanding,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
+ return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-bank,'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'mainCapital':mainCapital,'temporaryCapital':memberSaving,'saving':saving,'memberSaving':memberSaving,'miscellaneousLoanOutstanding':miscellaneousLoanOutstanding,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
 }
 
 Future<List<Map<String,Object?>>> auxiliaryFunds(int fundId,{bool includeInactive=false})=>database.then((d)=>d.query('auxiliary_funds',where:'fund_id=? ${includeInactive?'':'AND active=1'}',whereArgs:[fundId],orderBy:'name'));
