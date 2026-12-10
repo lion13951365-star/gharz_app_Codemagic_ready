@@ -104,6 +104,7 @@ Future<Map<String,int>> auxiliaryFundBalance(int id)async{
   'loanIssued':issued.toInt()+legacyPrincipal,
   'loanRepaid':repaid.toInt()+(legacyPrincipal-legacyOutstanding).clamp(0,legacyPrincipal),
   'loanOutstanding':legacyOutstanding+issued.toInt()-repaid.toInt(),
+  'capitalAvailable':(capital-(legacyOutstanding+issued.toInt()-repaid.toInt())).clamp(0,1<<60).toInt(),
   'balance':0,
  };
 }
