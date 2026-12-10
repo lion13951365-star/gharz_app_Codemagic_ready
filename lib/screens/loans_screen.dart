@@ -70,7 +70,30 @@ class _LoansScreenState extends State<LoansScreen>{
         final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
         final searchMatches=all.where(_matchesLoan).toList();
-        
+
+        List<Widget> managedGroupTiles(List<Map<String,Object?>> loans,String prefix,bool isPersonal){
+          final byGroup=<String,List<Map<String,Object?>>>{};
+          final labels=<String,String>{};
+          for(final loan in loans){
+            final groupId=(loan['group_id']??-1).toString();
+            labels[groupId]=(loan['group_name']??'بدون گروه').toString();
+            byGroup.putIfAbsent(groupId,()=>[]).add(loan);
+          }
+          final ids=byGroup.keys.toList()..sort((a,b)=>(labels[a]??'').compareTo(labels[b]??''));
+          return ids.map((groupId){
+            final rows=byGroup[groupId]!;
+            final total=sum(rows);
+            return Card(child:ExpansionTile(
+              key:PageStorageKey<String>('$prefix-group-${widget.fundId}-$groupId'),
+              initiallyExpanded:false,
+              leading:const Icon(Icons.groups_2_outlined),
+              title:Text(labels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),
+              subtitle:Text('${faDigits(rows.length.toString())} وام • مانده: ${money(total,widget.currency)}'),
+              children:rows.map((loan)=>managedCard(loan,isPersonal)).toList(),
+            ));
+          }).toList();
+        }
+
         final groupedLoans=<String,List<Map<String,Object?>>>{};
         final groupLabels=<String,String>{};
         final memberNames=<String,String>{};
@@ -150,12 +173,12 @@ class _LoansScreenState extends State<LoansScreen>{
           Row(children:[const Expanded(child:Text('وام‌های متفرقه صندوق',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17))),TextButton.icon(onPressed:()=>managedDialog('miscellaneous'),icon:const Icon(Icons.add),label:const Text('افزودن ردیف'))]),
           Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو • جمع مانده: ${money(sum(misc),widget.currency)}',style:const TextStyle(fontSize:12,color:Colors.grey)),
           if(misc.isEmpty)const ListTile(title:Text('ردیفی ثبت نشده است.')),
-          ...misc.map((x)=>managedCard(x,false)),
+          ...managedGroupTiles(misc,'misc-loans',false),
           const Divider(height:28),
           Row(children:[const Expanded(child:Text('وام‌های صندوق شخصی آقای حسین‌زاده',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17))),TextButton.icon(onPressed:()=>managedDialog('husseinzadeh'),icon:const Icon(Icons.add),label:const Text('افزودن ردیف'))]),
           Text('جمع مانده: ${money(sum(personal),widget.currency)}',style:const TextStyle(fontSize:12,color:Colors.grey)),
           if(personal.isEmpty)const ListTile(title:Text('وامی ثبت نشده است.')),
-          ...personal.map((x)=>managedCard(x,true)),
+          ...managedGroupTiles(personal,'husseinzadeh-loans',true),
           ],
         ]);
       },
@@ -259,10 +282,36 @@ class _LoansScreenState extends State<LoansScreen>{
     }
 
     final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous','legacy_settled']);
-    final rawMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy').toList();
+    String normalizeBorrower(String value)=>value.toLowerCase().replaceAll(' ','').replaceAll('‌','').replaceAll('ي','ی').replaceAll('ك','ک');
+    final membersByName=<String,List<Map<String,Object?>>>{};
+    for(final member in memberRows){
+      final key=normalizeBorrower((member['name']??'').toString());
+      if(key.isNotEmpty)membersByName.putIfAbsent(key,()=>[]).add(member);
+    }
+    final enrichedOldRows=<Map<String,Object?>>[];
+    for(final source in oldRows){
+      final row=Map<String,Object?>.from(source);
+      if(row['member_id']==null){
+        final key=normalizeBorrower((row['borrower_name']??'').toString());
+        final matches=membersByName[key]??const <Map<String,Object?>>[];
+        if(matches.length==1){
+          final matched=matches.single;
+          final groupId=(matched['group_id'] as num?)?.toInt();
+          row['borrower_group_member_id']=matched['id'];
+          row['group_id']=groupId;
+          row['group_name']=groupId==null?'بدون گروه':(groupNames[groupId]??'بدون گروه');
+        }else{
+          row['group_id']=null;
+          row['group_name']='بدون گروه';
+        }
+      }
+      enrichedOldRows.add(row);
+    }
+    final groupedOldRows=enrichedOldRows;
+    final rawMemberRows=groupedOldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy').toList();
     final settledMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy_settled').toList();
     final memberRowsWithLoans=<int>{for(final row in rawMemberRows)(row['member_id'] as num).toInt()};
-    for(final raw in oldRows.where((row)=>row['member_id']==null)){final prepared=await _ensureLegacySchedule(db,raw);out.add(_decorateLegacy(prepared));}
+    for(final raw in groupedOldRows.where((row)=>row['member_id']==null)){final prepared=await _ensureLegacySchedule(db,raw);out.add(_decorateLegacy(prepared));}
     for(final raw in rawMemberRows){
       final prepared=await _ensureLegacySchedule(db,raw);
       final memberId=(raw['member_id'] as num).toInt();final member=memberById[memberId];
@@ -343,7 +392,7 @@ class _LoansScreenState extends State<LoansScreen>{
       row['schedule_json']=encoded;
       return row;
     }
-    final count=row['member_id']!=null?1:(row['auxiliary_fund_id']!=null?10:(row['record_kind']=='miscellaneous'?15:(row['record_kind']=='husseinzadeh'?1:25)));
+    final count=row['member_id']!=null?1:((row['auxiliary_fund_id']!=null||row['record_kind']=='husseinzadeh')?10:(row['record_kind']=='miscellaneous'?15:25));
     final base=principal~/count,rem=principal%count;
     var priorPaid=(principal-remaining).clamp(0,principal);
     final schedule=<Map<String,Object?>>[];
