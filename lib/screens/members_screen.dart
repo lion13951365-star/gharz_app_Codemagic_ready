@@ -108,7 +108,7 @@ class _MembersScreenState extends State<MembersScreen> {
                         final color = Color((group['color'] as int?) ?? 0xFF147D72);
                         return Card(
                           child: ExpansionTile(
-                            initiallyExpanded: true,
+                            initiallyExpanded: false,
                             leading: CircleAvatar(
                               radius: 13,
                               backgroundColor: color.withOpacity(0.16),
@@ -125,7 +125,7 @@ class _MembersScreenState extends State<MembersScreen> {
                         if (ungrouped.isEmpty) return const SizedBox.shrink();
                         return Card(
                           child: ExpansionTile(
-                            initiallyExpanded: true,
+                            initiallyExpanded: false,
                             leading: const CircleAvatar(radius: 13, child: Icon(Icons.person_outline, size: 17)),
                             title: const Text('بدون گروه', style: TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: Text('${ungrouped.length} عضو'),
