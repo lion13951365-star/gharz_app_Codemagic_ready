@@ -307,7 +307,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                 ):({'capital_in','capital_out'}.contains(type)?PopupMenuButton<String>(
                   onSelected:(v){if(v=='delete')deleteAuxiliaryCapitalEntry(r,id);},
                   itemBuilder:(_)=>const [PopupMenuItem(value:'delete',child:Text('حذف ثبت سرمایه'))],
-                ):Text('${negative?'-':''}$amountText)),
+                ):Text("${negative ? '-' : ''}$amountText")),
                 onTap:isLegacy?()=>editAuxiliaryLoan(r):null,
               );
             });
