@@ -304,7 +304,10 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                 trailing:isLegacy?PopupMenuButton<String>(
                   onSelected:(v){if(v=='pay')payAuxiliaryLoan(r);if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);},
                   itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))],
-                ):Text('${negative?'-':''}$amountText'),
+                ):({'capital_in','capital_out'}.contains(type)?PopupMenuButton<String>(
+                  onSelected:(v){if(v=='delete')deleteAuxiliaryCapitalEntry(r,id);},
+                  itemBuilder:(_)=>const [PopupMenuItem(value:'delete',child:Text('حذف ثبت سرمایه'))],
+                ):Text('${negative?'-':''}$amountText)),
                 onTap:isLegacy?()=>editAuxiliaryLoan(r):null,
               );
             });
@@ -418,7 +421,19 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     ));
     if(ok==true){await AppDatabase.instance.deleteLoanRecord(source:'auxiliary_legacy',id:loan['id'] as int);refresh();}
   }
-  Future<void> adjustAuxiliaryCapital(Map<String,Object?> f,String type)async{
+  Future<void> deleteAuxiliaryCapitalEntry(Map<String,Object?> entry,int auxiliaryFundId)async{
+ final amount=(entry['amount'] as num?)?.toInt()??0;
+ final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+  title:const Text('حذف ثبت سرمایه'),
+  content:Text('ثبت سرمایه به مبلغ ${money(amount,currency)} حذف شود؟ گردش متناظر آن از حساب اصلی هم حذف خواهد شد.'),
+  actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))],
+ ));
+ if(ok==true){
+  try{await AppDatabase.instance.deleteAuxiliaryCapitalEntry(fundId:widget.fundId,auxiliaryFundId:auxiliaryFundId,transactionId:(entry['id'] as num).toInt());refresh();}
+  catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('حذف ثبت سرمایه انجام نشد: $error')));}
+ }
+}
+Future<void> adjustAuxiliaryCapital(Map<String,Object?> f,String type)async{
     final amount=TextEditingController();
     final note=TextEditingController();
     var date=DateTime.now();
