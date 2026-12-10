@@ -46,7 +46,7 @@ class _PettyCashScreenState extends State<PettyCashScreen>{
           if(rows.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(24),child:Center(child:Text('هنوز گردش تنخواهی ثبت نشده است.')))),
           ...rows.map((r){
             final incoming=r['type']=='in';
-            final title=(incoming?(r['source'] as String???'').trim():(r['title'] as String? ??'').trim());
+            final title=(incoming?(r['source'] as String? ?? '').trim():(r['title'] as String? ??'').trim());
             return Card(child:ListTile(
               leading:CircleAvatar(backgroundColor:incoming?Colors.teal.shade50:Colors.red.shade50,child:Icon(incoming?Icons.south_west:Icons.north_east,color:incoming?Colors.teal:Colors.red)),
               title:Text(title.isEmpty?(incoming?'افزایش تنخواه':'هزینه صندوق') : title,style:const TextStyle(fontWeight:FontWeight.bold)),
