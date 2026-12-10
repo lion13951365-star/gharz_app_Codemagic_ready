@@ -14,6 +14,8 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
   final target = TextEditingController();
   final cap = TextEditingController();
   final multiplier = TextEditingController();
+  final entryFee = TextEditingController();
+  bool entryFeeEnabled = false;
   DateTime shareEffectiveFrom = DateTime.now();
   int months = 12;
   String period = 'monthly';
@@ -22,7 +24,7 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
   @override
   void initState() { super.initState(); load(); }
   @override
-  void dispose() { share.dispose(); target.dispose(); cap.dispose(); multiplier.dispose(); super.dispose(); }
+  void dispose() { share.dispose(); target.dispose(); cap.dispose(); multiplier.dispose(); entryFee.dispose(); super.dispose(); }
 
   Future<void> load() async {
     final db = await AppDatabase.instance.database;
@@ -35,6 +37,8 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
     months = f['score_lookback'] as int;
     period = f['share_period'] as String;
     grantCounts = (f['grant_counts_saving'] as int) == 1;
+    entryFeeEnabled = (f['membership_entry_fee_enabled'] as num?)?.toInt() == 1;
+    entryFee.text = groupedNumber((f['membership_entry_fee_amount'] as num?)?.toInt() ?? 5000);
     if (mounted) setState(() => loading = false);
   }
 
@@ -83,6 +87,10 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
         TextField(controller: multiplier, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'ضریب تبدیل سرمایه مؤثر به وام', helperText: 'مثلاً ۳ یعنی مبنای وام تا ۳ برابر میانگین سرمایه مؤثر است.')),
         TextField(controller: cap, inputFormatters:[ThousandsSeparatorInputFormatter()], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سقف نهایی وام (صفر = بدون سقف)')),
         SwitchListTile(value: grantCounts, onChanged: (v) => setState(() => grantCounts = v), title: const Text('احتساب مبالغ بلاعوض در سرمایه عضو'), contentPadding: EdgeInsets.zero),
+        const SizedBox(height: 18),
+        const Text('هزینه ورودی عضویت و تنخواه', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        SwitchListTile(value: entryFeeEnabled, onChanged: (v) => setState(() => entryFeeEnabled = v), title: const Text('فعال بودن هزینه ورودی اعضا'), subtitle: const Text('این تنظیم فقط برای همین صندوق اعمال می‌شود.'), contentPadding: EdgeInsets.zero),
+        TextField(controller: entryFee, enabled: entryFeeEnabled, inputFormatters:[ThousandsSeparatorInputFormatter()], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ هزینه ورودی (تومان)', helperText: 'فقط یک‌بار از اولین واریزی عضو کسر و به تنخواه منتقل می‌شود.')),
         const SizedBox(height: 12),
         FilledButton(onPressed: save, child: const Text('ذخیره تنظیمات')),
       ]),
@@ -106,6 +114,8 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
       'loan_multiplier': double.tryParse(multiplier.text) ?? 1,
       'score_lookback': months,
       'grant_counts_saving': grantCounts ? 1 : 0,
+      'membership_entry_fee_enabled': entryFeeEnabled ? 1 : 0,
+      'membership_entry_fee_amount': _parseAmount(entryFee.text),
     }, where: 'id = ?', whereArgs: [widget.fundId]);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تنظیمات ذخیره شد.')));
