@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';import 'miscellaneous_loans_screen.dart';
+import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';import 'miscellaneous_loans_screen.dart';import 'petty_cash_screen.dart';
 class AppShell extends StatefulWidget{const AppShell({super.key});@override State<AppShell> createState()=>_AppShellState();}
 class _AppShellState extends State<AppShell>{
  int tab=0,revision=0;int? fundId;String currency='تومان';String? loadError;
@@ -47,6 +47,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
       children:[
         fundPicker(),
         Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:const Text('مدیریت حساب‌های صندوق',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:const Text('تعریف حساب، مشاهده موجودی و انتقال وجه'),trailing:const Icon(Icons.chevron_left),onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>AccountsScreen(fundId:fundId!,currency:currency,onChanged:reload)));})),
+        Card(child:ListTile(leading:const Icon(Icons.payments_outlined,color:Colors.teal),title:const Text('مدیریت تنخواه',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:const Text('ثبت دریافت‌ها و هزینه‌ها، مشاهده مانده و گردش تنخواه'),trailing:const Icon(Icons.chevron_left),onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>PettyCashScreen(fundId:fundId!,currency:currency,onChanged:reload)));})),
         const SizedBox(height:14),
         Container(
           padding:const EdgeInsets.all(22),
