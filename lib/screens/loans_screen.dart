@@ -152,20 +152,24 @@ class _LoansScreenState extends State<LoansScreen>{
             final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();
             final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();
             return Card(child:ExpansionTile(
-              key:PageStorageKey<String>('loans-group-${widget.fundId}-$groupId'),
+              key:ValueKey<String>('loans-group-${widget.fundId}-$groupId'),
               initiallyExpanded:false,
               leading:const Icon(Icons.groups_2_outlined),
               title:Text(groupLabels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),
               subtitle:Text('${faDigits(membersInGroup.length.toString())} عضو • ${faDigits(groupLoans.length.toString())} وام فعال'),
-              children:membersInGroup.map((memberKey){
+              // Keep only one expandable level in the loans list. Nested ExpansionTiles
+              // inside a scrolling ListView were leaving a broken subtree after route pop.
+              children:membersInGroup.expand<Widget>((memberKey){
                 final memberLoans=groupedLoans[memberKey]!;
-                return ExpansionTile(
-                  key:PageStorageKey<String>('loans-member-${widget.fundId}-$memberKey'),
-                  initiallyExpanded:false,
-                  title:Text(memberNames[memberKey]??'عضو'),
-                  subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),
-                  children:memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)).toList(),
-                );
+                return <Widget>[
+                  ListTile(
+                    dense:true,
+                    leading:const Icon(Icons.person_outline),
+                    title:Text(memberNames[memberKey]??'عضو',style:const TextStyle(fontWeight:FontWeight.w600)),
+                    subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),
+                  ),
+                  ...memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)),
+                ];
               }).toList(),
             ));
           }),
