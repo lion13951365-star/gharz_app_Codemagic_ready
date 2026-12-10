@@ -29,6 +29,29 @@ jobs:
         run: flutter create --platforms=android --project-name sandogh_yar --org ir.sandogh .
       - name: Remove generated template test
         run: rm -f test/widget_test.dart
+      - name: Configure single-instance Android launch
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          launchers = []
+          for activity in root.findall(".//activity"):
+              for intent_filter in activity.findall("intent-filter"):
+                  actions = {node.get(android + "name") for node in intent_filter.findall("action")}
+                  categories = {node.get(android + "name") for node in intent_filter.findall("category")}
+                  if "android.intent.action.MAIN" in actions and "android.intent.category.LAUNCHER" in categories:
+                      launchers.append(activity)
+          if len(launchers) != 1:
+              raise SystemExit(f"Expected exactly one launcher activity, found {len(launchers)}")
+          launchers[0].set(android + "launchMode", "singleTask")
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          print("Launcher activity configured with singleTask launch mode.")
+          PY
       - name: Prepare SandoghYar app icon
         run: |
           mkdir -p assets/images
