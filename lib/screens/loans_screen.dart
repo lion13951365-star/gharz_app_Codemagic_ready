@@ -128,14 +128,14 @@ class _LoansScreenState extends State<LoansScreen>{
             final membersInGroup=groupedKeys.where((key)=>key.split('|').first==groupId).toList();
             final groupLoans=membersInGroup.expand((key)=>groupedLoans[key]!).toList();
             return Card(child:ExpansionTile(
-              initiallyExpanded:true,
+              initiallyExpanded:false,
               leading:const Icon(Icons.groups_2_outlined),
               title:Text(groupLabels[groupId]??'بدون گروه',style:const TextStyle(fontWeight:FontWeight.bold)),
               subtitle:Text('${faDigits(membersInGroup.length.toString())} عضو • ${faDigits(groupLoans.length.toString())} وام فعال'),
               children:membersInGroup.map((memberKey){
                 final memberLoans=groupedLoans[memberKey]!;
                 return ExpansionTile(
-                  initiallyExpanded:true,
+                  initiallyExpanded:false,
                   title:Text(memberNames[memberKey]??'عضو'),
                   subtitle:Text('${faDigits(memberLoans.length.toString())} وام • مانده: ${money(sum(memberLoans),widget.currency)}'),
                   children:memberLoans.map((loan)=>loan['is_legacy']==true?activeLegacyCard(loan):currentLoanCard(loan,showMember:false)).toList(),
@@ -145,15 +145,21 @@ class _LoansScreenState extends State<LoansScreen>{
           }),
           Card(child:ExpansionTile(leading:const Icon(Icons.verified_outlined,color:Colors.green),title:Text('وام‌های تسویه‌شده اعضا: ${faDigits(settledMemberLoans.length.toString())}'),subtitle:Text('جمع اصل وام‌های تسویه‌شده: ${money(principalSum(settledMemberLoans),widget.currency)}'),children:settledMemberLoans.isEmpty?[const ListTile(title:Text('وام تسویه‌شده‌ای ثبت نشده است.'))]:settledMemberLoans.map((loan)=>ListTile(leading:const Icon(Icons.check_circle,color:Colors.green),title:Text('${loan['member_name']??'عضو'} • ${loan['loan_label']??'وام شماره ${loan['id']}'}'),subtitle:Text('اصل وام: ${money((loan['principal'] as num?)?.toInt()??0,widget.currency)} • تسویه‌شده'),trailing:const Icon(Icons.chevron_left),onTap:()=>loan['is_legacy']==true?openMemberLoans(loan):openMemberLoans(loan))).toList())),
           const Divider(height:28),
-          Row(children:[const Expanded(child:Text('وام‌های متفرقه صندوق',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17))),TextButton.icon(onPressed:()=>managedDialog('miscellaneous'),icon:const Icon(Icons.add),label:const Text('افزودن ردیف'))]),
-          Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو • جمع مانده: ${money(sum(misc),widget.currency)}',style:const TextStyle(fontSize:12,color:Colors.grey)),
-          if(misc.isEmpty)const ListTile(title:Text('ردیفی ثبت نشده است.')),
-          ...misc.map((x)=>managedCard(x,false)),
+          Card(child:ExpansionTile(
+            initiallyExpanded:false,
+            leading:const Icon(Icons.more_horiz),
+            title:Row(children:[const Expanded(child:Text('وام‌های متفرقه صندوق',style:TextStyle(fontWeight:FontWeight.bold))),TextButton.icon(onPressed:()=>managedDialog('miscellaneous'),icon:const Icon(Icons.add),label:const Text('افزودن'))]),
+            subtitle:Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو • ${faDigits(misc.length.toString())} مورد • مانده: ${money(sum(misc),widget.currency)}'),
+            children:misc.isEmpty?[const ListTile(title:Text('ردیفی ثبت نشده است.'))]:misc.map((x)=>managedCard(x,false)).toList(),
+          )),
           const Divider(height:28),
-          Row(children:[const Expanded(child:Text('وام‌های صندوق شخصی آقای حسین‌زاده',style:TextStyle(fontWeight:FontWeight.bold,fontSize:17))),TextButton.icon(onPressed:()=>managedDialog('husseinzadeh'),icon:const Icon(Icons.add),label:const Text('افزودن ردیف'))]),
-          Text('جمع مانده: ${money(sum(personal),widget.currency)}',style:const TextStyle(fontSize:12,color:Colors.grey)),
-          if(personal.isEmpty)const ListTile(title:Text('وامی ثبت نشده است.')),
-          ...personal.map((x)=>managedCard(x,true)),
+          Card(child:ExpansionTile(
+            initiallyExpanded:false,
+            leading:const Icon(Icons.account_balance_wallet_outlined),
+            title:Row(children:[const Expanded(child:Text('وام‌های صندوق شخصی آقای حسین‌زاده',style:TextStyle(fontWeight:FontWeight.bold))),TextButton.icon(onPressed:()=>managedDialog('husseinzadeh'),icon:const Icon(Icons.add),label:const Text('افزودن'))]),
+            subtitle:Text('${faDigits(personal.length.toString())} وام • جمع مانده: ${money(sum(personal),widget.currency)}'),
+            children:personal.isEmpty?[const ListTile(title:Text('وامی ثبت نشده است.'))]:personal.map((x)=>managedCard(x,true)).toList(),
+          )),
           ],
         ]);
       },
