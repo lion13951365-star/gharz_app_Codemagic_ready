@@ -96,7 +96,15 @@ Future<Map<String,int>> auxiliaryFundBalance(int id)async{
  final opening=(f['opening_balance'] as num).toInt();
  final capitalIn=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='capital_in'",[id])).first['total'] as num;
  final capitalOut=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='capital_out'",[id])).first['total'] as num;
- final capital=opening+capitalIn.toInt()-capitalOut.toInt();
+ // حسين‌زاده's original 57.5m capital was imported into app_settings, not opening_balance.
+ // Display it here without creating a second main-bank transaction.
+ final fundId=(f['fund_id'] as num).toInt();
+ var legacyCapital=0;
+ if(((f['name'] as String?)??'').contains('حسین')){
+  final rows=await d.query('app_settings',columns:['value'],where:'key=?',whereArgs:['legacy_hz_capital_$fundId'],limit:1);
+  if(rows.isNotEmpty)legacyCapital=int.tryParse(rows.first['value'] as String? ?? '')??0;
+ }
+ final capital=opening+capitalIn.toInt()-capitalOut.toInt()+legacyCapital;
  final income=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='income'",[id])).first['total'] as num;
  final expenses=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='expense'",[id])).first['total'] as num;
  return {
@@ -104,7 +112,7 @@ Future<Map<String,int>> auxiliaryFundBalance(int id)async{
   'loanIssued':issued.toInt()+legacyPrincipal,
   'loanRepaid':repaid.toInt()+(legacyPrincipal-legacyOutstanding).clamp(0,legacyPrincipal),
   'loanOutstanding':legacyOutstanding+issued.toInt()-repaid.toInt(),
-  'capitalAvailable':(capital-(legacyOutstanding+issued.toInt()-repaid.toInt())).clamp(0,1<<60).toInt(),
+  'capitalAvailable':capital-(legacyOutstanding+issued.toInt()-repaid.toInt()),
   'balance':0,
  };
 }
@@ -123,7 +131,7 @@ Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryF
   final newLoans=(await tx.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='loan_given'",[auxiliaryFundId])).first['total'] as num;
   final newRepaid=(await tx.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='loan_payment'",[auxiliaryFundId])).first['total'] as num;
   final outstanding=legacyOutstanding+newLoans.toInt()-newRepaid.toInt();
-  if(type=='capital_out'&&amount>capital-outstanding)throw StateError('برداشت نمی‌تواند از سرمایه آزاد بیشتر باشد؛ بخشی از سرمایه در وام‌های پرداخت‌شده قرار دارد.');
+  // Capital may become negative when the main fund finances this auxiliary fund.
   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق پیدا نشد.');
   if(type=='capital_out'){
@@ -135,6 +143,22 @@ Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryF
   final auxTxn=await tx.insert('auxiliary_fund_transactions',{'fund_id':fundId,'auxiliary_fund_id':auxiliaryFundId,'type':type,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});
   await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type=='capital_in'?'adjustment_in':'adjustment_out','amount':amount,'date':date.toIso8601String(),'period':'auxiliary-capital:$auxiliaryFundId','method':'سرمایه صندوق متفرقه','note':'${type=='capital_in'?'افزایش':'برداشت'} اصل سرمایه ${auxRows.first['name']} • ${note.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
   await tx.insert('audit_log',{'entity':'auxiliary_fund','entity_id':auxiliaryFundId,'action':type,'details':'amount:$amount • transaction:$auxTxn • note:$note','created_at':DateTime.now().toIso8601String()});
+ });
+}
+Future<void> deleteAuxiliaryCapitalEntry({required int fundId,required int auxiliaryFundId,required int transactionId})async{
+ final d=await database;
+ await d.transaction((tx)async{
+  final rows=await tx.query('auxiliary_fund_transactions',where:"id=? AND fund_id=? AND auxiliary_fund_id=? AND type IN ('capital_in','capital_out')",whereArgs:[transactionId,fundId,auxiliaryFundId],limit:1);
+  if(rows.isEmpty)throw StateError('ثبت سرمایه برای حذف پیدا نشد.');
+  final entry=rows.first;
+  final type=entry['type'] as String;
+  final mainType=type=='capital_in'?'adjustment_in':'adjustment_out';
+  final amount=(entry['amount'] as num).toInt();
+  final date=entry['date'] as String;
+  final linked=await tx.query('transactions',where:'fund_id=? AND type=? AND amount=? AND date=? AND period=?',whereArgs:[fundId,mainType,amount,date,'auxiliary-capital:$auxiliaryFundId'],orderBy:'id',limit:1);
+  if(linked.isNotEmpty)await tx.delete('transactions',where:'id=?',whereArgs:[linked.first['id']]);
+  await tx.delete('auxiliary_fund_transactions',where:'id=?',whereArgs:[transactionId]);
+  await tx.insert('audit_log',{'entity':'auxiliary_fund','entity_id':auxiliaryFundId,'action':'delete_capital_entry','details':'transaction:$transactionId • amount:$amount • type:$type','created_at':DateTime.now().toIso8601String()});
  });
 }
 Future<void> setFundShareRate(int fundId,int amount,DateTime effectiveFrom)async{
