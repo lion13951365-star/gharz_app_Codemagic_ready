@@ -19,7 +19,7 @@ class _PettyCashScreenState extends State<PettyCashScreen>{
     return int.tryParse(s);
   }
   @override Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:const Text('مدیریت تنخواه')),
+    appBar:AppBar(title:const Text('مدیریت تنخواه'),actions:[IconButton(tooltip:'تأمین تنخواه از سهم اعضا',onPressed:fundFromShares,icon:const Icon(Icons.groups_2_outlined))]),
     floatingActionButton:FloatingActionButton.extended(onPressed:()=>edit(),icon:const Icon(Icons.add),label:const Text('ثبت گردش')),
     body:FutureBuilder<List<Object?>>(
       key:ValueKey('${widget.fundId}-$revision'),
@@ -91,6 +91,43 @@ class _PettyCashScreenState extends State<PettyCashScreen>{
       refresh();
     }
     amount.dispose();source.dispose();title.dispose();note.dispose();receipt.dispose();
+  }
+  Future<void> fundFromShares()async{
+    final balances=await AppDatabase.instance.memberShareBalances(widget.fundId);
+    if(!mounted)return;
+    if(balances.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('عضو فعالی برای تأمین تنخواه وجود ندارد.')));return;}
+    final amount=TextEditingController();
+    var date=DateTime.now();
+    final result=await showModalBottomSheet<bool>(context:context,isScrollControlled:true,showDragHandle:true,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>Padding(
+      padding:EdgeInsets.fromLTRB(18,12,18,MediaQuery.of(ctx).viewInsets.bottom+20),
+      child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const Text('تأمین تنخواه از سهم اعضا',style:TextStyle(fontSize:19,fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        const Text('مبلغ تعیین‌شده از سهم اعضایی کسر می‌شود که موجودی سهم کافی داشته باشند. برای سایر اعضا کسری انجام نمی‌شود.',style:TextStyle(color:Colors.grey)),
+        TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ به‌ازای هر عضو (${widget.currency})'),onChanged:(_)=>set((){})),
+        Builder(builder:(_){
+          final value=parse(amount.text)??0;
+          final eligible=balances.where((r)=>(r['share_balance'] as num).toInt()>=value&&value>0).length;
+          final skipped=balances.length-eligible;
+          return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('اعضای دارای سهم کافی: $eligible نفر'),
+            Text('اعضای دارای سهم ناکافی: $skipped نفر'),
+            Text('مبلغ کل قابل انتقال: ${money(value*eligible,widget.currency)}',style:const TextStyle(fontWeight:FontWeight.bold)),
+          ])));
+        }),
+        OutlinedButton(onPressed:()async{final picked=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)set(()=>date=picked);},child:Text('تاریخ ثبت: ${jalali(date)}')),
+        FilledButton(onPressed:()=>((parse(amount.text)??0)>0&&balances.any((r)=>(r['share_balance'] as num).toInt()>=(parse(amount.text)??0)))?Navigator.pop(ctx,true):null,child:const Text('تأیید و انتقال به تنخواه')),
+      ]),
+    )));
+    if(result==true){
+      final value=parse(amount.text)??0;
+      try{
+        final outcome=await AppDatabase.instance.fundPettyCashFromShares(widget.fundId,value,date);
+        refresh();
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('مبلغ ${money(outcome['total']??0,widget.currency)} از سهم ${outcome['eligible']} عضو به تنخواه منتقل شد. ${outcome['skipped']} عضو به‌دلیل سهم ناکافی کسر نشدند.')));
+      }catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('انتقال انجام نشد: $error')));}
+    }
+    amount.dispose();
   }
   Future<void> remove(int id)async{
     final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف گردش'),content:const Text('این گردش تنخواه حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));
