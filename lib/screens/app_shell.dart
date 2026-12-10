@@ -121,8 +121,9 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           children:[
             stat('سهم اعضا',(r['shareGrant']??0)-(r['grantTotal']??0),Icons.calendar_month),
             stat('بلاعوض اعضا',r['grantTotal']??0,Icons.volunteer_activism,onTap:()=>showMemberBalances('grant')),
+            stat('سرمایه اصلی صندوق',r['mainCapital']??0,Icons.account_balance, onTap:()=>{}),
             stat('وجوه بلاعوض و نذر متفرقه',r['miscDonations']??0,Icons.favorite_border,onTap:()=>openMisc(initialTab:0)),
-            stat('پس‌انداز خالص',r['saving']??0,Icons.savings,onTap:()=>showMemberBalances('saving')),
+            stat('سرمایه موقت (پس‌انداز اعضا)',r['temporaryCapital']??0,Icons.savings,onTap:()=>showMemberBalances('saving')),
             stat('قرض‌الحسنه متفرقه',r['miscellaneousLoanOutstanding']??0,Icons.handshake_outlined,onTap:()=>openMiscellaneousLoans()),
             stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
