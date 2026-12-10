@@ -25,6 +25,7 @@ class _LoansScreenState extends State<LoansScreen>{
     appBar:widget.onlyNonMember?AppBar(title:const Text('وام‌های غیرعضو صندوق اصلی')):null,
     floatingActionButton:FloatingActionButton.extended(onPressed:widget.onlyNonMember?()=>managedDialog('miscellaneous'):addLoan,icon:const Icon(Icons.add),label:Text(widget.onlyNonMember?'ثبت وام غیرعضو':'وام جدید عضو')),
     body:FutureBuilder<List<Map<String,Object?>>>(
+      key:ValueKey<String>('loans-screen-${widget.fundId}-$revision'),
       future:loansFuture,
       builder:(context,s){
         if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
