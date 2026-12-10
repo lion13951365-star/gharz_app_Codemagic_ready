@@ -44,7 +44,6 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final memberSaving=(t['saving_in']??0)+(t['opening_saving']??0)-(t['saving_out']??0);
  final miscellaneousLoanOutstanding=await miscellaneousLoanBalance(id);
  final saving=memberSaving;
- final mainCapital=shareGrant+miscDonation+adjustment+(control['unclaimed_adjustment']??0);
  final memberDebt=(t['opening_loan']??0)+active.toInt();
  final ordinaryDebt=ordinary.toInt();
  final capitalRows=await d.query('app_settings',where:'key=?',whereArgs:['legacy_hz_capital_$id'],limit:1);
@@ -59,6 +58,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final unclaimed=control['unclaimed_adjustment']??0;
  final miscDonation=(t['misc_donation']??t['donation']??0)-(t['misc_donation_out']??0);
  final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
+ final mainCapital=shareGrant+miscDonation+adjustment+unclaimed;
  final calculated=shareGrant+memberSaving+miscellaneousLoanOutstanding+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
  final bank=await totalAccountBalance(id);
  final auxiliaryRows=await auxiliaryFunds(id,includeInactive:true);
