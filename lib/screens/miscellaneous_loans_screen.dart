@@ -125,3 +125,5 @@ class _MiscellaneousLoansScreenState extends State<MiscellaneousLoansScreen>{
   if(ok==true){await AppDatabase.instance.deleteMiscellaneousLoan(loan['id'] as int);refresh();}
  }
 }
+
+// Rebuild trigger for miscellaneous charitable loan tracking.
