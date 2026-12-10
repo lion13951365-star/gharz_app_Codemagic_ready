@@ -58,7 +58,8 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final unclaimed=control['unclaimed_adjustment']??0;
  final miscDonation=(t['misc_donation']??t['donation']??0)-(t['misc_donation_out']??0);
  final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
- final mainCapital=shareGrant+miscDonation+adjustment+unclaimed;
+ final pettyCash=await pettyCashSummary(id);final pettyCashBalance=pettyCash['balance']??0;
+ final mainCapital=shareGrant+miscDonation+adjustment+unclaimed+pettyCashBalance;
  final calculated=shareGrant+memberSaving+miscellaneousLoanOutstanding+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
  final bank=await totalAccountBalance(id);
  final auxiliaryRows=await auxiliaryFunds(id,includeInactive:true);
@@ -68,7 +69,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
   auxiliaryLoanOutstanding+=balance['loanOutstanding']??0;
  }
  final totalIssued=await totalLoansIssued(id);
- return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-bank,'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'mainCapital':mainCapital,'temporaryCapital':memberSaving,'saving':saving,'memberSaving':memberSaving,'miscellaneousLoanOutstanding':miscellaneousLoanOutstanding,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
+ return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-bank,'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'mainCapital':mainCapital,'pettyCashBalance':pettyCashBalance,'temporaryCapital':memberSaving,'saving':saving,'memberSaving':memberSaving,'miscellaneousLoanOutstanding':miscellaneousLoanOutstanding,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
 }
 
 Future<List<Map<String,Object?>>> auxiliaryFunds(int fundId,{bool includeInactive=false})=>database.then((d)=>d.query('auxiliary_funds',where:'fund_id=? ${includeInactive?'':'AND active=1'}',whereArgs:[fundId],orderBy:'name'));
