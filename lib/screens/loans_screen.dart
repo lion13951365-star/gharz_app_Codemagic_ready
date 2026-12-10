@@ -82,7 +82,7 @@ class _LoansScreenState extends State<LoansScreen>{
           final ids=byGroup.keys.toList()..sort((a,b)=>(labels[a]??'').compareTo(labels[b]??''));
           return ids.map((groupId){
             final rows=byGroup[groupId]!;
-            final total=sum(rows);
+            final total=rows.fold<int>(0,(value,loan)=>value+((loan['remaining'] as num?)?.toInt()??0));
             return Card(child:ExpansionTile(
               key:PageStorageKey<String>('$prefix-group-${widget.fundId}-$groupId'),
               initiallyExpanded:false,
