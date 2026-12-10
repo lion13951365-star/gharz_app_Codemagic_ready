@@ -60,7 +60,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
  final pettyCash=await pettyCashSummary(id);final pettyCashBalance=pettyCash['balance']??0;
  final mainCapital=shareGrant+miscDonation+adjustment+unclaimed+pettyCashBalance;
- final calculated=shareGrant+memberSaving+miscellaneousLoanOutstanding+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable;
+ final calculated=shareGrant+memberSaving+miscellaneousLoanOutstanding+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable+pettyCashBalance;
  final bank=await totalAccountBalance(id);
  final auxiliaryRows=await auxiliaryFunds(id,includeInactive:true);
  var auxiliaryLoanOutstanding=0;
@@ -69,7 +69,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
   auxiliaryLoanOutstanding+=balance['loanOutstanding']??0;
  }
  final totalIssued=await totalLoansIssued(id);
- return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-bank,'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'mainCapital':mainCapital,'pettyCashBalance':pettyCashBalance,'temporaryCapital':memberSaving,'saving':saving,'memberSaving':memberSaving,'miscellaneousLoanOutstanding':miscellaneousLoanOutstanding,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
+ return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-(bank+pettyCashBalance),'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'mainCapital':mainCapital,'pettyCashBalance':pettyCashBalance,'temporaryCapital':memberSaving,'saving':saving,'memberSaving':memberSaving,'miscellaneousLoanOutstanding':miscellaneousLoanOutstanding,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
 }
 
 Future<List<Map<String,Object?>>> auxiliaryFunds(int fundId,{bool includeInactive=false})=>database.then((d)=>d.query('auxiliary_funds',where:'fund_id=? ${includeInactive?'':'AND active=1'}',whereArgs:[fundId],orderBy:'name'));
@@ -234,7 +234,35 @@ Future<int> updateFund(int id,Map<String,Object?> values)=>database.then((d)=>d.
 Future<int> archiveFund(int id)=>database.then((d)=>d.update('funds',{'archived':1},where:'id=?',whereArgs:[id]));
 Future<int> addMember(int fundId,String name,String phone,String note)=>(database).then((d)=>d.insert('members',{'fund_id':fundId,'code':'SY-${DateTime.now().microsecondsSinceEpoch}','name':name,'phone':phone,'note':note,'joined_at':DateTime.now().toIso8601String()}));
 Future<int> updateMember(int id,Map<String,Object?> values)=>database.then((d)=>d.update('members',values,where:'id=?',whereArgs:[id]));
-Future<int> addTransaction({required int fundId,int? memberId,int? accountId,required String type,required int amount,required DateTime date,String period='',String method='نقدی',String note=''})async{final db=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);return db.transaction((tx)async{final id=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,'date':date.toIso8601String(),'period':period,'method':method,'note':note,'account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'create','details':'$type:$amount','created_at':DateTime.now().toIso8601String()});return id;});}
+Future<int> addTransaction({required int fundId,int? memberId,int? accountId,required String type,required int amount,required DateTime date,String period='',String method='نقدی',String note=''})async{
+ if(amount<=0)throw ArgumentError('مبلغ باید بیشتر از صفر باشد.');
+ final d=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);
+ return d.transaction((tx)async{
+  var netAmount=amount;var fee=0;var feeApplied=false;
+  if(memberId!=null&&{'share','saving_in','grant'}.contains(type)){
+   final memberRows=await tx.query('members',columns:['entry_fee_collected'],where:'id=? AND fund_id=?',whereArgs:[memberId,fundId],limit:1);
+   if(memberRows.isNotEmpty&&(memberRows.first['entry_fee_collected'] as num?)?.toInt()!=1){
+    final fundRows=await tx.query('funds',columns:['membership_entry_fee_enabled','membership_entry_fee_amount'],where:'id=?',whereArgs:[fundId],limit:1);
+    final enabled=fundRows.isNotEmpty&&(fundRows.first['membership_entry_fee_enabled'] as num?)?.toInt()==1;
+    final configured=(fundRows.isEmpty?0:(fundRows.first['membership_entry_fee_amount'] as num?)?.toInt()??0);
+    if(enabled&&configured>0){fee=amount<configured?amount:configured;netAmount=amount-fee;feeApplied=fee>0;}
+    await tx.update('members',{'entry_fee_collected':1},where:'id=?',whereArgs:[memberId]);
+   }
+  }
+  int? firstId;
+  if(netAmount>0){
+   firstId=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':netAmount,'date':date.toIso8601String(),'period':period,'method':method,'note':note,'account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
+   await tx.insert('audit_log',{'entity':'transaction','entity_id':firstId,'action':'create','details':'$type:$netAmount','created_at':DateTime.now().toIso8601String()});
+  }
+  if(feeApplied){
+   final feeId=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'membership_entry_fee','amount':fee,'date':date.toIso8601String(),'period':'membership-entry-fee','method':method,'note':'هزینه ورودی عضویت؛ کسر از اولین واریزی','account_id':null,'created_at':DateTime.now().toIso8601String()});
+   await tx.insert('petty_cash_transactions',{'fund_id':fundId,'type':'in','amount':fee,'date':date.toIso8601String(),'source':'هزینه ورودی عضویت','title':'هزینه ورودی عضو','note':'انتقال خودکار از اولین واریزی عضو','receipt_ref':'','created_at':DateTime.now().toIso8601String()});
+   await tx.insert('audit_log',{'entity':'transaction','entity_id':feeId,'action':'membership_entry_fee','details':'member:$memberId • amount:$fee • petty cash','created_at':DateTime.now().toIso8601String()});
+   firstId??=feeId;
+  }
+  return firstId??0;
+ });
+}
 Future<void> updateTransaction(int id,Map<String,Object?> values)async{final db=await database;await db.transaction((tx)async{await tx.update('transactions',values,where:'id=?',whereArgs:[id]);await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'update','details':values.toString(),'created_at':DateTime.now().toIso8601String()});});}
 Future<void> deleteTransaction(int id)async{
  final db=await database;
@@ -893,6 +921,33 @@ Future<void> deleteManagedLegacyLoan(int id)async{
 }
 
 
+Future<List<Map<String,Object?>>> memberShareBalances(int fundId)async{
+ final d=await database;
+ return d.rawQuery("SELECT m.id,m.name,COALESCE(SUM(CASE WHEN t.type IN ('share','opening_share') THEN t.amount WHEN t.type='share_out' THEN -t.amount ELSE 0 END),0) share_balance FROM members m LEFT JOIN transactions t ON t.member_id=m.id AND t.fund_id=m.fund_id WHERE m.fund_id=? AND m.active=1 GROUP BY m.id,m.name ORDER BY m.name",[fundId]);
+}
+Future<Map<String,int>> fundPettyCashFromShares(int fundId,int amountPerMember,DateTime date)async{
+ if(amountPerMember<=0)throw ArgumentError('مبلغ هر عضو باید بیشتر از صفر باشد.');
+ final d=await database;
+ return d.transaction((tx)async{
+  final rows=await tx.rawQuery("SELECT m.id,m.name,COALESCE(SUM(CASE WHEN t.type IN ('share','opening_share') THEN t.amount WHEN t.type='share_out' THEN -t.amount ELSE 0 END),0) share_balance FROM members m LEFT JOIN transactions t ON t.member_id=m.id AND t.fund_id=m.fund_id WHERE m.fund_id=? AND m.active=1 GROUP BY m.id,m.name ORDER BY m.name",[fundId]);
+  final eligible=rows.where((r)=>(r['share_balance'] as num).toInt()>=amountPerMember).toList();
+  final skipped=rows.length-eligible.length;
+  if(eligible.isEmpty)throw StateError('هیچ عضو فعالی سهم کافی برای این کسر ندارد.');
+  final accountRows=await tx.query('fund_accounts',columns:['id'],where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
+  if(accountRows.isEmpty)throw StateError('حساب فعال صندوق پیدا نشد.');
+  final accountId=accountRows.first['id'];
+  final batch='petty-share-transfer:${DateTime.now().microsecondsSinceEpoch}';
+  final total=amountPerMember*eligible.length;
+  for(final member in eligible){
+   final memberId=(member['id'] as num).toInt();
+   final transactionId=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'share_out','amount':amountPerMember,'date':date.toIso8601String(),'period':batch,'method':'انتقال به تنخواه','note':'تأمین تنخواه از محل سهم اعضا','account_id':accountId,'created_at':DateTime.now().toIso8601String()});
+   await tx.insert('audit_log',{'entity':'transaction','entity_id':transactionId,'action':'petty_cash_share_deduction','details':'member:$memberId • amount:$amountPerMember • batch:$batch','created_at':DateTime.now().toIso8601String()});
+  }
+  await tx.insert('petty_cash_transactions',{'fund_id':fundId,'type':'in','amount':total,'date':date.toIso8601String(),'source':'سهم اعضا','title':'تأمین تنخواه از محل سهم اعضا','note':'کسر از سهم ${eligible.length} عضو؛ مبلغ هر عضو: $amountPerMember؛ افراد با سهم ناکافی: $skipped','receipt_ref':'','created_at':DateTime.now().toIso8601String()});
+  await tx.insert('audit_log',{'entity':'petty_cash','entity_id':0,'action':'fund_from_member_shares','details':'members:${eligible.length} • skipped:$skipped • total:$total • batch:$batch','created_at':DateTime.now().toIso8601String()});
+  return {'eligible':eligible.length,'skipped':skipped,'total':total};
+ });
+}
 Future<List<Map<String,Object?>>> pettyCashTransactions(int fundId)async{
  final d=await database;
  return d.query('petty_cash_transactions',where:'fund_id=?',whereArgs:[fundId],orderBy:'date DESC,id DESC');
