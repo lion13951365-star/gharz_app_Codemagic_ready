@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';
+import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';import 'miscellaneous_loans_screen.dart';
 class AppShell extends StatefulWidget{const AppShell({super.key});@override State<AppShell> createState()=>_AppShellState();}
 class _AppShellState extends State<AppShell>{
  int tab=0,revision=0;int? fundId;String currency='تومان';String? loadError;
@@ -104,6 +104,13 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           trailing:const Icon(Icons.chevron_left),
           onTap:()=>openMisc(initialTab:0),
         )),
+        Card(child:ListTile(
+          leading:const Icon(Icons.handshake_outlined,color:Colors.deepPurple),
+          title:const Text('قرض‌الحسنه متفرقه'),
+          subtitle:Text('بدهی باقی‌مانده به قرض‌دهندگان: ${money(r['miscellaneousLoanOutstanding']??0,currency)}'),
+          trailing:const Icon(Icons.chevron_left),
+          onTap:()=>openMiscellaneousLoans(),
+        )),
         const SizedBox(height:12),
         const Text('خلاصه مالی',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
         GridView.count(
@@ -116,6 +123,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
             stat('بلاعوض اعضا',r['grantTotal']??0,Icons.volunteer_activism,onTap:()=>showMemberBalances('grant')),
             stat('وجوه بلاعوض و نذر متفرقه',r['miscDonations']??0,Icons.favorite_border,onTap:()=>openMisc(initialTab:0)),
             stat('پس‌انداز خالص',r['saving']??0,Icons.savings,onTap:()=>showMemberBalances('saving')),
+            stat('قرض‌الحسنه متفرقه',r['miscellaneousLoanOutstanding']??0,Icons.handshake_outlined,onTap:()=>openMiscellaneousLoans()),
             stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
             stat('مانده وام صندوق اصلی',r['ordinaryLoanDebt']??0,Icons.account_balance),
@@ -127,6 +135,10 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
   },
 );
 
+Future<void> openMiscellaneousLoans()async{
+  await Navigator.push(context,MaterialPageRoute(builder:(_)=>MiscellaneousLoansScreen(fundId:fundId!,currency:currency,onChanged:reload)));
+  await reload();
+}
 Future<void> openMisc({int initialTab=0,int? auxiliaryFundId,bool showAllLoans=false})async{
   await Navigator.push(context,MaterialPageRoute(builder:(_)=>MiscellaneousFundsScreen(
     fundId:fundId!,currency:currency,onChanged:reload,
