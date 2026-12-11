@@ -53,7 +53,10 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final control=await fundControlSettings(id);
  final active=(await d.rawQuery('SELECT COALESCE(SUM(i.amount-i.paid_amount),0) total FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=?',[id])).first['total'] as num;
  final ordinary=(await d.rawQuery("SELECT COALESCE(SUM(remaining),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%' AND source_sheet NOT LIKE '%شماره4%' AND source_sheet NOT LIKE '%شماره 4%') OR record_kind='miscellaneous')",[id])).first['total'] as num;
- final shareGrant=(t['share']??0)+(t['opening_share']??0)+(t['grant']??0)-(t['grant_out']??0)-(t['share_out']??0);
+ // مانده هر سرفصل مستقیماً از تراکنش‌های همان سرفصل محاسبه می‌شود.
+ final shareTotal=(t['share']??0)+(t['opening_share']??0)-(t['share_out']??0);
+ final grantTotal=(t['grant']??0)-(t['grant_out']??0);
+ final shareGrant=shareTotal+grantTotal;
  final memberSaving=(t['saving_in']??0)+(t['opening_saving']??0)-(t['saving_out']??0);
  final miscellaneousLoanOutstanding=await miscellaneousLoanBalance(id);
  final saving=memberSaving;
@@ -83,7 +86,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
   auxiliaryLoanOutstanding+=balance['loanOutstanding']??0;
  }
  final totalIssued=await totalLoansIssued(id);
- return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-(bank+pettyCashBalance),'shareGrant':shareGrant,'grantTotal':(t['grant']??0)-(t['grant_out']??0),'totalLoansIssued':totalIssued,'mainCapital':mainCapital,'pettyCashBalance':pettyCashBalance,'temporaryCapital':memberSaving,'saving':saving,'memberSaving':memberSaving,'miscellaneousLoanOutstanding':miscellaneousLoanOutstanding,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
+ return {'bankBalance':bank,'calculatedBalance':calculated,'difference':calculated-(bank+pettyCashBalance),'shareGrant':shareGrant,'shareTotal':shareTotal,'grantTotal':grantTotal,'totalLoansIssued':totalIssued,'mainCapital':mainCapital,'pettyCashBalance':pettyCashBalance,'temporaryCapital':memberSaving,'saving':saving,'memberSaving':memberSaving,'miscellaneousLoanOutstanding':miscellaneousLoanOutstanding,'memberDebt':memberDebt,'ordinaryLoanDebt':ordinaryDebt,'unclaimedAdjustment':unclaimed,'miscDonations':miscDonation,'personalCapital':personalCapital,'personalOutstanding':personalOutstanding,'personalAvailable':personalAvailable,'auxiliaryBalance':0,'combinedBalance':bank,'auxiliaryLoanOutstanding':auxiliaryLoanOutstanding,'auxiliaryFundCount':auxiliaryRows.length};
 }
 
 Future<List<Map<String,Object?>>> auxiliaryFunds(int fundId,{bool includeInactive=false})=>database.then((d)=>d.query('auxiliary_funds',where:'fund_id=? ${includeInactive?'':'AND active=1'}',whereArgs:[fundId],orderBy:'name'));
@@ -759,8 +762,8 @@ Future<void> deleteMemberLegacyLoan(int id)async{
 Future<List<Map<String,Object?>>> memberBalancesByType(int fundId,String type)async{
  final d=await database;
  final rows=await d.rawQuery(
-  "SELECT m.id,m.name,COALESCE(SUM(CASE WHEN t.type IN ('saving_in','opening_saving') THEN t.amount WHEN t.type='saving_out' THEN -t.amount WHEN t.type='grant' THEN t.amount WHEN t.type='grant_out' THEN -t.amount ELSE 0 END),0) total FROM members m JOIN transactions t ON t.member_id=m.id AND t.fund_id=m.fund_id WHERE m.fund_id=? AND ((?='grant' AND t.type='grant') OR (?='saving' AND t.type IN ('saving_in','saving_out','opening_saving'))) GROUP BY m.id,m.name HAVING total>0 ORDER BY total DESC,m.name",
-  [fundId,type,type]);
+  "SELECT m.id,m.name,COALESCE(SUM(CASE WHEN ?='saving' AND t.type IN ('saving_in','opening_saving') THEN t.amount WHEN ?='saving' AND t.type='saving_out' THEN -t.amount WHEN ?='grant' AND t.type='grant' THEN t.amount WHEN ?='grant' AND t.type='grant_out' THEN -t.amount ELSE 0 END),0) total FROM members m JOIN transactions t ON t.member_id=m.id AND t.fund_id=m.fund_id WHERE m.fund_id=? AND ((?='grant' AND t.type IN ('grant','grant_out')) OR (?='saving' AND t.type IN ('saving_in','saving_out','opening_saving'))) GROUP BY m.id,m.name HAVING total>0 ORDER BY total DESC,m.name",
+  [type,type,type,type,fundId,type,type]);
  return rows;
 }
 Future<List<Map<String,Object?>>> managedLegacyLoans(int fundId,String kind)async{
