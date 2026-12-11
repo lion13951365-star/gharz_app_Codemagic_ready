@@ -74,5 +74,6 @@ jobs:
         with:
           name: sandogh-yar-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 3
 
 # Rebuild after adding miscellaneous charitable loan tracking.
