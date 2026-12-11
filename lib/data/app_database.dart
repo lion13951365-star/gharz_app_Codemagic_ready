@@ -52,7 +52,9 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final t=await totals(id);
  final control=await fundControlSettings(id);
  final active=(await d.rawQuery('SELECT COALESCE(SUM(i.amount-i.paid_amount),0) total FROM installments i JOIN loans l ON l.id=i.loan_id WHERE l.fund_id=?',[id])).first['total'] as num;
- final ordinary=(await d.rawQuery("SELECT COALESCE(SUM(remaining),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%' AND source_sheet NOT LIKE '%شماره4%' AND source_sheet NOT LIKE '%شماره 4%') OR record_kind='miscellaneous')",[id])).first['total'] as num;
+ // وام‌های دارای member_id در مانده بدهی اعضا (opening_loan) منعکس‌اند؛
+ // اینجا فقط وام‌های غیرعضو شمرده می‌شوند تا بدهی دوباره محاسبه نشود.
+ final ordinary=(await d.rawQuery("SELECT COALESCE(SUM(remaining),0) total FROM legacy_loan_records WHERE fund_id=? AND member_id IS NULL AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%' AND source_sheet NOT LIKE '%حسین زاده%' AND source_sheet NOT LIKE '%شماره4%' AND source_sheet NOT LIKE '%شماره 4%') OR record_kind='miscellaneous')",[id])).first['total'] as num;
  // مانده هر سرفصل مستقیماً از تراکنش‌های همان سرفصل محاسبه می‌شود.
  final shareTotal=(t['share']??0)+(t['opening_share']??0)-(t['share_out']??0);
  final grantTotal=(t['grant']??0)-(t['grant_out']??0);
