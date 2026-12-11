@@ -127,7 +127,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
           crossAxisCount:2,
           childAspectRatio:1.55,
           children:[
-            stat('سهم اعضا',(r['shareGrant']??0)-(r['grantTotal']??0),Icons.calendar_month),
+            stat('سهم اعضا',r['shareTotal']??((r['shareGrant']??0)-(r['grantTotal']??0)),Icons.calendar_month),
             stat('بلاعوض اعضا',r['grantTotal']??0,Icons.volunteer_activism,onTap:()=>showMemberBalances('grant')),
             stat('سرمایه اصلی صندوق',r['mainCapital']??0,Icons.account_balance, onTap:()=>{}),
             stat('وجوه بلاعوض و نذر متفرقه',r['miscDonations']??0,Icons.favorite_border,onTap:()=>openMisc(initialTab:0)),
