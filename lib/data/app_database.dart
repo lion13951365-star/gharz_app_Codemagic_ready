@@ -74,7 +74,11 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  }
  final unclaimed=control['unclaimed_adjustment']??0;
  final miscDonation=(t['misc_donation']??t['donation']??0)-(t['misc_donation_out']??0);
- final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
+ // سرمایه صندوق‌های فرعی هم در personalAvailable محاسبه می‌شود؛
+ // تراکنش متناظر بانکی نباید بار دوم به سرمایه اصلی/تراز اضافه شود.
+ final auxiliaryCapitalRows=await d.rawQuery(\"SELECT COALESCE(SUM(CASE WHEN type='adjustment_in' THEN amount WHEN type='adjustment_out' THEN -amount ELSE 0 END),0) total FROM transactions WHERE fund_id=? AND period LIKE 'auxiliary-capital:%'\",[id]);
+ final auxiliaryCapitalAdjustment=(auxiliaryCapitalRows.first['total'] as num).toInt();
+ final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0)-auxiliaryCapitalAdjustment;
  final pettyCash=await pettyCashSummary(id);final pettyCashBalance=pettyCash['balance']??0;
  final mainCapital=shareGrant+miscDonation+adjustment+unclaimed+pettyCashBalance;
  final calculated=shareGrant+memberSaving+miscellaneousLoanOutstanding+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable+pettyCashBalance;
