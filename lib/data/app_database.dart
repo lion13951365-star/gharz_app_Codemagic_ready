@@ -59,15 +59,16 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final saving=memberSaving;
  final memberDebt=(t['opening_loan']??0)+active.toInt();
  final ordinaryDebt=ordinary.toInt();
- final capitalRows=await d.query('app_settings',where:'key=?',whereArgs:['legacy_hz_capital_$id'],limit:1);
- final personalCapital=capitalRows.isEmpty?0:(int.tryParse(capitalRows.first['value'] as String)??0);
  final auxiliaryRowsForDebt=await auxiliaryFunds(id,includeInactive:true);
+ var personalCapital=0;
  var personalOutstanding=0;
+ var personalAvailable=0;
  for(final auxiliary in auxiliaryRowsForDebt){
-  final balance=await auxiliaryFundBalance((auxiliary['id'] as num).toInt());
-  personalOutstanding+=balance['loanOutstanding']??0;
+  final auxiliaryBalance=await auxiliaryFundBalance((auxiliary['id'] as num).toInt());
+  personalCapital+=auxiliaryBalance['capital']??0;
+  personalOutstanding+=auxiliaryBalance['loanOutstanding']??0;
+  personalAvailable+=auxiliaryBalance['balance']??auxiliaryBalance['capitalAvailable']??0;
  }
- final personalAvailable=personalCapital-personalOutstanding;
  final unclaimed=control['unclaimed_adjustment']??0;
  final miscDonation=(t['misc_donation']??t['donation']??0)-(t['misc_donation_out']??0);
  final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0);
@@ -110,15 +111,18 @@ Future<Map<String,int>> auxiliaryFundBalance(int id)async{
   if(rows.isNotEmpty)legacyCapital=int.tryParse(rows.first['value'] as String? ?? '')??0;
  }
  final capital=opening+capitalIn.toInt()-capitalOut.toInt()+legacyCapital;
+ final loanOutstanding=legacyOutstanding+issued.toInt()-repaid.toInt();
+ // مانده حسابداری صندوق فرعی می‌تواند منفی شود؛ اصل سرمایه مستقل و ثابت می‌ماند.
+ final balance=capital-loanOutstanding;
  final income=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='income'",[id])).first['total'] as num;
  final expenses=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='expense'",[id])).first['total'] as num;
  return {
   'opening':opening,'capital':capital,'capitalIn':capitalIn.toInt(),'capitalOut':capitalOut.toInt(),'income':income.toInt(),'expenses':expenses.toInt(),
   'loanIssued':issued.toInt()+legacyPrincipal,
   'loanRepaid':repaid.toInt()+(legacyPrincipal-legacyOutstanding).clamp(0,legacyPrincipal),
-  'loanOutstanding':legacyOutstanding+issued.toInt()-repaid.toInt(),
-  'capitalAvailable':capital-(legacyOutstanding+issued.toInt()-repaid.toInt()),
-  'balance':0,
+  'loanOutstanding':loanOutstanding,
+  'capitalAvailable':balance,
+  'balance':balance,
  };
 }
 Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note=''})async{
@@ -127,16 +131,8 @@ Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryF
  await d.transaction((tx)async{
   final auxRows=await tx.query('auxiliary_funds',where:'id=? AND fund_id=?',whereArgs:[auxiliaryFundId,fundId],limit:1);
   if(auxRows.isEmpty)throw StateError('صندوق متفرقه پیدا نشد.');
-  final opening=(auxRows.first['opening_balance'] as num?)?.toInt()??0;
-  final ins=(await tx.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='capital_in'",[auxiliaryFundId])).first['total'] as num;
-  final outs=(await tx.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='capital_out'",[auxiliaryFundId])).first['total'] as num;
-  final capital=opening+ins.toInt()-outs.toInt();
-  final loans=await tx.rawQuery("SELECT COALESCE(SUM(remaining),0) total FROM legacy_loan_records WHERE auxiliary_fund_id=?",[auxiliaryFundId]);
-  final legacyOutstanding=(loans.first['total'] as num).toInt();
-  final newLoans=(await tx.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='loan_given'",[auxiliaryFundId])).first['total'] as num;
-  final newRepaid=(await tx.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? AND type='loan_payment'",[auxiliaryFundId])).first['total'] as num;
-  final outstanding=legacyOutstanding+newLoans.toInt()-newRepaid.toInt();
-  // Capital may become negative when the main fund finances this auxiliary fund.
+  // تغییر اصل سرمایه فقط از مسیر ثبت سرمایه انجام می‌شود؛ پرداخت وام و وصول قسط
+  // موجودی حسابداری را تغییر می‌دهد، نه اصل سرمایه را.
   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق پیدا نشد.');
   if(type=='capital_out'){
@@ -647,20 +643,26 @@ Future<void> deleteHistoricalLoanEntry(int id,int fundId)async{
 }
 Future<int> totalLoansIssued(int fundId)async{
  final d=await database;
- final appRows=await d.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]);
- final current=(appRows.first['total'] as num).toInt();
- final manualHussein=(await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND source_sheet='صندوق شخصی حسین‌زاده'",[fundId])).first['total'] as num;
- final manualMisc=(await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND source_sheet='وام متفرقه'",[fundId])).first['total'] as num;
-  final manualHistorical=(await d.rawQuery('SELECT COALESCE(SUM(amount),0) total FROM historical_loan_entries WHERE fund_id=?',[fundId])).first['total'] as num;
-  final aggregateHistorical=await historicalLoanTotal(fundId);
- final source=await d.query('app_settings',where:'key=?',whereArgs:['legacy_total_loans_issued_$fundId'],limit:1);
- if(source.isNotEmpty){
-  final baseline=int.tryParse(source.first['value'] as String)??0;
-  if(baseline>0){final extra=(await d.rawQuery("SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE fund_id=? AND type='loan_given'",[fundId])).first['total'] as num;return baseline+current+extra.toInt()+manualHussein.toInt()+manualMisc.toInt()+manualHistorical.toInt()+aggregateHistorical;}
- }
- // Fallback for funds that were not imported from the bundled workbook.
- final ordinaryRows=await d.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[fundId]);
- return current+(ordinaryRows.first['total'] as num).toInt()+manualHussein.toInt()+manualHistorical.toInt()+aggregateHistorical;
+ // اصل وام‌های ثبت‌شده در جدول جاری
+ final current=(await d.rawQuery(
+  'SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[fundId]
+ )).first['total'] as num;
+ // همه سوابق وام قدیمی، اعم از عضو، غیرعضو و صندوق‌های متفرقه.
+ // اصل وام فقط یک‌بار شمرده می‌شود و مانده/اقساط مبنای این شاخص نیست.
+ final legacy=(await d.rawQuery(
+  'SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=?',[fundId]
+ )).first['total'] as num;
+ // وام‌های جدید صندوق‌های متفرقه که به‌صورت گردش مستقل ثبت شده‌اند.
+ // ردیف‌های متصل به وام قدیمی در جدول بالا شمرده شده‌اند و دوباره اضافه نمی‌شوند.
+ final auxiliary=(await d.rawQuery(
+  "SELECT COALESCE(SUM(amount),0) total FROM auxiliary_fund_transactions WHERE fund_id=? AND type='loan_given' AND legacy_loan_id IS NULL",
+  [fundId]
+ )).first['total'] as num;
+ final manualHistorical=(await d.rawQuery(
+  'SELECT COALESCE(SUM(amount),0) total FROM historical_loan_entries WHERE fund_id=?',[fundId]
+ )).first['total'] as num;
+ final aggregateHistorical=await historicalLoanTotal(fundId);
+ return current.toInt()+legacy.toInt()+auxiliary.toInt()+manualHistorical.toInt()+aggregateHistorical;
 }
 
 Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
