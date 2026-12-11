@@ -96,11 +96,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          set -euo pipefail
           APK=build/app/outputs/flutter-apk/app-release.apk
           TAG="sandogh-yar-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
-          gh release create "$TAG" "$APK" \
-            --title "صندوق‌یار - نسخه ساخت ${GITHUB_RUN_NUMBER}" \
-            --notes "نسخه امضاشده صندوق‌یار\nCommit: ${GITHUB_SHA}\nWorkflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          TITLE="صندوق‌یار - نسخه ساخت ${GITHUB_RUN_NUMBER}"
+          NOTES="نسخه امضاشده صندوق‌یار\\nCommit: ${GITHUB_SHA}\\nWorkflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          published=false
+          for attempt in 1 2 3 4 5; do
+            echo "Publishing APK to GitHub Releases (attempt $attempt/5)"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              if gh release upload "$TAG" "$APK" --clobber; then
+                published=true
+                break
+              fi
+            else
+              if gh release create "$TAG" "$APK" --title "$TITLE" --notes "$NOTES"; then
+                published=true
+                break
+              fi
+            fi
+            echo "::warning::GitHub Release operation failed; retrying."
+            sleep $((attempt * 15))
+          done
+          if [ "$published" != true ]; then
+            echo "::error::Could not publish APK after five attempts."
+            exit 1
+          fi
           echo "Published APK: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$TAG"
 
 # Rebuild after adding miscellaneous charitable loan tracking.
