@@ -29,6 +29,27 @@ jobs:
         run: flutter create --platforms=android --project-name sandogh_yar --org ir.sandogh .
       - name: Remove generated template test
         run: rm -f test/widget_test.dart
+      - name: Install Android NDK with retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_VERSION="28.2.13676358"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          for attempt in 1 2 3; do
+            echo "Installing Android NDK $NDK_VERSION (attempt $attempt/3)"
+            if "$SDKMANAGER" --install "ndk;$NDK_VERSION"; then
+              if [ -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties" ]; then
+                echo "Android NDK $NDK_VERSION is ready."
+                exit 0
+              fi
+            fi
+            echo "::warning::NDK installation attempt $attempt failed; clearing incomplete download and retrying."
+            rm -rf "$ANDROID_HOME/ndk/$NDK_VERSION" "$ANDROID_HOME/.temp"/*
+            sleep $((attempt * 10))
+          done
+          echo "::error::Could not install Android NDK $NDK_VERSION after three attempts."
+          exit 1
       - name: Prepare SandoghYar app icon
         run: |
           mkdir -p assets/images
