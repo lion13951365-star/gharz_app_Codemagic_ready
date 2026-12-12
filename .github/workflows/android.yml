@@ -83,23 +83,28 @@ jobs:
         run: |
           python3 - <<'PY'
           import base64, gzip, json
-          with open('assets/data/javanan_fund_data.b64', 'rb') as f:
-              data = json.loads(gzip.decompress(base64.b64decode(f.read().strip())))
+          def load(path):
+              with open(path, 'rb') as f:
+                  return json.loads(gzip.decompress(base64.b64decode(f.read().strip())))
+          data = load('assets/data/javanan_fund_data_v2.b64')
+          extra = load('assets/data/javanan_additional_active_loans_v2.b64')
           assert len(data['members']) == 128, f"Expected 128 members, got {len(data['members'])}"
           assert len(data['groups']) == 10, f"Expected 10 groups, got {len(data['groups'])}"
           assert len(data['nonmemberLoans']) == 10, f"Expected 10 non-member loans, got {len(data['nonmemberLoans'])}"
-          with open('assets/data/javanan_additional_active_loans.b64', 'rb') as f:
-              extra = json.loads(gzip.decompress(base64.b64decode(f.read().strip())))
-          assert all(len(m['activeLoan']['installments']) == 20 for m in data['members'] if m.get('activeLoan')), 'Member loan schedule is not 20 installments'
-          assert all(len(x['installments']) == 20 for x in extra if x.get('principal')), 'Additional member loan schedule is not 20 installments'
-          assert all(len(x.get('schedule', [])) == 20 for x in extra if not x.get('principal')), 'Unknown-principal member schedule is not 20 installments'
-          assert all(len(x['installments']) == 10 for x in data['nonmemberLoans']), 'Non-member loan schedule is not 10 installments'
+          assert len(extra) == 5, f"Expected 5 additional active member loans, got {len(extra)}"
+          assert sum(len(m['previousLoans']) for m in data['members']) == 83, 'Settled previous member loan count mismatch'
           member_debt = sum(m['activeLoan']['remaining'] for m in data['members'] if m.get('activeLoan'))
           member_debt += sum(x['remaining'] for x in extra)
           nonmember_debt = sum(x['remaining'] for x in data['nonmemberLoans'])
-          assert member_debt + nonmember_debt == 1438970000, f"Outstanding debt mismatch: {member_debt + nonmember_debt}"
+          assert member_debt == 1355985000, f"Member outstanding debt mismatch: {member_debt}"
+          assert nonmember_debt == 82985000, f"Non-member outstanding debt mismatch: {nonmember_debt}"
+          assert member_debt + nonmember_debt == 1438970000, f"Total outstanding debt mismatch: {member_debt + nonmember_debt}"
           assert sum(a['balance'] for a in data['accounts']) == 30120000, 'Bank account total mismatch'
-          print('Jawanan import data validated: 128 members, 10 groups, all member debts, 20/10-installment schedules.')
+          assert sum(x['amount'] for x in data['donations']) == 10450000, 'Miscellaneous donation total mismatch'
+          assert sum(x['amount'] for x in data['miscLoans']) == 39820000, 'Miscellaneous loan total mismatch'
+          assert any(x['lender'] == 'هزینه های فرهنگی' and x['amount'] == 5800000 for x in data['miscLoans']), 'Cultural costs donor record missing'
+          assert data['pettyCash'] == 612000 and data['unclaimed'] == -2580000, 'Petty cash or unclaimed adjustment mismatch'
+          print('Jawanan data validated: 128 members, 10 groups, 83 settled loans, 57 active member debts, 10 non-member loans, and exact bank/cash totals.')
           PY
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
