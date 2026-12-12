@@ -138,7 +138,7 @@ class _LegacyLoansScreenState extends State<LegacyLoansScreen> {
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:controller,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مجموع مبلغ (${widget.currency})')),
         const SizedBox(height:8),
-        const Text('فقط مبلغ وام‌هایی را وارد کن که در ثبت تکی وارد نشده‌اند.',style:TextStyle(fontSize:12,color:Colors.grey)),
+        const Text('این مبلغ فقط برای نگهداری سابقه است و در مجموع خودکار وام‌های صفحه اول محاسبه نمی‌شود. برای احتساب وام‌های قدیمی، آن‌ها را به‌صورت تکی ثبت کن تا دوباره‌شماری نشوند.',style:TextStyle(fontSize:12,color:Colors.grey)),
       ]),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))],
     ));
