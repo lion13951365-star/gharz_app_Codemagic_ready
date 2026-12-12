@@ -778,11 +778,9 @@ Future<int> totalLoansIssued(int fundId)async{
  final aggregateHistorical=(await d.rawQuery(
   'SELECT COALESCE(SUM(amount),0) total FROM historical_loan_totals WHERE fund_id=?',[fundId]
  )).first['total'] as num;
- // چون داده‌های قدیمی ممکن است در هر دو روش ثبت شده باشند و شناسه‌ای برای
- // اتصال/تفکیک آن‌ها وجود ندارد، برای جلوگیری از دوباره‌شماری، بزرگ‌ترِ
- // مجموع ثبت‌های تکی و مبلغ تجمیعی به‌عنوان سابقه تاریخی منظور می‌شود.
- final historicalTotal=manualHistorical.toInt()>aggregateHistorical.toInt()
-   ?manualHistorical.toInt():aggregateHistorical.toInt();
+ // مبلغ تجمیعی فقط برای وام‌هایی است که جزئیاتشان در ثبت تکی موجود نیست؛
+ // بنابراین دو روش مکمل‌اند و هر دو باید با هم جمع شوند.
+ final historicalTotal=manualHistorical.toInt()+aggregateHistorical.toInt();
  return current.toInt()+legacy.toInt()+auxiliary.toInt()+historicalTotal;
 }
 
