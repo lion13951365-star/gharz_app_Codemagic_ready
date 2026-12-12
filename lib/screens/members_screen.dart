@@ -59,8 +59,14 @@ class _MembersScreenState extends State<MembersScreen> {
         final loanTotals = snapshot.data![2] as Map<int,int>;
         final query = search.text.trim();
         final members = allMembers.where((m) =>
-          (m['name'] as String).contains(query) ||
-          (m['phone'] as String).contains(query)
+          (m['exit_status'] as num?)?.toInt()!=1 &&
+          ((m['name'] as String).contains(query) ||
+          (m['phone'] as String).contains(query))
+        ).toList();
+        final exitedMembers = allMembers.where((m) =>
+          (m['exit_status'] as num?)?.toInt()==1 &&
+          ((m['name'] as String).contains(query) ||
+          (m['phone'] as String).contains(query))
         ).toList();
 
         return Column(
@@ -133,6 +139,15 @@ class _MembersScreenState extends State<MembersScreen> {
                           ),
                         );
                       }),
+                      if(exitedMembers.isNotEmpty) Card(
+                        child: ExpansionTile(
+                          initiallyExpanded: false,
+                          leading: const CircleAvatar(radius:13,child:Icon(Icons.person_off_outlined,size:17)),
+                          title: const Text('اعضای انصرافی',style:TextStyle(fontWeight:FontWeight.bold)),
+                          subtitle: Text('${faDigits(exitedMembers.length.toString())} نفر • سوابق وام و استرداد محفوظ است'),
+                          children: exitedMembers.map((member)=>memberTile(member,loanTotals)).toList(),
+                        ),
+                      ),
                     ],
                   ),
             ),
@@ -153,8 +168,8 @@ class _MembersScreenState extends State<MembersScreen> {
     subtitle: Text(
       [
         (member['phone'] as String).isEmpty
-          ? (active ? 'فعال' : 'غیرفعال')
-          : '${member['phone']} • ${active ? 'فعال' : 'غیرفعال'}',
+          ? ((member['exit_status'] as num?)?.toInt()==1 ? 'انصرافی' : active ? 'فعال' : 'غیرفعال')
+          : '${member['phone']} • ${(member['exit_status'] as num?)?.toInt()==1 ? 'انصرافی' : active ? 'فعال' : 'غیرفعال'}',
         'مجموع وام‌ها: ${money(loanTotals[(member['id'] as num).toInt()]??0,widget.currency)}',
       ].join('  |  '),
       style:TextStyle(color:active?null:Colors.grey),
