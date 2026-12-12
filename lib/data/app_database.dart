@@ -430,7 +430,7 @@ Future<Map<String,int>> memberExitPreview(int fundId,int memberId)async{
  final rows=await d.query('members',where:'id=? AND fund_id=?',whereArgs:[memberId,fundId],limit:1);
  if(rows.isEmpty)throw StateError('عضو پیدا نشد.');
  final sums=(await d.rawQuery("SELECT COALESCE(SUM(CASE WHEN type IN ('share','opening_share') THEN amount WHEN type='share_out' THEN -amount ELSE 0 END),0) share_balance,COALESCE(SUM(CASE WHEN type IN ('opening_saving','saving_in') THEN amount WHEN type='saving_out' THEN -amount ELSE 0 END),0) saving_balance,COALESCE(SUM(CASE WHEN type='grant' THEN amount WHEN type='grant_out' THEN -amount ELSE 0 END),0) grant_balance FROM transactions WHERE fund_id=? AND member_id=?",[fundId,memberId])).first;
- final current=(await d.rawQuery("SELECT COALESCE(SUM(i.amount-i.paid_amount),0) total FROM loans l LEFT JOIN installments i ON i.loan_id=l.id WHERE l.fund_id=? AND l.member_id=? AND l.status='active'",[fundId,memberId])).first['total'] as num;
+ final current=(await d.rawQuery("SELECT COALESCE(SUM(i.amount-i.paid_amount),0) total FROM loans l LEFT JOIN installments i ON i.loan_id=l.id WHERE l.fund_id=? AND l.member_id=?",[fundId,memberId])).first['total'] as num;
  final legacy=(await d.rawQuery('SELECT COALESCE(SUM(CASE WHEN remaining>0 THEN remaining ELSE 0 END),0) total FROM legacy_loan_records WHERE fund_id=? AND member_id=?',[fundId,memberId])).first['total'] as num;
  int positive(dynamic value)=>(value as num).toInt().clamp(0,1<<60).toInt();
  return {'share':positive(sums['share_balance']),'saving':positive(sums['saving_balance']),'grant':positive(sums['grant_balance']),'current_debt':positive(current),'legacy_debt':positive(legacy)};
