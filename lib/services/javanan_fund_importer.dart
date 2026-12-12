@@ -482,6 +482,66 @@ class JavananFundImporter {
     });
   }
 
+  List<Map<String, dynamic>> _buildInstallments(
+    int principal, int remaining, int arrears, int count, DateTime now,
+  ) {
+    final paidTotal = (principal - remaining).clamp(0, principal).toInt();
+    final base = principal ~/ count;
+    final remainder = principal % count;
+    var paidLeft = paidTotal;
+    var fullyPaid = 0;
+    final rows = <Map<String, dynamic>>[];
+    for (var i = 0; i < count; i++) {
+      final amount = base + (i < remainder ? 1 : 0);
+      final paid = paidLeft >= amount ? amount : (paidLeft > 0 ? paidLeft : 0);
+      paidLeft -= paid;
+      if (paid >= amount) fullyPaid++;
+      DateTime due;
+      if (paid >= amount) {
+        due = DateTime(2025, 1, 1).add(Duration(days: 30 * i));
+      } else {
+        final overdueCount = arrears < count - fullyPaid
+            ? (arrears < 0 ? 0 : arrears)
+            : count - fullyPaid;
+        if (i >= fullyPaid && i < fullyPaid + overdueCount) {
+          final overdueIndex = i - fullyPaid;
+          due = now.subtract(Duration(days: 35 + 30 * (overdueCount - 1 - overdueIndex)));
+        } else {
+          final futureIndex = i - fullyPaid - overdueCount;
+          due = DateTime(2027, 1, 12).add(Duration(days: 30 * (futureIndex < 0 ? 0 : futureIndex)));
+        }
+      }
+      rows.add({
+        'amount': amount,
+        'paidAmount': paid,
+        'due': due.toIso8601String(),
+      });
+    }
+    return rows;
+  }
+
+  List<Map<String, dynamic>> _buildLegacySchedule(
+    int remaining, int arrears, int count, DateTime now,
+  ) {
+    final units = remaining ~/ 1000;
+    final base = units ~/ count;
+    final remainder = units % count;
+    final overdueCount = arrears < count ? (arrears < 0 ? 0 : arrears) : count;
+    final rows = <Map<String, dynamic>>[];
+    for (var i = 0; i < count; i++) {
+      final amount = base + (i < remainder ? 1 : 0);
+      final due = i < overdueCount
+          ? now.subtract(Duration(days: 35 + 30 * (overdueCount - 1 - i)))
+          : DateTime(2027, 1, 12).add(Duration(days: 30 * (i - overdueCount)));
+      rows.add({
+        'amount': amount,
+        'due': due.toIso8601String(),
+        'paid_amount': 0,
+      });
+    }
+    return rows;
+  }
+
   Future<void> _insertTransaction(
     Transaction tx,
     int fundId,
