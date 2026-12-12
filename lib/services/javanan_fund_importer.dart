@@ -25,6 +25,12 @@ class JavananFundImporter {
     final package = jsonDecode(
       utf8.decode(gzip.decode(base64Decode(encoded))),
     ) as Map<String, dynamic>;
+    final additionalEncoded = (await rootBundle.loadString(
+      'assets/data/javanan_additional_active_loans.b64',
+    )).trim();
+    final additionalLoans = (jsonDecode(
+      utf8.decode(gzip.decode(base64Decode(additionalEncoded))),
+    ) as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
 
     await db.transaction((tx) async {
       final already = await tx.query(
@@ -110,6 +116,7 @@ class JavananFundImporter {
       var memberCount = 0;
       var sourceRows = 0;
       var previousLoanRow = 0;
+      var extraLoanRow = 0;
       for (final raw in (package['members'] as List)) {
         final member = Map<String, dynamic>.from(raw as Map);
         final name = member['name'].toString().trim();
@@ -231,6 +238,100 @@ class JavananFundImporter {
               });
             }
           }
+        }
+
+        // وام‌های فعال اضافه هر عضو که در جدول وام‌های قبلی/اصلی ۲ اکسل آمده‌اند.
+        for (final extra in additionalLoans.where((x) =>
+            x['member']?.toString() == name && x['sheet']?.toString() == sheet)) {
+          extraLoanRow++;
+          final principalValue = extra['principal'];
+          final remaining = _int(extra['remaining']);
+          final label = (extra['label'] ?? 'وام فعال').toString();
+          if (principalValue is num && principalValue.toInt() > 0) {
+            final principal = principalValue.toInt();
+            final rows = (extra['installments'] as List)
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList();
+            final firstDue = rows.isEmpty
+                ? null
+                : DateTime.tryParse((rows.first['due'] ?? '').toString());
+            final issuedAt = (firstDue ?? now).subtract(const Duration(days: 30));
+            final loanId = await tx.insert('loans', {
+              'fund_id': fundId,
+              'member_id': memberId,
+              'principal': principal,
+              'issued_at': issuedAt.toIso8601String(),
+              'installment_count': 20,
+              'interval_months': 1,
+              'note': 'وام فعال اضافی از اکسل • $label',
+              'status': 'active',
+            });
+            await tx.insert('transactions', {
+              'fund_id': fundId,
+              'member_id': memberId,
+              'type': 'loan_given',
+              'amount': principal,
+              'loan_id': loanId,
+              'date': issuedAt.toIso8601String(),
+              'period': 'javanan-import-extra-loan-disbursement',
+              'method': 'ورود از اکسل',
+              'note': 'اصل وام فعال اضافی عضو: $name • $label',
+              'account_id': null,
+              'created_at': nowIso,
+            });
+            final paidTotal = principal - remaining;
+            if (paidTotal > 0) {
+              await tx.insert('transactions', {
+                'fund_id': fundId,
+                'member_id': memberId,
+                'type': 'loan_payment',
+                'amount': paidTotal,
+                'loan_id': loanId,
+                'date': nowIso,
+                'period': 'javanan-import-extra-loan-opening-repayment',
+                'method': 'ورود مانده از اکسل',
+                'note': 'جمع بازپرداخت‌های قبلی وام اضافی عضو: $name • $label',
+                'account_id': null,
+                'created_at': nowIso,
+              });
+            }
+            for (final installment in rows) {
+              final amount = _int(installment['amount']);
+              if (amount <= 0) continue;
+              final due = DateTime.tryParse((installment['due'] ?? '').toString()) ?? now;
+              final paidAmount = _int(installment['paidAmount']);
+              await tx.insert('installments', {
+                'loan_id': loanId,
+                'due_date': due.toIso8601String(),
+                'amount': amount,
+                'paid_amount': paidAmount,
+                'paid_at': paidAmount >= amount && paidAmount > 0
+                    ? due.toIso8601String()
+                    : null,
+              });
+            }
+          } else {
+            // اصل این وام در اکسل خالی است؛ فقط مانده واقعی و برنامه ۲۰ قسطی ثبت می‌شود.
+            final schedule = (extra['schedule'] as List)
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList();
+            await tx.insert('legacy_loan_records', {
+              'fund_id': fundId,
+              'member_id': memberId,
+              'borrower_name': name,
+              'guarantor_name': '',
+              'loan_label': label,
+              'principal': null,
+              'remaining': remaining,
+              'issued_at_raw': '',
+              'source_sheet': sheet,
+              'source_row': extraLoanRow,
+              'record_kind': 'legacy',
+              'schedule_json': jsonEncode(schedule),
+              'auxiliary_fund_id': null,
+            });
+          }
+          sourceRows++;
         }
 
         for (final oldRaw in (member['previousLoans'] as List? ?? const [])) {
