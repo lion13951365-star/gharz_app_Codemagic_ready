@@ -101,7 +101,7 @@ Future<void> deleteGroup(int groupId)=>database.then((d)=>d.delete('member_group
 Future<List<Map<String,Object?>>> transactions(int id)=>database.then((d)=>d.rawQuery('SELECT t.*,m.name member_name,a.name account_name FROM transactions t LEFT JOIN members m ON m.id=t.member_id LEFT JOIN fund_accounts a ON a.id=t.account_id WHERE t.fund_id=? ORDER BY t.date DESC,t.id DESC',[id]));
 Future<Map<String,int>> totals(int id)async{final rows=await (await database).rawQuery('SELECT type,SUM(amount) total FROM transactions WHERE fund_id=? GROUP BY type',[id]);return {for(final r in rows)r['type'] as String:(r['total'] as num).toInt()};}
 Future<Map<String,int>> fundControlSettings(int id)async{final d=await database;final rows=await d.query('fund_control_settings',where:'fund_id=?',whereArgs:[id],limit:1);if(rows.isNotEmpty)return {for(final e in rows.first.entries)if(e.key!='fund_id')e.key:(e.value as num).toInt()};return {'bank_balance':0,'unclaimed_adjustment':0,'personal_capital':0};}
-Future<void> saveFundControl(int id,{required int bankBalance,required int unclaimedAdjustment,required int personalCapital})async{final d=await database;await d.transaction((tx)async{await tx.insert('fund_control_settings',{'fund_id':id,'bank_balance':bankBalance,'unclaimed_adjustment':unclaimedAdjustment,'personal_capital':personalCapital},conflictAlgorithm:ConflictAlgorithm.replace);final rows=await tx.rawQuery("SELECT a.id,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','misc_donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','misc_donation_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) + COALESCE((SELECT SUM(l.principal) FROM miscellaneous_loans l WHERE l.account_id=a.id),0) - COALESCE((SELECT SUM(p.amount) FROM miscellaneous_loan_payments p WHERE p.account_id=a.id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.from_account_id=a.id OR x.to_account_id=a.id),0) balance FROM fund_accounts a WHERE a.fund_id=? AND a.is_default=1",[id]);if(rows.isNotEmpty){final current=(rows.first['balance'] as num).toInt();final opening=(await tx.query('fund_accounts',columns:['opening_balance'],where:'id=?',whereArgs:[rows.first['id']])).first['opening_balance'] as int;await tx.update('fund_accounts',{'opening_balance':opening+bankBalance-current},where:'id=?',whereArgs:[rows.first['id']]);}});}
+Future<void> saveFundControl(int id,{required int bankBalance,required int unclaimedAdjustment,required int personalCapital})async{final d=await database;await d.insert('fund_control_settings',{'fund_id':id,'bank_balance':bankBalance,'unclaimed_adjustment':unclaimedAdjustment,'personal_capital':personalCapital},conflictAlgorithm:ConflictAlgorithm.replace);}
 Future<Map<String,int>> fundReconciliation(int id)async{
  final d=await database;
  final t=await totals(id);
@@ -725,13 +725,15 @@ Future<int> totalLoansIssued(int fundId)async{
  final manualHistorical=(await d.rawQuery(
   'SELECT COALESCE(SUM(amount),0) total FROM historical_loan_entries WHERE fund_id=?',[fundId]
  )).first['total'] as num;
- // مبلغ تجمیعیِ دستیِ تاریخی فقط شامل وام‌های تسویه‌شده‌ای است که
- // به‌صورت تکی در historical_loan_entries ثبت نشده‌اند (این تفکیک در صفحه سوابق توضیح داده شده).
- // بنابراین باید در مجموع کل وام‌های پرداخت‌شده لحاظ شود.
  final aggregateHistorical=(await d.rawQuery(
   'SELECT COALESCE(SUM(amount),0) total FROM historical_loan_totals WHERE fund_id=?',[fundId]
  )).first['total'] as num;
- return current.toInt()+legacy.toInt()+auxiliary.toInt()+manualHistorical.toInt()+aggregateHistorical.toInt();
+ // چون داده‌های قدیمی ممکن است در هر دو روش ثبت شده باشند و شناسه‌ای برای
+ // اتصال/تفکیک آن‌ها وجود ندارد، برای جلوگیری از دوباره‌شماری، بزرگ‌ترِ
+ // مجموع ثبت‌های تکی و مبلغ تجمیعی به‌عنوان سابقه تاریخی منظور می‌شود.
+ final historicalTotal=manualHistorical.toInt()>aggregateHistorical.toInt()
+   ?manualHistorical.toInt():aggregateHistorical.toInt();
+ return current.toInt()+legacy.toInt()+auxiliary.toInt()+historicalTotal;
 }
 
 Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
