@@ -29,11 +29,12 @@ class _LegacyLoansScreenState extends State<LegacyLoansScreen> {
         final rows=data['independent'] as List<Map<String,Object?>>;
         final aggregate=data['aggregate'] as int;
         final manualEntries=data['manualEntries'] as List<Map<String,Object?>>;
-        final manualTotal=manualEntries.fold<int>(aggregate,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
+        final manualSum=manualEntries.fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
+        final manualTotal=manualSum>aggregate?manualSum:aggregate;
         Widget rowCard(Map<String,Object?> row)=>Card(child:ExpansionTile(
           leading:const Icon(Icons.receipt_long_outlined),
           title:Text((row['borrower_name'] as String?)??'وام‌گیرنده'),
-          subtitle:Text('وام متفرقه صندوق اصلی • ${row['source_sheet']}'),
+          subtitle:Text('${row['record_kind']=='legacy_settled'?'وام تسویه‌شده قبلی':'وام متفرقه صندوق اصلی'} • ${row['source_sheet']}'),
           children:[
             ListTile(title:const Text('شرح'),subtitle:Text((row['loan_label'] as String?)??'')),
             ListTile(title:const Text('اصل وام'),trailing:Text(row['principal']==null?'ثبت نشده':money((row['principal'] as num).toInt(),widget.currency))),
@@ -125,7 +126,7 @@ class _LegacyLoansScreenState extends State<LegacyLoansScreen> {
       final ordinary=(ordinaryRows.first['total'] as num).toInt();
       memberTotal=total-current-ordinary;
     }
-    final rows=await db.query('legacy_loan_records',where:'fund_id=? AND auxiliary_fund_id IS NULL AND member_id IS NULL AND record_kind IN (?,?)',whereArgs:[widget.fundId,'legacy','miscellaneous'],orderBy:'source_sheet,source_row');
+    final rows=await db.query('legacy_loan_records',where:'fund_id=? AND auxiliary_fund_id IS NULL AND member_id IS NULL AND record_kind IN (?,?,?)',whereArgs:[widget.fundId,'legacy','miscellaneous','legacy_settled'],orderBy:'source_sheet,source_row');
     final aggregate=await AppDatabase.instance.historicalLoanTotal(widget.fundId);
     final manualEntries=await AppDatabase.instance.historicalLoanEntries(widget.fundId);
     return {'memberTotal':memberTotal,'independent':rows,'aggregate':aggregate,'manualEntries':manualEntries};
