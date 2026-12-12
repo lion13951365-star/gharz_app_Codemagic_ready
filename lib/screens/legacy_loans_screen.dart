@@ -104,28 +104,13 @@ class _LegacyLoansScreenState extends State<LegacyLoansScreen> {
 
   Future<Map<String,Object?>> _load()async{
     final db=await AppDatabase.instance.database;
-    var memberTotal=0;
-    final batches=await db.query('import_batches',where:'source_key=?',whereArgs:['fund-imam-hasan-1405-v1'],limit:1);
-    if(batches.isNotEmpty){
-      final sourceRows=await db.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
-      for(final sourceRow in sourceRows){
-        try{
-          final payload=jsonDecode(sourceRow['cells_json'] as String);
-          if(payload is! Map || payload['summary'] is! Map) continue;
-          dynamic raw=(payload['summary'] as Map)['loanTotal'];
-          while(raw is Map) raw=raw['cached'];
-          final value=raw is num?raw.toInt():int.tryParse((raw?.toString()??'').replaceAll(',','').replaceAll('٬',''));
-          if(value!=null) memberTotal+=value*1000;
-        }catch(_){}
-      }
-    }else{
-      final total=await AppDatabase.instance.totalLoansIssued(widget.fundId);
-      final appRows=await db.rawQuery('SELECT COALESCE(SUM(principal),0) total FROM loans WHERE fund_id=?',[widget.fundId]);
-      final current=(appRows.first['total'] as num).toInt();
-      final ordinaryRows=await db.rawQuery("SELECT COALESCE(SUM(principal),0) total FROM legacy_loan_records WHERE fund_id=? AND auxiliary_fund_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous')",[widget.fundId]);
-      final ordinary=(ordinaryRows.first['total'] as num).toInt();
-      memberTotal=total-current-ordinary;
-    }
+    // این عدد فقط جمعی است که خود برنامه از وام‌های ثبت‌شده محاسبه کرده؛
+    // مبالغ تجمیعی و تکیِ همین صفحه جداگانه نمایش داده می‌شوند.
+    final total=await AppDatabase.instance.totalLoansIssued(widget.fundId);
+    final aggregate=await AppDatabase.instance.historicalLoanTotal(widget.fundId);
+    final manualEntries=await AppDatabase.instance.historicalLoanEntries(widget.fundId);
+    final manualSum=manualEntries.fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
+    final memberTotal=(total-aggregate-manualSum).clamp(0,1<<60).toInt();
     final rows=await db.query('legacy_loan_records',where:'fund_id=? AND auxiliary_fund_id IS NULL AND member_id IS NULL AND record_kind IN (?,?,?)',whereArgs:[widget.fundId,'legacy','miscellaneous','legacy_settled'],orderBy:'source_sheet,source_row');
     final aggregate=await AppDatabase.instance.historicalLoanTotal(widget.fundId);
     final manualEntries=await AppDatabase.instance.historicalLoanEntries(widget.fundId);
