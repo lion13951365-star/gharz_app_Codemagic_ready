@@ -148,7 +148,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
             stat('سرمایه موقت (پس‌انداز اعضا)',r['temporaryCapital']??0,Icons.savings,onTap:()=>showMemberBalances('saving')),
             stat('قرض‌الحسنه متفرقه',r['miscellaneousLoanOutstanding']??0,Icons.handshake_outlined,onTap:()=>openMiscellaneousLoans()),
             stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
-            stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
+            stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined,onTap:showMemberDebtDetails),
             stat('مانده وام‌های متفرقه',r['ordinaryLoanDebt']??0,Icons.account_balance),
             stat('مانده وام‌های صندوق حسین‌زاده',r['auxiliaryLoanOutstanding']??0,Icons.account_balance_wallet,onTap:()=>openMisc(initialTab:1)),
           ],
@@ -170,6 +170,32 @@ Future<void> openMisc({int initialTab=0,int? auxiliaryFundId,bool showAllLoans=f
   await reload();
 }
 Widget stat(String label,int value,IconData icon,{VoidCallback? onTap})=>Card(child:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(18),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:Theme.of(context).colorScheme.primary),Text(money(value,currency),style:const TextStyle(fontWeight:FontWeight.bold),maxLines:1,overflow:TextOverflow.ellipsis),Row(children:[Expanded(child:Text(label,style:const TextStyle(color:Colors.grey,fontSize:12))),if(onTap!=null)const Icon(Icons.chevron_left,size:17,color:Colors.grey)])]))));
+Future<void> showMemberDebtDetails()async{
+ final rows=await AppDatabase.instance.memberDebtBreakdown(fundId!);
+ if(!mounted)return;
+ await showDialog<void>(context:context,builder:(c)=>AlertDialog(
+  title:const Text('جزئیات بدهی اعضا'),
+  content:SizedBox(width:380,height:420,child:Column(children:[
+   const Text('این عدد، مجموع مانده وام‌های تسویه‌نشده اعضاست؛ شامل وام‌های قبلی و وام‌های جاری. وام‌های تسویه‌شده در آن محاسبه نمی‌شوند.',style:TextStyle(fontSize:12,color:Colors.grey)),
+   const SizedBox(height:10),
+   Expanded(child:rows.isEmpty?const Center(child:Text('در حال حاضر بدهی ثبت‌شده‌ای برای اعضا وجود ندارد.')):ListView.separated(
+    itemCount:rows.length,separatorBuilder:(_,__)=>const Divider(height:1),
+    itemBuilder:(_,i){
+     final row=rows[i];
+     final previous=(row['previous'] as num).toInt();
+     final active=(row['active'] as num).toInt();
+     final total=(row['total'] as num).toInt();
+     return ListTile(dense:true,contentPadding:EdgeInsets.zero,
+      title:Text(row['name'] as String,style:const TextStyle(fontWeight:FontWeight.w600)),
+      subtitle:Text('وام‌های قبلی: ${money(previous,currency)} • وام‌های جاری: ${money(active,currency)}',style:const TextStyle(fontSize:11)),
+      trailing:Text(money(total,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
+     );
+    },
+   )),
+  ])),
+  actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))],
+ ));
+}
 Future<void> showMemberBalances(String type)async{
  final rows=await AppDatabase.instance.memberBalancesByType(fundId!,type);
  if(!mounted)return;
