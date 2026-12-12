@@ -93,12 +93,23 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
                   final funds=fs.data??[];
                   if(fs.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(16),child:LinearProgressIndicator());
                   if(funds.isEmpty)return const ListTile(title:Text('صندوق متفرقه‌ای تعریف نشده است.'));
-                  return Column(children:funds.map((f)=>ListTile(
-                    leading:const Icon(Icons.account_balance_wallet_outlined),
-                    title:Text(f['name'] as String),
-                    subtitle:Text((f['active'] as int)==1?'برای مشاهده و مدیریت جزئیات صندوق انتخاب کنید':'بایگانی‌شده'),
-                    trailing:const Icon(Icons.chevron_left),
-                    onTap:()=>openMisc(initialTab:1,auxiliaryFundId:f['id'] as int),
+                  return Column(children:funds.map((f)=>FutureBuilder<Map<String,int>>(
+                    future:AppDatabase.instance.auxiliaryFundBalance(f['id'] as int),
+                    builder:(context,bs){
+                      final balance=bs.data??const <String,int>{};
+                      final capital=balance['capital']??0;
+                      final outstanding=balance['loanOutstanding']??0;
+                      return ListTile(
+                        leading:const Icon(Icons.account_balance_wallet_outlined),
+                        title:Text(f['name'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),
+                        subtitle:bs.connectionState==ConnectionState.waiting
+                          ?const Text('در حال محاسبه سرمایه و مانده وام‌ها...')
+                          :Text('سرمایه کل: ${money(capital,currency)}\nمانده وام‌ها: ${money(outstanding,currency)}'),
+                        isThreeLine:true,
+                        trailing:const Icon(Icons.chevron_left),
+                        onTap:()=>openMisc(initialTab:1,auxiliaryFundId:f['id'] as int),
+                      );
+                    },
                   )).toList());
                 },
               ),
