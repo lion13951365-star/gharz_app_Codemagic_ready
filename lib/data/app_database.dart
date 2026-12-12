@@ -703,11 +703,13 @@ Future<int> totalLoansIssued(int fundId)async{
  final manualHistorical=(await d.rawQuery(
   'SELECT COALESCE(SUM(amount),0) total FROM historical_loan_entries WHERE fund_id=?',[fundId]
  )).first['total'] as num;
- // مبلغ تجمیعیِ دستیِ تاریخی (historical_loan_totals) قابل ردیابی به وام‌های
- // مشخص نیست و ممکن است با وام‌های ثبت‌شده هم‌پوشانی داشته باشد؛ بنابراین
- // فقط برای نمایش مرجع در صفحه سوابق نگهداری می‌شود و وارد جمع خودکار نمی‌شود.
- // وام‌های قدیمیِ قابل احتساب باید به‌صورت ردیف مستقل در historical_loan_entries ثبت شوند.
- return current.toInt()+legacy.toInt()+auxiliary.toInt()+manualHistorical.toInt();
+ // مبلغ تجمیعیِ دستیِ تاریخی فقط شامل وام‌های تسویه‌شده‌ای است که
+ // به‌صورت تکی در historical_loan_entries ثبت نشده‌اند (این تفکیک در صفحه سوابق توضیح داده شده).
+ // بنابراین باید در مجموع کل وام‌های پرداخت‌شده لحاظ شود.
+ final aggregateHistorical=(await d.rawQuery(
+  'SELECT COALESCE(SUM(amount),0) total FROM historical_loan_totals WHERE fund_id=?',[fundId]
+ )).first['total'] as num;
+ return current.toInt()+legacy.toInt()+auxiliary.toInt()+manualHistorical.toInt()+aggregateHistorical.toInt();
 }
 
 Future<List<Map<String,Object?>>> memberOutstandingLegacyLoans(int fundId,{int? memberId})async{
