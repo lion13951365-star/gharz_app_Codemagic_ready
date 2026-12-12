@@ -92,10 +92,16 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                 onPressed: () => edit(member),
                 icon: const Icon(Icons.edit),
               ),
+              if((member['exit_status'] as num?)?.toInt()!=1)
+                IconButton(
+                  tooltip:'ثبت انصراف عضو و استرداد مانده',
+                  onPressed:()=>withdrawMember(member),
+                  icon:const Icon(Icons.person_remove_alt_1_outlined),
+                ),
             ],
           ),
           body: ListView(padding:const EdgeInsets.all(16),children:[
-            Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(member['name'] as String,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:10),_detailLine('کد عضویت',member['code']?.toString()??'—'),_detailLine('شماره تماس',(member['phone'] as String?)?.isNotEmpty==true?member['phone'] as String:'ثبت نشده'),_detailLine('تاریخ عضویت',jalali(DateTime.parse(member['joined_at'] as String))),_detailLine('وضعیت',(member['active'] as int)==1?'فعال':'غیرفعال')]))),
+            Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(member['name'] as String,style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),const SizedBox(height:10),_detailLine('کد عضویت',member['code']?.toString()??'—'),_detailLine('شماره تماس',(member['phone'] as String?)?.isNotEmpty==true?member['phone'] as String:'ثبت نشده'),_detailLine('تاریخ عضویت',jalali(DateTime.parse(member['joined_at'] as String))),_detailLine('وضعیت',(member['exit_status'] as num?)?.toInt()==1?'انصرافی':(member['active'] as int)==1?'فعال':'غیرفعال'),if((member['exit_status'] as num?)?.toInt()==1&&((member['exited_at'] as String?)??'').isNotEmpty)_detailLine('تاریخ انصراف',jalali(DateTime.parse(member['exited_at'] as String)))]))),
             const SizedBox(height:12),const Text('خلاصه وضعیت مالی عضو',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),const SizedBox(height:6),
             _metric('سهم',(totals['share']??0)+(totals['opening_share']??0)-(totals['share_out']??0),'share',transactions,loans,outstandingLoans),
             _metric('پس‌انداز',(totals['opening_saving']??0)+(totals['saving_in']??0)-(totals['saving_out']??0),'saving',transactions,loans,outstandingLoans),
@@ -103,6 +109,13 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             _metric('وام',totalLoanPrincipal,'loan',transactions,allLoans,outstandingLoans,memberName:member['name'] as String,
               subtitle:'مانده بدهی فعلی: ${money(currentLoanDebt,widget.currency)} • معوق: ${faDigits(lateInstallments.toString())} قسط'),
             Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[_detailLine('مجموع اصل وام‌های فعال',money(activeLoanPrincipal,widget.currency)),_detailLine('مجموع وام‌های تسویه‌شده تا امروز',money(settledLoanPrincipal,widget.currency)),_detailLine('مجموع کل وام‌های دریافتی',money(totalLoanPrincipal,widget.currency))]))),
+            if((member['exit_status'] as num?)?.toInt()==1)
+              Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                const Text('سوابق وام اعضای انصرافی',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+                const SizedBox(height:8),
+                if(allLoans.isEmpty)const Text('برای این عضو سابقه وامی ثبت نشده است.'),
+                ...allLoans.map(_loanCard),
+              ]))),
             const SizedBox(height:8),const Card(child:ListTile(leading:Icon(Icons.info_outline),title:Text('مشاهده جزئیات'),subtitle:Text('برای دیدن گردش‌ها و ریزاطلاعات، بخش موردنظر را انتخاب کنید.'))),
           ]),
         );
@@ -481,6 +494,45 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     amount.dispose();note.dispose();
   }
 
+
+  Future<void> withdrawMember(Map<String,Object?> member)async{
+    try{
+      final preview=await AppDatabase.instance.memberExitPreview(widget.fundId,widget.memberId);
+      if(!mounted)return;
+      final debt=(preview['current_debt']??0)+(preview['legacy_debt']??0);
+      final fmt=(int value)=>money(value,widget.currency);
+      final ok=await showDialog<bool>(context:context,builder:(dc)=>AlertDialog(
+        title:const Text('انصراف عضو از صندوق'),
+        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('با ثبت انصراف، عضو از فهرست اعضای جاری خارج می‌شود و سوابق مالی و وام‌های او حفظ خواهد شد.'),
+          const SizedBox(height:10),
+          _detailLine('استرداد سهم',fmt(preview['share']??0)),
+          _detailLine('استرداد پس‌انداز',fmt(preview['saving']??0)),
+          _detailLine('استرداد بلاعوض',fmt(preview['grant']??0)),
+          _detailLine('جمع استرداد',fmt((preview['share']??0)+(preview['saving']??0)+(preview['grant']??0))),
+          const SizedBox(height:8),
+          const Text('حق عضویت اولیه مسترد نمی‌شود و در تنخواه صندوق باقی می‌ماند.'),
+          if(debt>0)...[
+            const SizedBox(height:10),
+            Text('انصراف فعلاً امکان‌پذیر نیست؛ مانده وام تسویه‌نشده: ${fmt(debt)}',style:const TextStyle(color:Colors.red,fontWeight:FontWeight.bold)),
+          ],
+        ]),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('بازگشت')),
+          if(debt==0)FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('تأیید انصراف و استرداد')),
+        ],
+      ));
+      if(ok==true){
+        final result=await AppDatabase.instance.exitMember(widget.fundId,widget.memberId);
+        if(!mounted)return;
+        setState(()=>revision++);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('انصراف ثبت شد؛ مبلغ ${fmt(result['total']??0)} مسترد شد.')));
+      }
+    }catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));
+    }
+  }
+
   Future<void> edit(Map<String, Object?> member) async {
     final name = TextEditingController(text: member['name'] as String);
     final phone = TextEditingController(text: member['phone'] as String);
@@ -504,6 +556,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('انصراف'),
           ),
+          if((member['exit_status'] as num?)?.toInt()!=1)
           TextButton(
             onPressed: () async {
               await AppDatabase.instance.updateMember(
