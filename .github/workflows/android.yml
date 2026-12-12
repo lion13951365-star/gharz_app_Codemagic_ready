@@ -79,6 +79,20 @@ jobs:
         run: |
           mkdir -p assets/fonts
           curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabicui/NotoNaskhArabicUI%5Bwght%5D.ttf' -o assets/fonts/NotoNaskhArabicUI.ttf
+      - name: Validate bundled Jawanan fund data
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, json
+          with open('assets/data/javanan_fund_data.b64', 'rb') as f:
+              data = json.loads(gzip.decompress(base64.b64decode(f.read().strip())))
+          assert len(data['members']) == 128, f"Expected 128 members, got {len(data['members'])}"
+          assert len(data['groups']) == 10, f"Expected 10 groups, got {len(data['groups'])}"
+          assert len(data['nonmemberLoans']) == 10, f"Expected 10 non-member loans, got {len(data['nonmemberLoans'])}"
+          assert all(len(m['activeLoan']['installments']) == 20 for m in data['members'] if m.get('activeLoan')), 'Member loan schedule is not 20 installments'
+          assert all(len(x['installments']) == 10 for x in data['nonmemberLoans']), 'Non-member loan schedule is not 10 installments'
+          assert sum(a['balance'] for a in data['accounts']) == 30120000, 'Bank account total mismatch'
+          print('Jawanan import data validated: 128 members, 10 groups, 20/10-installment schedules.')
+          PY
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
       - run: flutter analyze --no-fatal-infos
