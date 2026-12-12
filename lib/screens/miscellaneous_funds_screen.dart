@@ -265,15 +265,23 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
           FutureBuilder<Map<String,int>>(future:AppDatabase.instance.auxiliaryFundBalance(id),builder:(c,s){
             if(!s.hasData)return const LinearProgressIndicator();
             final b=s.data!;
-            return Column(children:[
-              
-              Card(color:Theme.of(c).colorScheme.surfaceContainerHighest,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(children:[ListTile(dense:true,title:const Text('اصل سرمایه صندوق'),trailing:Text(money(b['capital']??b['opening']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),ListTile(dense:true,title:const Text('افزایش سرمایه ثبت‌شده'),trailing:Text(money(b['capitalIn']??0,currency))),ListTile(dense:true,title:const Text('برداشت سرمایه ثبت‌شده'),trailing:Text(money(b['capitalOut']??0,currency)))]))),
-              ListTile(dense:true,title:const Text('موجودی حسابداری صندوق (ممکن است منفی شود)'),trailing:Text(money(b['balance']??b['capitalAvailable']??0,currency),style:TextStyle(fontWeight:FontWeight.bold,color:(b['balance']??b['capitalAvailable']??0)<0?Colors.red:Colors.teal))),
-              ListTile(dense:true,title:const Text('اصل وام‌های پرداخت‌شده'),trailing:Text(money(b['loanIssued']??0,currency))),
-              ListTile(dense:true,title:const Text('بازپرداخت دریافت‌شده'),trailing:Text(money(b['loanRepaid']??0,currency))),
-              ListTile(dense:true,title:const Text('مانده وام‌ها'),trailing:Text(money(b['loanOutstanding']??0,currency))),
-              
-            ]);
+            return ExpansionTile(
+              tilePadding:EdgeInsets.zero,
+              initiallyExpanded:false,
+              title:const Text('خلاصه مالی صندوق'),
+              subtitle:Text('مانده حسابداری: ${money(b['balance']??b['capitalAvailable']??0,currency)}'),
+              children:[
+                Card(color:Theme.of(c).colorScheme.surfaceContainerHighest,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Column(children:[
+                  ListTile(dense:true,title:const Text('اصل سرمایه صندوق'),trailing:Text(money(b['capital']??b['opening']??0,currency),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))),
+                  ListTile(dense:true,title:const Text('افزایش سرمایه ثبت‌شده'),trailing:Text(money(b['capitalIn']??0,currency))),
+                  ListTile(dense:true,title:const Text('برداشت سرمایه ثبت‌شده'),trailing:Text(money(b['capitalOut']??0,currency))),
+                ]))),
+                ListTile(dense:true,title:const Text('موجودی حسابداری صندوق (ممکن است منفی شود)'),trailing:Text(money(b['balance']??b['capitalAvailable']??0,currency),style:TextStyle(fontWeight:FontWeight.bold,color:(b['balance']??b['capitalAvailable']??0)<0?Colors.red:Colors.teal))),
+                ListTile(dense:true,title:const Text('اصل وام‌های پرداخت‌شده'),trailing:Text(money(b['loanIssued']??0,currency))),
+                ListTile(dense:true,title:const Text('بازپرداخت دریافت‌شده'),trailing:Text(money(b['loanRepaid']??0,currency))),
+                ListTile(dense:true,title:const Text('مانده وام‌ها'),trailing:Text(money(b['loanOutstanding']??0,currency))),
+              ],
+            );
           }),
           Wrap(spacing:8,runSpacing:8,children:[
             OutlinedButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن')),
