@@ -111,8 +111,6 @@ class _LegacyLoansScreenState extends State<LegacyLoansScreen> {
     final manualSum=manualEntries.fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
     final memberTotal=(total-aggregate-manualSum).clamp(0,1<<60).toInt();
     final rows=await db.query('legacy_loan_records',where:'fund_id=? AND auxiliary_fund_id IS NULL AND member_id IS NULL AND record_kind IN (?,?,?)',whereArgs:[widget.fundId,'legacy','miscellaneous','legacy_settled'],orderBy:'source_sheet,source_row');
-    final aggregate=await AppDatabase.instance.historicalLoanTotal(widget.fundId);
-    final manualEntries=await AppDatabase.instance.historicalLoanEntries(widget.fundId);
     return {'memberTotal':memberTotal,'independent':rows,'aggregate':aggregate,'manualEntries':manualEntries};
   }
 
