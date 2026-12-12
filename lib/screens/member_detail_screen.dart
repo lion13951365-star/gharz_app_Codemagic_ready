@@ -559,6 +559,21 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           if((member['exit_status'] as num?)?.toInt()!=1)
           TextButton(
             onPressed: () async {
+              if(active){
+                final preview=await AppDatabase.instance.memberExitPreview(widget.fundId,widget.memberId);
+                final debt=(preview['current_debt']??0)+(preview['legacy_debt']??0);
+                if(debt>0){
+                  final confirm=await showDialog<bool>(context:dialogContext,builder:(warningContext)=>AlertDialog(
+                    title:const Text('هشدار بدهی عضو'),
+                    content:Text('این عضو هنوز ${money(debt,widget.currency)} وام تسویه‌نشده دارد. با غیرفعال‌سازی، اقساط و بدهی همچنان باقی می‌ماند و باید پیگیری شود. آیا غیرفعال شود؟'),
+                    actions:[
+                      TextButton(onPressed:()=>Navigator.pop(warningContext,false),child:const Text('انصراف')),
+                      FilledButton(onPressed:()=>Navigator.pop(warningContext,true),child:const Text('غیرفعال‌سازی')),
+                    ],
+                  ));
+                  if(confirm!=true)return;
+                }
+              }
               await AppDatabase.instance.updateMember(
                 widget.memberId,
                 {'active': active ? 0 : 1},
