@@ -63,9 +63,8 @@ if(oldVersion<22){
   for(final row in linked){
    await d.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'remove_imam_hasan_self_loan','details':'self loan $id • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});
   }
-  await d.delete('transactions',
-   where:'period LIKE ? OR period LIKE ? OR period LIKE ?',
-   whereArgs:['managed-legacy-loan:$id:%','managed-legacy-loan-adjustment:$id:%','member-legacy-loan:$id:%']);
+  // گردش‌های بانکی حذف نمی‌شوند؛ حذف رکورد وام نباید موجودی واقعی حساب را تغییر دهد.
+  // آن‌ها در دفتر تراکنش‌ها باقی می‌مانند تا مانده بانک قبل و بعد از حذف یکسان باشد.
   await d.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'remove_imam_hasan_self_loan','details':'fund:${loan['fund_id']} • borrower:خودم • principal:120000000','created_at':DateTime.now().toIso8601String()});
   await d.delete('legacy_loan_records',where:'id=? AND fund_id=? AND record_kind=? AND auxiliary_fund_id IS NULL',whereArgs:[id,loan['fund_id'],'miscellaneous']);
  }
