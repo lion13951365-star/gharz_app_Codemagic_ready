@@ -134,7 +134,7 @@ class JavananFundImporter {
         // ۵۰۰۰ تومان از مبلغ ناخالص کسر می‌شود و خالص سهم عیناً برابر اکسل می‌ماند.
         final grossShare = _int(member['shareGross']);
         final fee = _int(member['entryFee']);
-        final netShare = (grossShare - fee).clamp(0, 1 << 60);
+        final netShare = (grossShare - fee).clamp(0, 1 << 60).toInt();
         if (netShare > 0) {
           await _insertTransaction(
             tx, fundId, memberId, 'opening_share', netShare, nowIso,
