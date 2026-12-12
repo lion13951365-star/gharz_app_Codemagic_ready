@@ -149,7 +149,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
             stat('قرض‌الحسنه متفرقه',r['miscellaneousLoanOutstanding']??0,Icons.handshake_outlined,onTap:()=>openMiscellaneousLoans()),
             stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined),
-            stat('مانده وام صندوق اصلی',r['ordinaryLoanDebt']??0,Icons.account_balance),
+            stat('مانده وام‌های متفرقه',r['ordinaryLoanDebt']??0,Icons.account_balance),
             stat('مانده وام‌های صندوق حسین‌زاده',r['auxiliaryLoanOutstanding']??0,Icons.account_balance_wallet,onTap:()=>openMisc(initialTab:1)),
           ],
         ),
