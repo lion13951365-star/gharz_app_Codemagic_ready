@@ -41,6 +41,20 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
   key:ValueKey(revision),
   future:AppDatabase.instance.fundReconciliation(fundId!),
   builder:(context,s){
+    if(s.hasError){
+      return Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Icon(Icons.error_outline,color:Colors.red,size:40),
+        const SizedBox(height:12),
+        const Text('محاسبات صفحه اول با خطا روبه‌رو شد؛ اطلاعات ذخیره‌شده حذف نشده‌اند.',textAlign:TextAlign.center,style:TextStyle(fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        Text(s.error.toString(),textAlign:TextAlign.center,style:const TextStyle(fontSize:11,color:Colors.grey)),
+        const SizedBox(height:16),
+        FilledButton.icon(onPressed:reload,icon:const Icon(Icons.refresh),label:const Text('تلاش دوباره')),
+      ])));
+    }
+    if(s.connectionState==ConnectionState.waiting && !s.hasData){
+      return const Center(child:CircularProgressIndicator());
+    }
     final r=s.data??{};
     return ListView(
       padding:const EdgeInsets.all(16),
