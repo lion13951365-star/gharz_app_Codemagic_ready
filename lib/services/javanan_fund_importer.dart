@@ -20,13 +20,13 @@ class JavananFundImporter {
     if (found.isNotEmpty) return;
 
     final encoded = (await rootBundle.loadString(
-      'assets/data/javanan_fund_data.b64',
+      'assets/data/javanan_fund_data_v2.b64',
     )).trim();
     final package = jsonDecode(
       utf8.decode(gzip.decode(base64Decode(encoded))),
     ) as Map<String, dynamic>;
     final additionalEncoded = (await rootBundle.loadString(
-      'assets/data/javanan_additional_active_loans.b64',
+      'assets/data/javanan_additional_active_loans_v2.b64',
     )).trim();
     final additionalLoans = (jsonDecode(
       utf8.decode(gzip.decode(base64Decode(additionalEncoded))),
@@ -176,9 +176,7 @@ class JavananFundImporter {
           final principal = _int(loan['principal']);
           final remaining = _int(loan['remaining']);
           if (principal > 0 && remaining > 0 && remaining <= principal) {
-            final installmentRows = (loan['installments'] as List)
-                .map((e) => Map<String, dynamic>.from(e as Map))
-                .toList();
+            final installmentRows = _buildInstallments(principal, remaining, _int(loan['arrears']), 20, now);
             final firstDue = installmentRows.isEmpty
                 ? null
                 : DateTime.tryParse((installmentRows.first['due'] ?? '').toString());
@@ -249,9 +247,7 @@ class JavananFundImporter {
           final label = (extra['label'] ?? 'وام فعال').toString();
           if (principalValue is num && principalValue.toInt() > 0) {
             final principal = principalValue.toInt();
-            final rows = (extra['installments'] as List)
-                .map((e) => Map<String, dynamic>.from(e as Map))
-                .toList();
+            final rows = _buildInstallments(principal, remaining, 0, 20, now);
             final firstDue = rows.isEmpty
                 ? null
                 : DateTime.tryParse((rows.first['due'] ?? '').toString());
@@ -312,9 +308,7 @@ class JavananFundImporter {
             }
           } else {
             // اصل این وام در اکسل خالی است؛ فقط مانده واقعی و برنامه ۲۰ قسطی ثبت می‌شود.
-            final schedule = (extra['schedule'] as List)
-                .map((e) => Map<String, dynamic>.from(e as Map))
-                .toList();
+            final schedule = _buildLegacySchedule(remaining, 0, 20, now);
             await tx.insert('legacy_loan_records', {
               'fund_id': fundId,
               'member_id': memberId,
@@ -402,9 +396,7 @@ class JavananFundImporter {
         final remaining = _int(loan['remaining']);
         if (principal <= 0 || remaining <= 0) continue;
         nonMemberRow++;
-        final schedule = (loan['installments'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
+        final schedule = _buildLegacySchedule(remaining, _int(loan['arrears']), 10, now);
         final scheduleJson = jsonEncode(schedule);
         final referrer = (loan['referrer'] ?? '').toString().trim();
         final guarantee = (loan['guarantee'] ?? '').toString().trim();
