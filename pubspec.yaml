@@ -48,5 +48,5 @@ flutter:
     - assets/data/fund_data.b64.part2
     - assets/data/fund_data.b64.part3
     - assets/data/fund_data.b64.part4
-    - assets/data/javanan_fund_data.b64
-    - assets/data/javanan_additional_active_loans.b64
+    - assets/data/javanan_fund_data_v2.b64
+    - assets/data/javanan_additional_active_loans_v2.b64
