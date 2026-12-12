@@ -30,7 +30,7 @@ class _LegacyLoansScreenState extends State<LegacyLoansScreen> {
         final aggregate=data['aggregate'] as int;
         final manualEntries=data['manualEntries'] as List<Map<String,Object?>>;
         final manualSum=manualEntries.fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
-        final manualTotal=manualSum>aggregate?manualSum:aggregate;
+        final manualTotal=manualSum+aggregate;
         Widget rowCard(Map<String,Object?> row)=>Card(child:ExpansionTile(
           leading:const Icon(Icons.receipt_long_outlined),
           title:Text((row['borrower_name'] as String?)??'وام‌گیرنده'),
