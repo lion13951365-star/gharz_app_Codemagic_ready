@@ -4,7 +4,7 @@ name: SandoghYar Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558]
+    branches: [main, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558, feature/javanan-fund-import]
   pull_request:
     branches: [main]
 concurrency:
