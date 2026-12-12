@@ -168,7 +168,6 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final memberSaving=(t['saving_in']??0)+(t['opening_saving']??0)-(t['saving_out']??0);
  final miscellaneousLoanOutstanding=await miscellaneousLoanBalance(id);
  final saving=memberSaving;
- final memberDebt=(t['opening_loan']??0)+active.toInt();
  final ordinaryDebt=ordinary.toInt();
  final auxiliaryRowsForDebt=await auxiliaryFunds(id,includeInactive:true);
  var personalCapital=0;
