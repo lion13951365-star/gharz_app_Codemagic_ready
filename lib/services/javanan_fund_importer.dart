@@ -248,6 +248,7 @@ class JavananFundImporter {
           final remaining = _int(extra['remaining']);
           final rawPrincipal = extra['principal'];
           // طبق تأیید کاربر، اصل وام اعظم ثانی ۲۵ میلیون تومان است؛
+          // مانده ۱۳٫۲ میلیون تومان از اصل ۲۵ میلیون تومان کسر می‌شود.
           // در فایل اکسل خانه اصل وام خالی بوده و فقط مانده ۱۳٫۲ میلیون درج شده است.
           final principalValue = rawPrincipal is num
               ? rawPrincipal
