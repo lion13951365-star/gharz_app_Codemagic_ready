@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 import '../widgets/payment_history_editor.dart';
 
 class MiscellaneousFundsScreen extends StatefulWidget {
@@ -21,10 +22,11 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   late String currency=widget.currency;
   final TextEditingController auxiliarySearch=TextEditingController();
   String auxiliaryQuery='';
-  @override void initState(){super.initState();tabs=TabController(length:2,vsync:this,initialIndex:widget.initialTab.clamp(0,1).toInt());loadCurrency();if(widget.initialAuxiliaryFundId!=null){WidgetsBinding.instance.addPostFrameCallback((_)async{final funds=await AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true);final found=funds.where((f)=>f['id']==widget.initialAuxiliaryFundId).toList();if(mounted&&found.isNotEmpty)showAuxiliaryDetails(found.first);});}}
+  @override void initState(){super.initState();tabs=TabController(length:2,vsync:this,initialIndex:widget.initialTab.clamp(0,1).toInt());loadCurrency();_repairDuplicateHusseinzadehLoans();if(widget.initialAuxiliaryFundId!=null){WidgetsBinding.instance.addPostFrameCallback((_)async{final funds=await AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true);final found=funds.where((f)=>f['id']==widget.initialAuxiliaryFundId).toList();if(mounted&&found.isNotEmpty)showAuxiliaryDetails(found.first);});}}
   Future<void> loadCurrency()async{final db=await AppDatabase.instance.database;final rows=await db.query('funds',columns:['currency'],where:'id=?',whereArgs:[widget.fundId],limit:1);if(mounted&&rows.isNotEmpty)setState(()=>currency=rows.first['currency'] as String);}
   @override void dispose(){tabs.dispose();auxiliarySearch.dispose();super.dispose();}
   void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
+  Future<void> _repairDuplicateHusseinzadehLoans()async{try{final changed=await AppDatabase.instance.repairAhmadrezaHusseinzadehLoans(widget.fundId);if(changed)refresh();}catch(error){debugPrint('Husseinzadeh duplicate-loan repair skipped: $error');}}
   @override Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('بلاعوض‌ها و وام‌های متفرقه'),bottom:TabBar(controller:tabs,tabs:const [Tab(text:'بلاعوض متفرقه',icon:Icon(Icons.volunteer_activism)),Tab(text:'وام‌های متفرقه',icon:Icon(Icons.account_balance_wallet))])),
     body:TabBarView(controller:tabs,children:[donationsTab(),auxiliaryTab()]),
@@ -412,7 +414,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
-        TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1300,1,1),lastDate:DateTime(2100,12,29),initialDatePickerMode:DatePickerMode.year);if(picked!=null)setDialogState(() { loanDate=picked; date.text=jalali(picked); });},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت وام: ${date.text}')),
+        TextButton.icon(onPressed:()async{final picked=await showJalaliDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1300,1,1),lastDate:DateTime(1500,12,29));if(picked!=null)setDialogState(() { loanDate=picked; date.text=jalali(picked); });},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت وام: ${date.text}')),
         TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
         const SizedBox(height:8),
