@@ -336,6 +336,27 @@ Future<void> payAuxiliaryLegacyLoan(int id,int amount,DateTime date)async{
   await tx.insert('audit_log',{'entity':'auxiliary_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
  });
 }
+Future<void> deleteAuxiliaryFundTransaction({required int fundId,required int auxiliaryFundId,required int transactionId})async{
+ final d=await database;
+ await d.transaction((tx)async{
+  final rows=await tx.query('auxiliary_fund_transactions',where:'id=? AND fund_id=? AND auxiliary_fund_id=? AND type IN (?,?)',whereArgs:[transactionId,fundId,auxiliaryFundId,'loan_given','loan_payment'],limit:1);
+  if(rows.isEmpty)throw StateError('ثبت وام متفرقه برای حذف پیدا نشد.');
+  final entry=rows.first;
+  final type=entry['type'] as String;
+  final amount=(entry['amount'] as num).toInt();
+  final date=entry['date'] as String;
+  final note=(entry['note'] as String?)??'';
+  final mainNote='${type=='loan_given'?'پرداخت':'بازپرداخت'} وام متفرقه • ${note.trim()}';
+  final linked=await tx.query('transactions',where:'fund_id=? AND type=? AND amount=? AND date=? AND period=? AND note=?',whereArgs:[fundId,type,amount,date,'aux-loan:$auxiliaryFundId',mainNote],orderBy:'id',limit:1);
+  if(linked.isNotEmpty){
+   await tx.insert('audit_log',{'entity':'transaction','entity_id':linked.first['id'],'action':'delete_auxiliary_loan_entry','details':'auxiliary:$auxiliaryFundId • amount:$amount • type:$type','created_at':DateTime.now().toIso8601String()});
+   await tx.delete('transactions',where:'id=?',whereArgs:[linked.first['id']]);
+  }
+  await tx.insert('audit_log',{'entity':'auxiliary_fund','entity_id':auxiliaryFundId,'action':'delete_loan_entry','details':'transaction:$transactionId • amount:$amount • type:$type • $note','created_at':DateTime.now().toIso8601String()});
+  await tx.delete('auxiliary_fund_transactions',where:'id=?',whereArgs:[transactionId]);
+ });
+}
+
 Future<int> addAuxiliaryFundTransaction({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note=''})async{
  if(!{'loan_given','loan_payment'}.contains(type)||amount<=0)throw ArgumentError('نوع یا مبلغ تراکنش معتبر نیست.');
  final d=await database;
