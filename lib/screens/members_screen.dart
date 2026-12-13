@@ -15,6 +15,13 @@ class MembersScreen extends StatefulWidget {
 
 class _MembersScreenState extends State<MembersScreen> {
   int revision = 0;
+  late Future<List<dynamic>> dataFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    dataFuture = load();
+  }
   final search = TextEditingController();
 
   @override
@@ -45,8 +52,7 @@ class _MembersScreenState extends State<MembersScreen> {
       icon: const Icon(Icons.person_add),
     ),
     body: FutureBuilder<List<dynamic>>(
-      key: ValueKey(revision),
-      future: load(),
+      future: dataFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -92,7 +98,7 @@ class _MembersScreenState extends State<MembersScreen> {
                     onPressed: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => MemberGroupsScreen(fundId: widget.fundId)));
                       if (mounted) {
-                        setState(() => revision++);
+                        setState(() { dataFuture = load(); revision++; });
                         widget.onChanged();
                       }
                     },
@@ -106,6 +112,7 @@ class _MembersScreenState extends State<MembersScreen> {
               child: members.isEmpty
                 ? const Center(child: Text('عضوی با این مشخصات پیدا نشد.'))
                 : ListView(
+                    key: const PageStorageKey<String>('members-screen-list'),
                     padding: const EdgeInsets.fromLTRB(10, 4, 10, 90),
                     children: [
                       ...groups.map((group) {
@@ -114,6 +121,7 @@ class _MembersScreenState extends State<MembersScreen> {
                         final color = Color((group['color'] as int?) ?? 0xFF147D72);
                         return Card(
                           child: ExpansionTile(
+                            key: PageStorageKey<String>('members-group-${group['id']}'),
                             initiallyExpanded: false,
                             leading: CircleAvatar(
                               radius: 13,
@@ -131,6 +139,7 @@ class _MembersScreenState extends State<MembersScreen> {
                         if (ungrouped.isEmpty) return const SizedBox.shrink();
                         return Card(
                           child: ExpansionTile(
+                            key: const PageStorageKey<String>('members-ungrouped'),
                             initiallyExpanded: false,
                             leading: const CircleAvatar(radius: 13, child: Icon(Icons.person_outline, size: 17)),
                             title: const Text('بدون گروه', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -141,6 +150,7 @@ class _MembersScreenState extends State<MembersScreen> {
                       }),
                       if(exitedMembers.isNotEmpty) Card(
                         child: ExpansionTile(
+                          key: const PageStorageKey<String>('members-exited'),
                           initiallyExpanded: false,
                           leading: const CircleAvatar(radius:13,child:Icon(Icons.person_off_outlined,size:17)),
                           title: const Text('اعضای انصرافی',style:TextStyle(fontWeight:FontWeight.bold)),
@@ -183,7 +193,7 @@ class _MembersScreenState extends State<MembersScreen> {
         currency: widget.currency,
       )),
     ).then((_) {
-      if (mounted) setState(() => revision++);
+      if (mounted) setState(() { dataFuture = load(); revision++; });
       widget.onChanged();
     }),
   );
@@ -236,7 +246,7 @@ class _MembersScreenState extends State<MembersScreen> {
       if (selectedGroupId != null) {
         await AppDatabase.instance.updateMemberGroup(memberId, selectedGroupId);
       }
-      if (mounted) setState(() => revision++);
+      if (mounted) setState(() { dataFuture = load(); revision++; });
       widget.onChanged();
     }
     n.dispose();
