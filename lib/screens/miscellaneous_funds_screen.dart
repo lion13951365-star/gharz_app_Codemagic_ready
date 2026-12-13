@@ -368,29 +368,25 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
             if(s.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
             final rows=s.data??[];
             if(rows.isEmpty)return const Center(child:Text('هنوز گردش مالی ثبت نشده است.'));
-            return ListView.builder(itemCount:rows.length,itemBuilder:(c,i){
-              final r=rows[i];final type=r['type'] as String;
-              final label={'income':'دریافت','expense':'هزینه','loan_given':'پرداخت وام','loan_payment':'بازپرداخت وام','legacy_loan_payment':'بازپرداخت وام قدیمی','legacy_loan':'وام قدیمی'}[type]??type;
-              final rawDate=(r['date'] as String?)??'';
-              final parsed=DateTime.tryParse(rawDate);
-              final note=(r['note'] as String?)??'';
-              final negative={'expense','loan_given'}.contains(type);
-              final isLegacy=type=='legacy_loan';
-              final amountText=money((r['amount'] as num?)?.toInt()??0,currency);
-              return ListTile(
-                dense:true,
-                title:Text(isLegacy?'وام: $note':'$label${note.isEmpty?'':' • $note'}'),
-                subtitle:Text('${parsed==null?rawDate:jalali(parsed)}${isLegacy?' • اصل: ${money((r['principal'] as num?)?.toInt()??0,currency)} • مانده: $amountText':''}'),
-                trailing:isLegacy?PopupMenuButton<String>(
-                  onSelected:(v){if(v=='pay')payAuxiliaryLoan(r);if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);},
-                  itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))],
-                ):({'capital_in','capital_out'}.contains(type)?PopupMenuButton<String>(
-                  onSelected:(v){if(v=='delete')deleteAuxiliaryCapitalEntry(r,id);},
-                  itemBuilder:(_)=>const [PopupMenuItem(value:'delete',child:Text('حذف ثبت سرمایه'))],
-                ):Text("${negative ? '-' : ''}$amountText")),
-                onTap:isLegacy?()=>editAuxiliaryLoan(r):null,
-              );
-            });
+            final loanRows=rows.where((r)=>r['type']=='legacy_loan').toList();
+            final activeLoans=loanRows.where((r)=>r['record_kind']!='auxiliary_settled').toList();
+            final settledLoans=loanRows.where((r)=>r['record_kind']=='auxiliary_settled').toList();
+            final transactions=rows.where((r)=>r['type']!='legacy_loan').toList();
+            return ListView(children:[
+              ExpansionTile(
+                initiallyExpanded:true,
+                title:Text('وام‌های فعال (${activeLoans.length})'),
+                children:activeLoans.isEmpty?[const ListTile(title:Text('وام فعالی ثبت نشده است.'))]:activeLoans.map((r)=>auxiliaryLoanTile(r,settled:false)).toList(),
+              ),
+              ExpansionTile(
+                title:Text('وام‌های تسویه‌شده غیراعضا (${settledLoans.length})'),
+                children:settledLoans.isEmpty?[const ListTile(title:Text('وام تسویه‌شده‌ای منتقل نشده است.'))]:settledLoans.map((r)=>auxiliaryLoanTile(r,settled:true)).toList(),
+              ),
+              if(transactions.isNotEmpty)ExpansionTile(
+                title:Text('گردش‌های وام و بازپرداخت (${transactions.length})'),
+                children:transactions.map((r)=>auxiliaryTransactionTile(r,id)).toList(),
+              ),
+            ]);
           })),
         ]),
       ),
