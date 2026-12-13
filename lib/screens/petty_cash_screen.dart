@@ -50,7 +50,7 @@ class _PettyCashScreenState extends State<PettyCashScreen>{
             return Card(child:ListTile(
               leading:CircleAvatar(backgroundColor:incoming?Colors.teal.shade50:Colors.red.shade50,child:Icon(incoming?Icons.south_west:Icons.north_east,color:incoming?Colors.teal:Colors.red)),
               title:Text(title.isEmpty?(incoming?'افزایش تنخواه':'هزینه صندوق') : title,style:const TextStyle(fontWeight:FontWeight.bold)),
-              subtitle:Text('${jalali(DateTime.parse(r['date'] as String))}${(r['note'] as String? ??'').isEmpty?'':' • ${r['note']}'}'),
+              subtitle:Text('${jalali(DateTime.parse(r['date'] as String))}${(r['account_name'] as String?)==null?'':' • حساب: ${r['account_name']}'}${(r['note'] as String? ??'').isEmpty?'':' • ${r['note']}'}'),
               trailing:Text('${incoming?'+':'−'} ${money(r['amount'] as int,widget.currency)}',style:TextStyle(fontWeight:FontWeight.bold,color:incoming?Colors.teal:Colors.red)),
               onTap:()=>edit(row:r),
               onLongPress:()=>remove(r['id'] as int),
