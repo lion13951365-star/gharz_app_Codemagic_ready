@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 
 class PettyCashScreen extends StatefulWidget {
   final int fundId;
@@ -80,7 +81,7 @@ class _PettyCashScreenState extends State<PettyCashScreen>{
         TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ (${widget.currency})')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'شرح / توضیحات')),
         TextField(controller:receipt,decoration:const InputDecoration(labelText:'شماره یا مشخصات رسید (اختیاری)')),
-        OutlinedButton(onPressed:()async{final picked=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)set(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
+        OutlinedButton(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)set(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
         FilledButton(onPressed:(){final v=parse(amount.text);if(v==null||v<=0||(type=='in'&&source.text.trim().isEmpty)||(type=='out'&&title.text.trim().isEmpty)){ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('مبلغ و عنوان یا منبع را درست وارد کنید.')));return;}Navigator.pop(ctx,true);},child:const Text('ذخیره گردش')),
       ])),
     )));
@@ -115,7 +116,7 @@ class _PettyCashScreenState extends State<PettyCashScreen>{
             Text('مبلغ کل قابل انتقال: ${money(value*eligible,widget.currency)}',style:const TextStyle(fontWeight:FontWeight.bold)),
           ])));
         }),
-        OutlinedButton(onPressed:()async{final picked=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)set(()=>date=picked);},child:Text('تاریخ ثبت: ${jalali(date)}')),
+        OutlinedButton(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)set(()=>date=picked);},child:Text('تاریخ ثبت: ${jalali(date)}')),
         FilledButton(onPressed:()=>((parse(amount.text)??0)>0&&balances.any((r)=>(r['share_balance'] as num).toInt()>=(parse(amount.text)??0)))?Navigator.pop(ctx,true):null,child:const Text('تأیید و انتقال به تنخواه')),
       ]),
     )));
