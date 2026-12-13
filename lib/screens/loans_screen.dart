@@ -478,11 +478,11 @@ class _LoansScreenState extends State<LoansScreen>{
               currency:widget.currency,
               suggestedAmount:suggested,
               history:snapshot.data??const [],
-              onSave:(amount,date)async{
+              onSave:(amount,date,accountId)async{
                 if(l['auxiliary_fund_id']!=null){
-                  await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date);
+                  await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
                 }else{
-                  await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date);
+                  await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
                 }
                 if(mounted)_refresh();widget.onChanged();
               },
