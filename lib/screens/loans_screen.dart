@@ -69,7 +69,8 @@ class _LoansScreenState extends State<LoansScreen>{
         final activeMemberCount=active.where((x)=>x['member_id']!=null).map((x)=>x['member_id']).toSet().length;
         final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
-        final settledNonMemberLoans=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']=='legacy_settled').toList();
+        final settledPersonalLoans=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']=='legacy_settled'&&((x['source_sheet'] as String?)??'').contains('حسین')).toList();
+        final settledMiscLoans=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']=='legacy_settled'&&!((x['source_sheet'] as String?)??'').contains('حسین')).toList();
         final searchMatches=all.where(_matchesLoan).toList();
         
         final groupedLoans=<String,List<Map<String,Object?>>>{};
@@ -151,7 +152,14 @@ class _LoansScreenState extends State<LoansScreen>{
             leading:const Icon(Icons.more_horiz),
             title:Row(children:[const Expanded(child:Text('وام‌های متفرقه صندوق',style:TextStyle(fontWeight:FontWeight.bold))),TextButton.icon(onPressed:()=>managedDialog('miscellaneous'),icon:const Icon(Icons.add),label:const Text('افزودن'))]),
             subtitle:Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو • ${faDigits(misc.length.toString())} مورد • مانده: ${money(sum(misc),widget.currency)}'),
-            children:misc.isEmpty?[const ListTile(title:Text('ردیفی ثبت نشده است.'))]:misc.map((x)=>managedCard(x,false)).toList(),
+            children:[
+              if(misc.isEmpty)const ListTile(title:Text('وام فعالی ثبت نشده است.')) else ...misc.map((x)=>managedCard(x,false)),
+              ExpansionTile(
+                title:Text('وام‌های تسویه‌شده غیراعضا (${faDigits(settledMiscLoans.length.toString())})'),
+                subtitle:Text('جمع اصل: ${money(principalSum(settledMiscLoans),widget.currency)}'),
+                children:settledMiscLoans.isEmpty?[const ListTile(title:Text('وام تسویه‌شده‌ای ثبت نشده است.'))]:settledMiscLoans.map((x)=>managedCard(x,false)).toList(),
+              ),
+            ],
           )),
           const Divider(height:28),
           Card(child:ExpansionTile(
@@ -159,15 +167,16 @@ class _LoansScreenState extends State<LoansScreen>{
             leading:const Icon(Icons.account_balance_wallet_outlined),
             title:Row(children:[const Expanded(child:Text('وام‌های صندوق شخصی آقای حسین‌زاده',style:TextStyle(fontWeight:FontWeight.bold))),TextButton.icon(onPressed:()=>managedDialog('husseinzadeh'),icon:const Icon(Icons.add),label:const Text('افزودن'))]),
             subtitle:Text('${faDigits(personal.length.toString())} وام • جمع مانده: ${money(sum(personal),widget.currency)}'),
-            children:personal.isEmpty?[const ListTile(title:Text('وامی ثبت نشده است.'))]:personal.map((x)=>managedCard(x,true)).toList(),
+            children:[
+              if(personal.isEmpty)const ListTile(title:Text('وام فعالی ثبت نشده است.')) else ...personal.map((x)=>managedCard(x,true)),
+              ExpansionTile(
+                title:Text('وام‌های تسویه‌شده صندوق حسین‌زاده (${faDigits(settledPersonalLoans.length.toString())})'),
+                subtitle:Text('جمع اصل: ${money(principalSum(settledPersonalLoans),widget.currency)}'),
+                children:settledPersonalLoans.isEmpty?[const ListTile(title:Text('وام تسویه‌شده‌ای ثبت نشده است.'))]:settledPersonalLoans.map((x)=>managedCard(x,true)).toList(),
+              ),
+            ],
           )),
-          Card(child:ExpansionTile(
-            initiallyExpanded:false,
-            leading:const Icon(Icons.verified_outlined,color:Colors.green),
-            title:Text('وام‌های تسویه‌شده غیراعضا: ${faDigits(settledNonMemberLoans.length.toString())}',style:const TextStyle(fontWeight:FontWeight.bold)),
-            subtitle:Text('جمع اصل وام‌های تسویه‌شده: ${money(principalSum(settledNonMemberLoans),widget.currency)}'),
-            children:settledNonMemberLoans.isEmpty?[const ListTile(title:Text('وام تسویه‌شده غیراعضایی ثبت نشده است.'))]:settledNonMemberLoans.map((x)=>managedCard(x,x['record_kind']=='husseinzadeh')).toList(),
-          )),
+
           ],
         ]);
       },
