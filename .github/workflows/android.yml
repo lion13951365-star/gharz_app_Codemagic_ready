@@ -107,7 +107,7 @@ jobs:
           assert sum(int(m.get('entryFee', 0)) for m in data['members']) == 640000, 'Current members entry-fee total mismatch'
           importer = open('lib/services/javanan_fund_importer.dart', encoding='utf-8').read()
           assert any(x.get('member') == 'اعظم ثانی' and x.get('principal') is None and x.get('remaining') == 13200000 for x in extra), 'Azam Sani 13.2m remaining loan record missing'
-          assert "name == 'اعظم ثانی' and remaining == 13200000 ? 25000000 : null" in importer, 'Azam Sani principal must be imported as 25m'
+          assert "name == 'اعظم ثانی' && remaining == 13200000 ? 25000000 : null" in importer, 'Azam Sani principal must be imported as 25m'
           assert "static const _openingMembershipFees = 640000;" in importer
           assert "static const _openingPettyCashExpense = 28000;" in importer
           assert "'petty_cash_in_bank_balance': 1" in importer
