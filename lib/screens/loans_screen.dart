@@ -504,7 +504,7 @@ class _LoansScreenState extends State<LoansScreen>{
     final initialPrincipal=(loan?['principal'] as num?)?.toInt();
     final n=TextEditingController(text:(loan?['borrower_name'] as String?)??(loan?['member_name'] as String?)??'');
     final p=TextEditingController(text:initialPrincipal?.toString()??'');
-    final r=TextEditingController(text:loan==null?'':(loan?['remaining'] as num?)?.toInt().toString()??'');
+    final r=TextEditingController(text:loan==null?'':(loan['remaining'] as num?)?.toInt().toString()??'');
     final d=TextEditingController(text:(loan?['issued_at_raw'] as String?)??jalali(DateTime.now()));
     final note=TextEditingController(text:(loan?['guarantor_name'] as String?)??'');
     final count=TextEditingController(text:existingSchedule.isNotEmpty?'${existingSchedule.length}':(kind=='husseinzadeh'?'10':'15'));
