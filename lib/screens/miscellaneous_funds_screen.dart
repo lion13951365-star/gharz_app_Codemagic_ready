@@ -471,13 +471,14 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   Future<void> addAuxiliaryLoan(Map<String,Object?> f)async{
     final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'10');
     var loanDate=parseLegacyDate(date.text)??DateTime.now();
+    bool remainingManuallyEdited=false;
     bool historical=true;
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setDialogState)=>AlertDialog(
       title:Text('ثبت وام در ${f['name']}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
-        TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)'),onChanged:(v){if(remaining.text.isEmpty||remaining.text==principal.text)remaining.text=v;}),
-        TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
+        TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)'),onChanged:(v){if(!remainingManuallyEdited)remaining.text=v;}),
+        TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)'),onChanged:(_)=>remainingManuallyEdited=true),
         TextField(controller:date,readOnly:true,decoration:const InputDecoration(labelText:'تاریخ دریافت وام (شمسی)',suffixIcon:Icon(Icons.calendar_month)),onTap:()async{final picked=await showJalaliDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1921,3,21),lastDate:DateTime(2100,12,31));if(picked!=null){loanDate=picked;date.text=jalali(picked);}}),
         TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
