@@ -56,6 +56,8 @@ class _MiscellaneousLoansScreenState extends State<MiscellaneousLoansScreen>{
  Widget _summary(String label,int value,{bool bold=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[Expanded(child:Text(label,style:TextStyle(fontWeight:bold?FontWeight.bold:FontWeight.normal))),Text(money(value,widget.currency),style:TextStyle(fontWeight:bold?FontWeight.w900:FontWeight.w600,fontSize:bold?16:14))]));
  Widget _detail(String label,int value)=>ListTile(dense:true,title:Text(label),trailing:Text(money(value,widget.currency),style:const TextStyle(fontWeight:FontWeight.w600)));
  Future<void> editLoan([Map<String,Object?>? loan])async{
+  final accountRows=await AppDatabase.instance.accounts(widget.fundId);
+  int? selectedAccountId=loan==null?(accountRows.isEmpty?await AppDatabase.instance.defaultAccountId(widget.fundId):accountRows.first['id'] as int):(loan['account_id'] as int?);
   final name=TextEditingController(text:(loan?['lender_name']??'').toString());
   final amount=TextEditingController(text:loan==null?'':loan['principal'].toString());
   final note=TextEditingController(text:(loan?['note']??'').toString());
@@ -63,6 +65,7 @@ class _MiscellaneousLoansScreenState extends State<MiscellaneousLoansScreen>{
   final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(
    title:Text(loan==null?'ثبت قرض‌الحسنه جدید':'ویرایش قرض‌الحسنه'),
    content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+    DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب دریافت وجه قرض'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setS(()=>selectedAccountId=v)),
     TextField(controller:name,decoration:const InputDecoration(labelText:'نام قرض‌دهنده')),
     TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ قرض ('+widget.currency+')')),
     TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ دریافت: '+jalali(date))),
@@ -73,7 +76,7 @@ class _MiscellaneousLoansScreenState extends State<MiscellaneousLoansScreen>{
   final value=parseGroupedNumber(amount.text);
   if(ok==true){
    if(name.text.trim().isEmpty||value==null||value<=0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام قرض‌دهنده و مبلغ معتبر را وارد کنید.')));}
-   else{try{if(loan==null){await AppDatabase.instance.addMiscellaneousLoan(fundId:widget.fundId,lenderName:name.text,principal:value,receivedDate:date,note:note.text);}else{await AppDatabase.instance.updateMiscellaneousLoan(id:loan['id'] as int,lenderName:name.text,principal:value,receivedDate:date,note:note.text);}refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Bad state: ',''))));}}
+   else{try{if(loan==null){await AppDatabase.instance.addMiscellaneousLoan(fundId:widget.fundId,lenderName:name.text,principal:value,receivedDate:date,note:note.text,accountId:selectedAccountId);}else{await AppDatabase.instance.updateMiscellaneousLoan(id:loan['id'] as int,lenderName:name.text,principal:value,receivedDate:date,note:note.text);}refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Bad state: ',''))));}}
   }
   name.dispose();amount.dispose();note.dispose();
  }
