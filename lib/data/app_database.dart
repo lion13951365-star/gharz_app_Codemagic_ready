@@ -304,7 +304,7 @@ Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryF
    if(amount>available)throw StateError('موجودی حساب بانکی صندوق برای این برداشت کافی نیست.');
   }
   final auxTxn=await tx.insert('auxiliary_fund_transactions',{'fund_id':fundId,'auxiliary_fund_id':auxiliaryFundId,'type':type,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});
-  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type=='capital_in'?'adjustment_in':'adjustment_out','amount':amount,'date':date.toIso8601String(),'period':'auxiliary-capital:$auxiliaryFundId','method':'سرمایه صندوق متفرقه','note':'${type=='capital_in'?'افزایش':'برداشت'} اصل سرمایه ${auxRows.first['name']} • ${note.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type=='capital_in'?'adjustment_in':'adjustment_out','amount':amount,'date':date.toIso8601String(),'period':'auxiliary-capital:$auxiliaryFundId','method':'سرمایه صندوق متفرقه','note':'${type=='capital_in'?'افزایش':'برداشت'} اصل سرمایه ${auxRows.first['name']} • ${note.trim()}','account_id':resolvedAccountId,'created_at':DateTime.now().toIso8601String()});
   await tx.insert('audit_log',{'entity':'auxiliary_fund','entity_id':auxiliaryFundId,'action':type,'details':'amount:$amount • transaction:$auxTxn • note:$note','created_at':DateTime.now().toIso8601String()});
  });
 }
