@@ -829,10 +829,10 @@ Future<void> updateLoanRecord({required String source,required int id,required i
  if(source=='managed_legacy'||source=='auxiliary_legacy'){await updateManagedLegacyLoan(id,borrowerName:borrowerName,principal:principal,remaining:remaining,issuedAt:issuedAt.toIso8601String(),note:note,scheduleJson:scheduleJson);return;}
  throw ArgumentError('نوع وام برای ویرایش شناخته‌شده نیست: $source');
 }
-Future<void> deleteLoanRecord({required String source,required int id})async{
+Future<void> deleteLoanRecord({required String source,required int id,int? accountId})async{
  if(source=='standard'){await deleteLoan(id);return;}
  if(source=='member_legacy'){await deleteMemberLegacyLoan(id);return;}
- if(source=='managed_legacy'||source=='auxiliary_legacy'){await deleteManagedLegacyLoan(id);return;}
+ if(source=='managed_legacy'||source=='auxiliary_legacy'){await deleteManagedLegacyLoan(id,accountId:accountId);return;}
  throw ArgumentError('نوع وام برای حذف شناخته‌شده نیست: $source');
 }
 Future<int> historicalLoanTotal(int fundId)async{
@@ -1234,7 +1234,7 @@ Future<void> payManagedLegacyLoan(int id,int amount,DateTime date,{int? accountI
   await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
  });
 }
-Future<void> deleteManagedLegacyLoan(int id)async{
+Future<void> deleteManagedLegacyLoan(int id,{int? accountId})async{
  final d=await database;
  await d.transaction((tx)async{
   final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
@@ -1267,7 +1267,8 @@ Future<void> deleteManagedLegacyLoan(int id)async{
    if(remaining>0){
     final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);
     if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
-    await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':remaining,'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan-delete:$id','method':'اصلاح حذف وام','note':'بازگشت مانده پس از حذف وام غیرعضو: ${loan['borrower_name']}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+    final resolvedAccount=accountId??(accounts.first['id'] as int);
+    await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':remaining,'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan-delete:$id','method':'اصلاح حذف وام','note':'بازگشت مانده پس از حذف وام غیرعضو: ${loan['borrower_name']}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
    }
   }
   await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'delete','details':'borrower:${loan['borrower_name']} • principal:${loan['principal']} • remaining:${loan['remaining']}','created_at':DateTime.now().toIso8601String()});
