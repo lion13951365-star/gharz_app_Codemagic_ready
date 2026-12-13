@@ -22,7 +22,7 @@ Future<DateTime?> showJalaliDatePicker({
   );
   final initial = initialDate ?? DateTime.now();
   var visible = Gregorian.fromDateTime(initial).toJalali();
-  final selected = DateTime(initial.year, initial.month, initial.day);
+  var selected = DateTime(initial.year, initial.month, initial.day);
   const months = [
     'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
     'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
@@ -56,7 +56,7 @@ Future<DateTime?> showJalaliDatePicker({
               return InkWell(
                 borderRadius: BorderRadius.circular(22),
                 onTap: enabled
-                    ? () => Navigator.of(dialogContext).pop(normalized)
+                    ? () => setDialogState(() => selected = normalized)
                     : null,
                 child: Container(
                   alignment: Alignment.center,
@@ -83,39 +83,32 @@ Future<DateTime?> showJalaliDatePicker({
         return AlertDialog(
           titlePadding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
           contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          title: Row(
-            children: [
-              IconButton(
-                tooltip: 'ماه قبل',
-                onPressed: canGoBack
-                    ? () => setDialogState(() {
-                          visible = visible.month == 1
-                              ? Jalali(visible.year - 1, 12, 1)
-                              : Jalali(visible.year, visible.month - 1, 1);
-                        })
-                    : null,
-                icon: const Icon(Icons.chevron_left),
+          title: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              IconButton(tooltip: 'ماه قبل', onPressed: canGoBack ? () => setDialogState(() { visible = visible.month == 1 ? Jalali(visible.year - 1, 12, 1) : Jalali(visible.year, visible.month - 1, 1); }) : null, icon: const Icon(Icons.chevron_left)),
+              Expanded(child: DropdownButton<int>(
+                isExpanded: true, value: visible.year, underline: const SizedBox.shrink(),
+                items: [for (var y = firstMonth.year; y <= lastMonth.year; y++) DropdownMenuItem(value: y, child: Center(child: Text(faDigits(y.toString()))))],
+                onChanged: (y) { if (y != null) setDialogState(() { visible = Jalali(y, visible.month, 1); }); },
+              )),
+              const SizedBox(width: 8),
+              Expanded(child: DropdownButton<int>(
+                isExpanded: true, value: visible.month, underline: const SizedBox.shrink(),
+                items: [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text(months[m - 1], overflow: TextOverflow.ellipsis))],
+                onChanged: (m) { if (m != null) setDialogState(() { visible = Jalali(visible.year, m, 1); }); },
+              )),
+              IconButton(tooltip: 'ماه بعد', onPressed: canGoForward ? () => setDialogState(() { visible = visible.month == 12 ? Jalali(visible.year + 1, 1, 1) : Jalali(visible.year, visible.month + 1, 1); }) : null, icon: const Icon(Icons.chevron_right)),
+            ]),
+            Row(children: [
+              const Text('روز:'),
+              const SizedBox(width: 8),
+              DropdownButton<int>(
+                value: Gregorian.fromDateTime(selected).toJalali().day.clamp(1, dayCount),
+                items: [for (var d = 1; d <= dayCount; d++) DropdownMenuItem(value: d, child: Text(faDigits(d.toString())))],
+                onChanged: (d) { if (d != null) setDialogState(() { final dt = Jalali(visible.year, visible.month, d).toDateTime(); selected = DateTime(dt.year, dt.month, dt.day); }); },
               ),
-              Expanded(
-                child: Text(
-                  '${months[visible.month - 1]} ${faDigits(visible.year.toString())}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-              IconButton(
-                tooltip: 'ماه بعد',
-                onPressed: canGoForward
-                    ? () => setDialogState(() {
-                          visible = visible.month == 12
-                              ? Jalali(visible.year + 1, 1, 1)
-                              : Jalali(visible.year, visible.month + 1, 1);
-                        })
-                    : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
+            ]),
+          ]),
           content: SizedBox(
             width: 310,
             child: Column(
@@ -148,6 +141,7 @@ Future<DateTime?> showJalaliDatePicker({
             ),
           ),
           actions: [
+            FilledButton(onPressed: !selected.isBefore(minimum) && !selected.isAfter(maximum) ? () => Navigator.of(dialogContext).pop(selected) : null, child: const Text('انتخاب تاریخ')),
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('انصراف'),
