@@ -68,7 +68,10 @@ class _LoansScreenState extends State<LoansScreen>{
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
         final activeMemberCount=active.where((x)=>x['member_id']!=null).map((x)=>x['member_id']).toSet().length;
         final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
-        final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh').toList();
+        final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh'&&(x['auxiliary_fund_id'] as num?)==null).toList();
+        final auxiliaryLegacy=legacy.where((x)=>(x['auxiliary_fund_id'] as num?)!=null).toList();
+        final settledAuxiliaryLoans=auxiliaryLegacy.where((x)=>x['record_kind']=='auxiliary_settled').toList();
+        final activeAuxiliaryLoans=auxiliaryLegacy.where((x)=>x['record_kind']!='auxiliary_settled').toList();
         final settledPersonalLoans=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']=='legacy_settled'&&((x['source_sheet'] as String?)??'').contains('حسین')).toList();
         final settledMiscLoans=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']=='legacy_settled'&&!((x['source_sheet'] as String?)??'').contains('حسین')).toList();
         final searchMatches=all.where(_matchesLoan).toList();
@@ -279,7 +282,7 @@ class _LoansScreenState extends State<LoansScreen>{
       out.add({...loan,'installments':installments,'remaining':remaining,'next_due':unpaid.isEmpty?null:unpaid.first['due_date'],'is_legacy':false});
     }
 
-    final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous','legacy_settled']);
+    final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous','legacy_settled','auxiliary_settled']);
     final rawMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy').toList();
     final settledMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy_settled').toList();
     final memberRowsWithLoans=<int>{for(final row in rawMemberRows)(row['member_id'] as num).toInt()};
