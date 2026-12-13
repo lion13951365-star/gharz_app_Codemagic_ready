@@ -105,7 +105,7 @@ jobs:
           assert any(x['lender'] == 'هزینه های فرهنگی' and x['amount'] == 5800000 for x in data['miscLoans']), 'Cultural costs donor record missing'
           assert data['pettyCash'] == 612000 and data['unclaimed'] == -2580000, 'Source workbook petty cash reference or unclaimed adjustment mismatch'
           assert sum(int(m.get('entryFee', 0)) for m in data['members']) == 640000, 'Current members entry-fee total mismatch'
-          assert any(x.get('member') == 'جمیله ذوالجلالی' and x.get('principal') is None and x.get('remaining') == 13200000 for x in extra), 'Jamileh Zoljalali must keep principal blank and remaining at 13.2m'
+          assert any(x.get('member') == 'اعظم ثانی' and x.get('principal') is None and x.get('remaining') == 13200000 for x in extra), 'Azam Sani 13.2m remaining loan record missing'\nassert "name == 'اعظم ثانی' and remaining == 13200000 ? 25000000 : null" in importer, 'Azam Sani principal must be imported as 25m'
           importer = open('lib/services/javanan_fund_importer.dart', encoding='utf-8').read()
           assert "static const _openingMembershipFees = 640000;" in importer
           assert "static const _openingPettyCashExpense = 28000;" in importer
