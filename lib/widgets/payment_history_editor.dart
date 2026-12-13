@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import '../utils/formatters.dart';
 import '../utils/jalali_date_picker.dart';
+import '../data/app_database.dart';
 
 class PaymentHistoryEditor extends StatefulWidget {
   final String title;
   final String currency;
+  final int fundId;
   final int suggestedAmount;
   final List<Map<String,Object?>> history;
-  final Future<void> Function(int amount, DateTime date) onSave;
+  final Future<void> Function(int amount, DateTime date, int accountId) onSave;
   final Future<void> Function(Map<String,Object?> row)? onDelete;
-  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete});
+  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.fundId,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete});
   @override
   State<PaymentHistoryEditor> createState()=>_PaymentHistoryEditorState();
 }
@@ -23,8 +25,11 @@ class _PaymentDraft {
 class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   late final List<_PaymentDraft> drafts;
   late List<Map<String,Object?>> history;
+  List<Map<String,Object?>> accounts=[];
+  int? accountId;
   @override
-  void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];history=List<Map<String,Object?>>.from(widget.history);}
+  void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];history=List<Map<String,Object?>>.from(widget.history);_loadAccounts();}
+  Future<void> _loadAccounts()async{var rows=await AppDatabase.instance.accounts(widget.fundId);if(rows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);rows=await AppDatabase.instance.accounts(widget.fundId);}if(!mounted)return;setState((){accounts=rows;accountId=rows.first['id'] as int;});}
   @override
   void didUpdateWidget(covariant PaymentHistoryEditor oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.history!=widget.history)history=List<Map<String,Object?>>.from(widget.history);}
   @override
@@ -34,13 +39,14 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     final value=_amount(draft.amount.text);
     if(value<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ واریزی را وارد کنید.')));return;}
     setState(()=>draft.saving=true);
-    try{await widget.onSave(value,draft.date);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
+    try{final selected=accountId;if(selected==null)throw StateError('حساب صندوق انتخاب نشده است.');await widget.onSave(value,draft.date,selected);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
     catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
   }
   @override
   Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
     const Text('ثبت واریزی جدید',style:TextStyle(fontWeight:FontWeight.w600)),
+    if(accounts.isNotEmpty)DropdownButtonFormField<int>(value:accountId,decoration:const InputDecoration(labelText:'حساب دریافت وجه'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setState(()=>accountId=v)),
     ...drafts.asMap().entries.map((entry){final index=entry.key,draft=entry.value;return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
       Expanded(flex:2,child:OutlinedButton(style:OutlinedButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.symmetric(horizontal:8,vertical:14)),onPressed:draft.saving?null:()async{final picked=await showJalaliDatePicker(context:context,initialDate:draft.date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null&&mounted)setState(()=>draft.date=picked);},child:Text(jalali(draft.date),maxLines:1,softWrap:false))),
       const SizedBox(width:6),Expanded(flex:3,child:TextField(controller:draft.amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(isDense:true,labelText:'مبلغ (${widget.currency})',border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:Colors.blueGrey.shade200)),contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:13)))),
