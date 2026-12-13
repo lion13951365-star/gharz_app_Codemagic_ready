@@ -162,3 +162,4 @@ jobs:
           echo "Published APK: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$TAG"
 
 # Rebuild after adding miscellaneous charitable loan tracking.
+# Trigger build for account-selection callback fix.
