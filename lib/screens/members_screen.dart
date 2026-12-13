@@ -112,6 +112,7 @@ class _MembersScreenState extends State<MembersScreen> {
               child: members.isEmpty
                 ? const Center(child: Text('عضوی با این مشخصات پیدا نشد.'))
                 : ListView(
+                    key: const PageStorageKey<String>('members-screen-list'),
                     padding: const EdgeInsets.fromLTRB(10, 4, 10, 90),
                     children: [
                       ...groups.map((group) {
