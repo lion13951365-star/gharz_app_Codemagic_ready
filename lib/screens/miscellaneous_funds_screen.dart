@@ -255,6 +255,8 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   );
   
   Future<void> addDonation({Map<String,Object?>? transaction})async{
+    final accountRows=await AppDatabase.instance.accounts(widget.fundId);
+    int? selectedAccountId=transaction?['account_id'] as int? ?? (accountRows.isEmpty?await AppDatabase.instance.defaultAccountId(widget.fundId):accountRows.first['id'] as int);
     final oldNote=(transaction?['note'] as String?)??'';
     final noteParts=oldNote.split(' | ');
     final amount=TextEditingController(text:(transaction?['amount'] as num?)?.toInt().toString()??'');
@@ -274,6 +276,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
           ],
           onChanged:(v)=>setS(()=>category=v??category),
         ),
+        DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب بانکی'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setS(()=>selectedAccountId=v)),
         DropdownButtonFormField<String>(
           value:type,decoration:const InputDecoration(labelText:'نوع ثبت'),
           items:const [
@@ -313,9 +316,9 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       final note='${title.text.trim()} | طرف حساب: ${donor.text.trim().isEmpty?'ثبت نشده':donor.text.trim()}';
       final period=type=='misc_donation_out'?'$category-out':category;
       if(transaction==null){
-        await AppDatabase.instance.addTransaction(fundId:widget.fundId,type:type,amount:value,date:date,period:period,note:note,method:'نقدی');
+        await AppDatabase.instance.addTransaction(fundId:widget.fundId,type:type,amount:value,date:date,period:period,note:note,method:'نقدی',accountId:selectedAccountId);
       }else{
-        await AppDatabase.instance.updateTransaction(transaction['id'] as int,{'type':type,'amount':value,'date':date.toIso8601String(),'period':period,'note':note});
+        await AppDatabase.instance.updateTransaction(transaction['id'] as int,{'type':type,'amount':value,'date':date.toIso8601String(),'period':period,'note':note,'account_id':selectedAccountId});
       }
       refresh();
     }
