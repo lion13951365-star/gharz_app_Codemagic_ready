@@ -92,6 +92,7 @@ class _LoansScreenState extends State<LoansScreen>{
         int principalSum(List<Map<String,Object?>> a)=>a.fold<int>(0,(n,x)=>n+((x['principal'] as num?)?.toInt()??0));
         if(widget.onlyNonMember){
           final visibleMisc=misc.where(_matchesLoan).toList();
+          final visibleSettled=settledMiscLoans.where(_matchesLoan).toList();
           return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
             TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی نام، تاریخ، مبلغ یا مانده وام‌گیرنده',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
             const SizedBox(height:12),
@@ -99,6 +100,12 @@ class _LoansScreenState extends State<LoansScreen>{
             Text('تعداد: ${faDigits(misc.length.toString())} • جمع مانده: ${money(sum(misc),widget.currency)}',style:const TextStyle(color:Colors.grey)),
             if(visibleMisc.isEmpty)const ListTile(title:Text('وام غیرعضوی ثبت نشده است.')),
             ...visibleMisc.map((loan)=>managedCard(loan,false)),
+            const Divider(height:28),
+            ExpansionTile(
+              title:Text('وام‌های تسویه‌شده قبلی صندوق (${faDigits(visibleSettled.length.toString())})'),
+              subtitle:Text('جمع اصل: ${money(principalSum(visibleSettled),widget.currency)}'),
+              children:visibleSettled.isEmpty?[const ListTile(title:Text('وام تسویه‌شده‌ای ثبت نشده است.'))]:visibleSettled.map((loan)=>managedCard(loan,false)).toList(),
+            ),
           ]);
         }
         return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
