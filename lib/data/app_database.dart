@@ -457,7 +457,7 @@ Future<int> addMiscellaneousLoanPayment({required int loanId,required int amount
   return id;
  });
 }
-Future<void> updateMiscellaneousLoanPayment({required int id,required int amount,required DateTime date,String note=''})async{
+Future<void> updateMiscellaneousLoanPayment({required int id,required int amount,required DateTime date,String note='',int? accountId})async{
  if(amount<=0)throw ArgumentError('مبلغ بازپرداخت باید بیشتر از صفر باشد.');
  final d=await database;
  await d.transaction((tx)async{
@@ -467,7 +467,7 @@ Future<void> updateMiscellaneousLoanPayment({required int id,required int amount
   final paid=(await tx.rawQuery('SELECT COALESCE(SUM(amount),0) total FROM miscellaneous_loan_payments WHERE loan_id=? AND id<>?',[loanId,id])).first['total'] as num;
   final loan=(await tx.query('miscellaneous_loans',where:'id=?',whereArgs:[loanId],limit:1)).first;
   if(amount>(loan['principal'] as num).toInt()-paid.toInt())throw StateError('مبلغ بازپرداخت از مانده بدهی بیشتر است.');
-  await tx.update('miscellaneous_loan_payments',{'amount':amount,'date':date.toIso8601String(),'note':note.trim()},where:'id=?',whereArgs:[id]);
+  await tx.update('miscellaneous_loan_payments',{'amount':amount,'date':date.toIso8601String(),'note':note.trim(),if(accountId!=null)'account_id':accountId},where:'id=?',whereArgs:[id]);
   await tx.insert('audit_log',{'entity':'misc_loan_payment','entity_id':id,'action':'update','details':'ویرایش بازپرداخت قرض شماره '+loanId.toString()+' • '+amount.toString(),'created_at':DateTime.now().toIso8601String()});
  });
 }
