@@ -245,7 +245,7 @@ class _MembersScreenState extends State<MembersScreen> {
       if (selectedGroupId != null) {
         await AppDatabase.instance.updateMemberGroup(memberId, selectedGroupId);
       }
-      if (mounted) setState(() => revision++);
+      if (mounted) setState(() { dataFuture = load(); revision++; });
       widget.onChanged();
     }
     n.dispose();
