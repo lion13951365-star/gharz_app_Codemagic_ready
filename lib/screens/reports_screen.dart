@@ -8,6 +8,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../data/app_database.dart';
 import '../services/pdf_report_service.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 import '../utils/report_period.dart';
 import '../services/theme_settings.dart';
 
@@ -543,7 +544,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final picked = await showDatePicker(context: context, initialDate: to ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
+                      final picked = await showJalaliDatePicker(context: context, initialDate: to ?? DateTime.now(), firstDate: DateTime(2000), lastDate: DateTime(2100));
                       if (picked != null) setState(() {
                         to = picked;
                         periodLabel = 'از ابتدای عضویت تا ${jalali(picked)}';
