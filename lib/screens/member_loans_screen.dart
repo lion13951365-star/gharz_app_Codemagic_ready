@@ -303,6 +303,50 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     }
   }
 
+  Future<void> _addPreviousLoan() async {
+    final principal=TextEditingController();
+    final remaining=TextEditingController();
+    final label=TextEditingController(text:'وام قبلی');
+    final note=TextEditingController();
+    var date=DateTime.now();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setS)=>AlertDialog(
+      title:const Text('افزودن وام قبلی عضو'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:label,decoration:const InputDecoration(labelText:'عنوان وام')),
+        TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام به ${widget.currency}')),
+        TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی به ${widget.currency}')),
+        TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
+        OutlinedButton.icon(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:date);if(picked!=null)setS(()=>date=picked);},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت: ${jalali(date)}')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت وام قبلی'))],
+    )));
+    final p=_parseAmount(principal.text),r=_parseAmount(remaining.text);
+    if(ok==true){
+      if(p<=0||r<0||r>p||label.text.trim().isEmpty){_message('عنوان و مبلغ‌ها را درست وارد کنید.');}
+      else{
+        try{
+          await AppDatabase.instance.addMemberLegacyLoan(fundId:widget.fundId,memberId:widget.memberId,principal:p,remaining:r,issuedAt:date,label:label.text.trim(),note:note.text.trim());
+          selectedLoanKey=null;await _refresh();_message('وام قبلی ثبت شد.');
+        }catch(e){_message('ثبت وام قبلی انجام نشد: $e');}
+      }
+    }
+    principal.dispose();remaining.dispose();label.dispose();note.dispose();
+  }
+
+  Future<void> _deleteSelectedLoan(Map<String,Object?> loan) async {
+    final legacy=loan['history_type']=='legacy';
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('حذف کامل وام'),
+      content:Text('«${legacy?(loan['loan_label']??'وام قبلی'):'وام شماره ${_int(loan['id'])}'}» و تمام سوابق پرداخت و اقساط وابسته به آن حذف شود؟ مانده حساب عضو و گردش مالی نیز متناسب با همین وام اصلاح می‌شود.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف و اصلاح حساب'))],
+    ));
+    if(ok!=true)return;
+    try{
+      await AppDatabase.instance.deleteLoanRecord(source:legacy?'member_legacy':'standard',id:_int(loan['id']));
+      selectedLoanKey=null;await _refresh();_message('وام حذف شد و محاسبات اصلاح شد.');
+    }catch(e){_message('حذف وام انجام نشد: $e');}
+  }
+
   void _message(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));
@@ -419,6 +463,11 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
             _summary('تعداد اقساط',faDigits(schedule.length.toString())),
           ]),
           const Divider(height:24),
+          Align(alignment:AlignmentDirectional.centerEnd,child:OutlinedButton.icon(
+            onPressed:()=>_deleteSelectedLoan(loan),
+            icon:const Icon(Icons.delete_outline,color:Colors.red),
+            label:const Text('حذف کامل این وام',style:TextStyle(color:Colors.red)),
+          )),
           _LoanHeaderEditor(loan:loan,currency:widget.currency,onSaved:_refresh),
           PaymentHistoryEditor(
             title:'سوابق و ثبت پرداخت‌های این وام',
@@ -483,6 +532,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           onPressed:()=>setState(()=>selectedLoanKey=null),
         ),
         title:Text(selected==null?'خلاصه وام‌های ${widget.memberName}':'جزئیات ${selected['loan_label']??'وام شماره ${faDigits('${selected['id']}')}'}'),
+        actions:selected==null?[IconButton(tooltip:'افزودن وام قبلی',onPressed:_addPreviousLoan,icon:const Icon(Icons.add_business))]:null,
       ),
       body:loans.isEmpty
         ?const Center(child:Text('برای این عضو وامی ثبت نشده است.'))
