@@ -97,7 +97,7 @@ class _MiscellaneousLoansScreenState extends State<MiscellaneousLoansScreen>{
    actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))],
   )));
   final value=parseGroupedNumber(amount.text);
-  if(ok==true){if(value==null||value<=0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ بازپرداخت معتبر نیست.')));}else{try{if(payment==null){await AppDatabase.instance.addMiscellaneousLoanPayment(loanId:loan['id'] as int,amount:value,date:date,note:note.text,accountId:selectedAccountId);}else{await AppDatabase.instance.updateMiscellaneousLoanPayment(id:payment['id'] as int,amount:value,date:date,note:note.text);}refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Bad state: ',''))));}}}
+  if(ok==true){if(value==null||value<=0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ بازپرداخت معتبر نیست.')));}else{try{if(payment==null){await AppDatabase.instance.addMiscellaneousLoanPayment(loanId:loan['id'] as int,amount:value,date:date,note:note.text,accountId:selectedAccountId);}else{await AppDatabase.instance.updateMiscellaneousLoanPayment(id:payment['id'] as int,amount:value,date:date,note:note.text,accountId:selectedAccountId);}refresh();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Bad state: ',''))));}}}
   amount.dispose();note.dispose();
  }
  Future<void> showHistory(Map<String,Object?> loan)async{
