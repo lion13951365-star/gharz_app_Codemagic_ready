@@ -107,7 +107,83 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       ));});})),
     ]);},
   );
-  Widget allAuxiliaryLoansTab()=>FutureBuilder<List<Map<String,Object?>>>(
+  Widget auxiliaryLoanTile(Map<String,Object?> r,{required bool settled}){
+    final amount=(r['amount'] as num?)?.toInt()??0;
+    final principal=(r['principal'] as num?)?.toInt()??0;
+    final name=(r['borrower_name']??r['note']??'وام‌گیرنده').toString();
+    final rawDate=(r['date'] as String?)??'';
+    final parsed=DateTime.tryParse(rawDate);
+    return ListTile(
+      dense:true,
+      leading:Icon(settled?Icons.verified_outlined:Icons.person_outline,color:settled?Colors.green:null),
+      title:Text('$name • مانده: ${money(amount,currency)}'),
+      subtitle:Text('اصل: ${money(principal,currency)} • ${parsed==null?rawDate:jalali(parsed)}'),
+      trailing:PopupMenuButton<String>(
+        onSelected:(v){
+          if(v=='pay')payAuxiliaryLoan(r);
+          if(v=='edit')editAuxiliaryLoan(r);
+          if(v=='delete')deleteAuxiliaryLoan(r);
+          if(v=='settle')moveAuxiliaryLoan(r,settled:true);
+          if(v=='activate')moveAuxiliaryLoan(r,settled:false);
+        },
+        itemBuilder:(_)=>[
+          if(!settled)const PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),
+          if(!settled)const PopupMenuItem(value:'edit',child:Text('ویرایش وام')),
+          if(!settled&&amount==0)const PopupMenuItem(value:'settle',child:Text('انتقال به وام‌های تسویه‌شده غیراعضا')),
+          if(settled)const PopupMenuItem(value:'activate',child:Text('بازگرداندن به وام‌های فعال')),
+          const PopupMenuItem(value:'delete',child:Text('حذف کامل وام')),
+        ],
+      ),
+      onTap:()=>editAuxiliaryLoan(r),
+    );
+  }
+  Widget auxiliaryTransactionTile(Map<String,Object?> r,int auxiliaryFundId){
+    final type=(r['type'] as String?)??'';
+    final note=(r['note'] as String?)??'';
+    final rawDate=(r['date'] as String?)??'';
+    final parsed=DateTime.tryParse(rawDate);
+    final amount=(r['amount'] as num?)?.toInt()??0;
+    final isLoanEntry=type=='loan_given'||type=='loan_payment';
+    return ListTile(
+      dense:true,
+      leading:Icon(type=='loan_payment'?Icons.payments_outlined:Icons.receipt_long),
+      title:Text(type=='loan_payment'?'بازپرداخت وام':'پرداخت وام'),
+      subtitle:Text('${parsed==null?rawDate:jalali(parsed)} • ${note.isEmpty?'بدون توضیح':note}'),
+      trailing:isLoanEntry?PopupMenuButton<String>(
+        onSelected:(v){if(v=='delete')deleteAuxiliaryEntry(r,auxiliaryFundId);},
+        itemBuilder:(_)=>const [PopupMenuItem(value:'delete',child:Text('حذف این ثبت وام'))],
+      ):Text(money(amount,currency)),
+    );
+  }
+  Future<void> moveAuxiliaryLoan(Map<String,Object?> loan,{required bool settled})async{
+    final remaining=(loan['remaining'] as num?)?.toInt()??(loan['amount'] as num?)?.toInt()??0;
+    if(settled&&remaining!=0){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای انتقال، ابتدا مانده وام را به صفر برسانید.')));
+      return;
+    }
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:Text(settled?'انتقال به وام‌های تسویه‌شده':'بازگرداندن به وام‌های فعال'),
+      content:Text(settled?'وام «${loan['borrower_name']??''}» به فهرست وام‌های تسویه‌شده غیراعضا منتقل شود؟':'این وام دوباره در فهرست وام‌های فعال نمایش داده شود؟'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید'))],
+    ));
+    if(ok==true){
+      try{await AppDatabase.instance.setAuxiliaryLoanSettled((loan['id'] as num).toInt(),settled:settled);refresh();}
+      catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('انتقال انجام نشد: $error')));}
+    }
+  }
+  Future<void> deleteAuxiliaryEntry(Map<String,Object?> row,int auxiliaryFundId)async{
+    final amount=(row['amount'] as num?)?.toInt()??0;
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      title:const Text('حذف ثبت وام'),
+      content:Text('ثبت «${row['type']=='loan_given'?'پرداخت وام':'بازپرداخت وام'}» به مبلغ ${money(amount,currency)} حذف شود؟ گردش متناظر حساب اصلی نیز اصلاح می‌شود.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))],
+    ));
+    if(ok==true){
+      try{await AppDatabase.instance.deleteAuxiliaryFundTransaction(fundId:widget.fundId,auxiliaryFundId:auxiliaryFundId,transactionId:(row['id'] as num).toInt());refresh();}
+      catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('حذف انجام نشد: $error')));}
+    }
+  }
+  Widget allAuxiliaryLoansTab()=>FutureBuilder<List<Map<String,Object?>>(
     key:ValueKey('all-aux-loans-$revision'),
     future:AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true),
     builder:(context,s){
@@ -132,38 +208,33 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
               return values.any((v)=>v.contains(q));
             }).toList();
             if(rows.isEmpty&&auxiliaryQuery.isNotEmpty)return const SizedBox.shrink();
-            final loans=rows.where((x)=>x['type']=='legacy_loan').length;
+            final loanRows=rows.where((x)=>x['type']=='legacy_loan').toList();
+            final activeLoans=loanRows.where((x)=>x['record_kind']!='auxiliary_settled').toList();
+            final settledLoans=loanRows.where((x)=>x['record_kind']=='auxiliary_settled').toList();
+            final transactions=rows.where((x)=>x['type']!='legacy_loan').toList();
             return Card(child:ExpansionTile(
               initiallyExpanded:auxiliaryQuery.isNotEmpty,
               leading:const Icon(Icons.account_balance_wallet_outlined),
               title:Text(f['name'] as String),
-              subtitle:Text('$loans وام ثبت‌شده'),
+              subtitle:Text('${activeLoans.length} وام فعال • ${settledLoans.length} وام تسویه‌شده'),
               children:[
                 ListTile(
                   leading:const Icon(Icons.add_circle_outline),
-                  title:const Text('ثبت وام جدید در این صندوق'),
+                  title:const Text('ثبت وام جدید یا سابقه وام ثبت‌نشده'),
                   onTap:()=>addAuxiliaryLoan(f),
                 ),
-                ...rows.map((r){
-                  final type=(r['type'] as String?)??'';
-                  final legacy=type=='legacy_loan';
-                  final note=(r['note'] as String?)??'';
-                  final rawDate=(r['date'] as String?)??'';
-                  final parsed=DateTime.tryParse(rawDate);
-                  final amount=(r['amount'] as num?)?.toInt()??0;
-                  final principal=(r['principal'] as num?)?.toInt()??0;
-                  return ListTile(
-                    dense:true,
-                    leading:Icon(legacy?Icons.person_outline:type=='loan_payment'?Icons.payments_outlined:Icons.receipt_long),
-                    title:Text(legacy?'$note • مانده: ${money(amount,currency)}':(type=='loan_payment'?'بازپرداخت وام':'پرداخت وام')),
-                    subtitle:Text('${parsed==null?rawDate:jalali(parsed)}${legacy?' • اصل: ${money(principal,currency)}':''}'),
-                    trailing:legacy?PopupMenuButton<String>(
-                      onSelected:(v){if(v=='edit')editAuxiliaryLoan(r);if(v=='delete')deleteAuxiliaryLoan(r);if(v=='pay')payAuxiliaryLoan(r);},
-                      itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),PopupMenuItem(value:'edit',child:Text('ویرایش')),PopupMenuItem(value:'delete',child:Text('حذف'))],
-                    ):Text(money(amount,currency)),
-                    onTap:legacy?()=>editAuxiliaryLoan(r):null,
-                  );
-                }),
+                ExpansionTile(
+                  title:Text('وام‌های فعال (${activeLoans.length})'),
+                  children:activeLoans.isEmpty?[const ListTile(title:Text('وام فعالی وجود ندارد.'))]:activeLoans.map((r)=>auxiliaryLoanTile(r,settled:false)).toList(),
+                ),
+                ExpansionTile(
+                  title:Text('وام‌های تسویه‌شده غیراعضا (${settledLoans.length})'),
+                  children:settledLoans.isEmpty?[const ListTile(title:Text('وام تسویه‌شده‌ای منتقل نشده است.'))]:settledLoans.map((r)=>auxiliaryLoanTile(r,settled:true)).toList(),
+                ),
+                if(transactions.isNotEmpty)ExpansionTile(
+                  title:Text('گردش‌های وام و بازپرداخت (${transactions.length})'),
+                  children:transactions.map((r)=>auxiliaryTransactionTile(r,(f['id'] as num).toInt())).toList(),
+                ),
                 ListTile(
                   leading:const Icon(Icons.open_in_new),
                   title:const Text('جزئیات و گردش مالی این صندوق'),
@@ -176,6 +247,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       ]);
     },
   );
+  
   Future<void> addDonation({Map<String,Object?>? transaction})async{
     final oldNote=(transaction?['note'] as String?)??'';
     final noteParts=oldNote.split(' | ');
