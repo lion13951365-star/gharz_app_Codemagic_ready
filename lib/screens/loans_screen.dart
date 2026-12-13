@@ -69,10 +69,10 @@ class _LoansScreenState extends State<LoansScreen>{
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
         final activeMemberCount=active.where((x)=>x['member_id']!=null).map((x)=>x['member_id']).toSet().length;
         final auxiliaryIsHusseinzadeh=(Map<String,Object?> x)=>((x['auxiliary_fund_name'] as String?)??'').contains('حسین');
-        final misc=legacy.where((x)=>x['member_id']==null&&!auxiliaryIsHusseinzadeh(x)&&x['record_kind']!='auxiliary_settled'&&(((x['auxiliary_fund_id'] as num?)!=null)||((x['record_kind']!='husseinzadeh')&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')))).toList();
+        final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
         final personal=legacy.where((x)=>x['member_id']==null&&(x['record_kind']=='husseinzadeh'||((x['auxiliary_fund_id'] as num?)!=null&&auxiliaryIsHusseinzadeh(x)))&&x['record_kind']!='auxiliary_settled').toList();
         final settledPersonalLoans=legacy.where((x)=>x['member_id']==null&&((x['record_kind']=='legacy_settled'&&(x['auxiliary_fund_id'] as num?)==null&&((x['source_sheet'] as String?)??'').contains('حسین'))||(x['record_kind']=='auxiliary_settled'&&auxiliaryIsHusseinzadeh(x)))).toList();
-        final settledMiscLoans=legacy.where((x)=>x['member_id']==null&&((x['record_kind']=='legacy_settled'&&(x['auxiliary_fund_id'] as num?)==null&&!((x['source_sheet'] as String?)??'').contains('حسین'))||(x['record_kind']=='auxiliary_settled'&&!auxiliaryIsHusseinzadeh(x)))).toList();
+        final settledMiscLoans=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']=='legacy_settled'&&!((x['source_sheet'] as String?)??'').contains('حسین')).toList();
         final searchMatches=all.where(_matchesLoan).toList();
         
         final groupedLoans=<String,List<Map<String,Object?>>>{};
