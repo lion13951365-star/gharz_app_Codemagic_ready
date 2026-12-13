@@ -481,7 +481,7 @@ Future<Map<String,int>> memberExitPreview(int fundId,int memberId)async{
  int positive(dynamic value)=>(value as num).toInt().clamp(0,1<<60).toInt();
  return {'share':positive(sums['share_balance']),'saving':positive(sums['saving_balance']),'grant':positive(sums['grant_balance']),'current_debt':positive(current),'legacy_debt':positive(legacy)};
 }
-Future<Map<String,int>> exitMember(int fundId,int memberId,{DateTime? date,String note=''})async{
+Future<Map<String,int>> exitMember(int fundId,int memberId,{DateTime? date,String note='',int? accountId})async{
  final d=await database;
  return d.transaction((tx)async{
   final members=await tx.query('members',where:'id=? AND fund_id=?',whereArgs:[memberId,fundId],limit:1);
@@ -498,7 +498,7 @@ Future<Map<String,int>> exitMember(int fundId,int memberId,{DateTime? date,Strin
   final total=share+saving+grant;
   final accounts=await tx.query('fund_accounts',columns:['id'],where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
   if(total>0&&accounts.isEmpty)throw StateError('برای ثبت استرداد، حساب بانکی فعال صندوق لازم است.');
-  final accountId=accounts.isEmpty?null:accounts.first['id'];
+  final resolvedAccountId=total<=0?null:(accountId??accounts.first['id']);
   final when=(date??DateTime.now()).toIso8601String();
   final batch='member-exit:$memberId:${DateTime.now().microsecondsSinceEpoch}';
   Future<void> refund(String type,int amount,String label)async{
