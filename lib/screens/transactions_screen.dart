@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 
 class TransactionsScreen extends StatefulWidget {
   final int fundId;
@@ -163,7 +164,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 TextField(controller: noteController, decoration: const InputDecoration(labelText: 'توضیحات / شماره رسید')),
                 OutlinedButton(
                   onPressed: () async {
-                    final picked = await showDatePicker(context: sheetContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                    final picked = await showJalaliDatePicker(context: sheetContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
                     if (picked != null) setSheetState(() => date = picked);
                   },
                   child: Text('تاریخ: ${jalali(date)}'),
