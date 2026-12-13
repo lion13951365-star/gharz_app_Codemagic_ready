@@ -478,7 +478,7 @@ class _LoansScreenState extends State<LoansScreen>{
                 if(l['auxiliary_fund_id']!=null){
                   await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
                 }else{
-                  await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date);
+                  await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
                 }
                 if(mounted)_refresh();widget.onChanged();
               },
@@ -490,7 +490,25 @@ class _LoansScreenState extends State<LoansScreen>{
           final amount=row['amount'] as int,paid=row['paid_amount'] as int,open=(amount-paid).clamp(0,1<<60);
           final due=DateTime.parse(row['due_date'] as String);
           final late=due.isBefore(DateTime.now())&&open>0;
-          return ListTile(dense:true,title:Text('قسط ${faDigits(((row['legacy_index'] as int)+1).toString())} • ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)} • ${open==0?'پرداخت‌شده':late?'معوق':'باقی‌مانده'}'),trailing:Text(open==0?'تسویه':money(open,widget.currency),style:TextStyle(color:open==0?Colors.green:Colors.blueGrey,fontWeight:FontWeight.w600)));
+          return ListTile(
+            dense:true,
+            enabled:true,
+            title:Text(
+              'قسط ${faDigits(((row['legacy_index'] as int)+1).toString())} • ${jalali(due)}',
+              style:TextStyle(
+                color:open==0?Colors.green.shade700:Theme.of(context).colorScheme.onSurface,
+                fontWeight:FontWeight.w600,
+              ),
+            ),
+            subtitle:Text(
+              '${money(paid,widget.currency)} از ${money(amount,widget.currency)} • ${open==0?'پرداخت‌شده':late?'معوق':'باقی‌مانده'}',
+              style:TextStyle(color:open==0?Colors.green.shade700:Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+            trailing:Text(
+              open==0?'تسویه':money(open,widget.currency),
+              style:TextStyle(color:open==0?Colors.green.shade700:Colors.blueGrey,fontWeight:FontWeight.w600),
+            ),
+          );
         }),
       ],
     ));
