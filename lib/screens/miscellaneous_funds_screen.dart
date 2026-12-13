@@ -148,6 +148,16 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     }
     final remaining=(loan['remaining'] as num?)?.toInt()??(loan['amount'] as num?)?.toInt()??0;
     final settled=(loan['record_kind']=='auxiliary_settled')||remaining==0;
+    if(schedule.isEmpty){
+      final principal=(loan['principal'] as num?)?.toInt()??0;
+      final issueDate=(loan['issued_at_raw']??loan['date']??'').toString();
+      final generated=monthlySchedule(principal,issueDate,10,remaining:remaining);
+      if(generated.isNotEmpty){
+        schedule=generated;
+        final db=await AppDatabase.instance.database;
+        await db.update('legacy_loan_records',{'schedule_json':jsonEncode(generated)},where:'id=? AND auxiliary_fund_id=?',whereArgs:[loan['id'],loan['auxiliary_fund_id']]);
+      }
+    }
     await showModalBottomSheet<void>(
       context:context,isScrollControlled:true,showDragHandle:true,
       builder:(c)=>SizedBox(
