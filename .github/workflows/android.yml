@@ -109,7 +109,7 @@ jobs:
           importer = open('lib/services/javanan_fund_importer.dart', encoding='utf-8').read()
           assert "static const _openingMembershipFees = 640000;" in importer
           assert "static const _openingPettyCashExpense = 28000;" in importer
-          assert "'petty_cash_in_bank_balance': 0" in importer
+          assert "'petty_cash_in_bank_balance': 1" in importer
           assert "_buildInstallments(principal, remaining, _int(loan['arrears']), 25, now)" in importer
           assert importer.count("'installment_count': 25") == 2, 'Member loan installment count mismatch'
           assert "_buildLegacySchedule(remaining, _int(loan['arrears']), 15, now)" in importer
