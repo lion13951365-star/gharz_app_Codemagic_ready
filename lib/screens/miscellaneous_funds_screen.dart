@@ -114,7 +114,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final principal=(r['principal'] as num?)?.toInt()??0;
     final name=(r['borrower_name']??r['note']??'وام‌گیرنده').toString();
     final rawDate=(r['date'] as String?)??'';
-    final parsed=DateTime.tryParse(rawDate);
+    final parsed=parseLegacyDate(rawDate);
     return ListTile(
       dense:true,
       leading:Icon(settled?Icons.verified_outlined:Icons.person_outline,color:settled?Colors.green:null),
@@ -167,7 +167,6 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     );
   }
   Future<void> moveAuxiliaryLoan(Map<String,Object?> loan,{required bool settled})async{
-    final remaining=(loan['remaining'] as num?)?.toInt()??(loan['amount'] as num?)?.toInt()??0;
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:Text(settled?'انتقال به وام‌های تسویه‌شده':'بازگرداندن به وام‌های فعال'),
       content:Text(settled?'وام «${loan['borrower_name']??''}» به فهرست وام‌های تسویه‌شده غیراعضا منتقل شود؟':'این وام دوباره در فهرست وام‌های فعال نمایش داده شود؟'),
