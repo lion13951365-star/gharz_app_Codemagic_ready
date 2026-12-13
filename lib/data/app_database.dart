@@ -270,7 +270,7 @@ Future<Map<String,int>> auxiliaryFundBalance(int id)async{
   'balance':balance,
  };
 }
-Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note=''})async{
+Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note='',int? accountId})async{
  if(!{'capital_in','capital_out'}.contains(type)||amount<=0)throw ArgumentError('نوع یا مبلغ تغییر سرمایه معتبر نیست.');
  final d=await database;
  await d.transaction((tx)async{
@@ -281,13 +281,14 @@ Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryF
   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق پیدا نشد.');
   if(type=='capital_out'){
-   final accountId=(accounts.first['id'] as num).toInt();
-   final accountRows=await tx.rawQuery("SELECT a.opening_balance+COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','misc_donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','misc_donation_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) balance FROM fund_accounts a WHERE a.id=?",[accountId]);
+   final selectedAccountId=accountId??(accounts.first['id'] as num).toInt();
+   final accountRows=await tx.rawQuery("SELECT a.opening_balance+COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','misc_donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','misc_donation_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) balance FROM fund_accounts a WHERE a.id=?",[selectedAccountId]);
    final available=(accountRows.first['balance'] as num).toInt();
    if(amount>available)throw StateError('موجودی حساب بانکی صندوق برای این برداشت کافی نیست.');
   }
-  final auxTxn=await tx.insert('auxiliary_fund_transactions',{'fund_id':fundId,'auxiliary_fund_id':auxiliaryFundId,'type':type,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});
-  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type=='capital_in'?'adjustment_in':'adjustment_out','amount':amount,'date':date.toIso8601String(),'period':'auxiliary-capital:$auxiliaryFundId','method':'سرمایه صندوق متفرقه','note':'${type=='capital_in'?'افزایش':'برداشت'} اصل سرمایه ${auxRows.first['name']} • ${note.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  final selectedAccountId=accountId??(accounts.first['id'] as int);
+  final auxTxn=await tx.insert('auxiliary_fund_transactions',{'fund_id':fundId,'auxiliary_fund_id':auxiliaryFundId,'type':type,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'account_id':selectedAccountId,'created_at':DateTime.now().toIso8601String()});
+  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type=='capital_in'?'adjustment_in':'adjustment_out','amount':amount,'date':date.toIso8601String(),'period':'auxiliary-capital:$auxiliaryFundId','method':'سرمایه صندوق متفرقه','note':'${type=='capital_in'?'افزایش':'برداشت'} اصل سرمایه ${auxRows.first['name']} • ${note.trim()}','account_id':selectedAccountId,'created_at':DateTime.now().toIso8601String()});
   await tx.insert('audit_log',{'entity':'auxiliary_fund','entity_id':auxiliaryFundId,'action':type,'details':'amount:$amount • transaction:$auxTxn • note:$note','created_at':DateTime.now().toIso8601String()});
  });
 }
@@ -321,7 +322,7 @@ Future<int> shareAmountForDate(int fundId,DateTime date)async{
  final funds=await d.query('funds',columns:['share_amount'],where:'id=?',whereArgs:[fundId],limit:1);
  return funds.isEmpty?0:(funds.first['share_amount'] as num?)?.toInt()??0;
 }
-Future<void> payAuxiliaryLegacyLoan(int id,int amount,DateTime date)async{
+Future<void> payAuxiliaryLegacyLoan(int id,int amount,DateTime date,{int? accountId})async{
  final d=await database;
  await d.transaction((tx)async{
   final rows=await tx.query('legacy_loan_records',where:'id=? AND auxiliary_fund_id IS NOT NULL',whereArgs:[id],limit:1);
@@ -341,9 +342,11 @@ Future<void> payAuxiliaryLegacyLoan(int id,int amount,DateTime date)async{
    }
   }catch(_){}
   await tx.update('legacy_loan_records',{'remaining':remaining-amount,'schedule_json':scheduleJson,if(remaining-amount==0)'record_kind':'auxiliary_settled'},where:'id=?',whereArgs:[id]);
-  await tx.insert('auxiliary_fund_transactions',{'fund_id':loan['fund_id'],'auxiliary_fund_id':auxiliaryId,'legacy_loan_id':id,'type':'legacy_loan_payment','amount':amount,'date':date.toIso8601String(),'note':'بازپرداخت وام ${loan['borrower_name']??''}','created_at':DateTime.now().toIso8601String()});
+  await tx.insert('auxiliary_fund_transactions',{'fund_id':loan['fund_id'],'auxiliary_fund_id':auxiliaryId,'legacy_loan_id':id,'type':'legacy_loan_payment','amount':amount,'date':date.toIso8601String(),'note':'بازپرداخت وام ${loan['borrower_name']??''}','account_id':accountId,'created_at':DateTime.now().toIso8601String()});
   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
-  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'auxiliary-legacy-loan:$id:payment:${DateTime.now().microsecondsSinceEpoch}','method':'بازپرداخت وام صندوق متفرقه','note':'بازپرداخت وام ${loan['borrower_name']??''}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  final resolvedAccount=accountId??(accounts.first['id'] as int);
+  await tx.update('auxiliary_fund_transactions',{'account_id':resolvedAccount},where:'legacy_loan_id=? AND type=? AND date=?',whereArgs:[id,'legacy_loan_payment',date.toIso8601String()]);
+  await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'auxiliary-legacy-loan:$id:payment:${DateTime.now().microsecondsSinceEpoch}','method':'بازپرداخت وام صندوق متفرقه','note':'بازپرداخت وام ${loan['borrower_name']??''}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
   await tx.insert('audit_log',{'entity':'auxiliary_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
  });
 }
@@ -798,7 +801,7 @@ Future<void> payLoanRecord({required String source,required int id,required int 
   case 'managed_legacy':
    if(installmentIndex!=null){await payManagedLegacyInstallment(id,installmentIndex,amount,date,accountId:accountId);}else{await payManagedLegacyLoan(id,amount,date,accountId:accountId);}return;
   case 'auxiliary_legacy':
-   await payAuxiliaryLegacyLoan(id,amount,date);return;
+   await payAuxiliaryLegacyLoan(id,amount,date,accountId:accountId);return;
   default: throw ArgumentError('نوع وام برای ثبت پرداخت شناخته‌شده نیست: $source');
  }
 }
