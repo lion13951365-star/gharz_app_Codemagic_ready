@@ -57,11 +57,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Future<void> editTransaction(Map<String,Object?> row) async {
+    var accountRows=await AppDatabase.instance.accounts(widget.fundId);if(accountRows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accountRows=await AppDatabase.instance.accounts(widget.fundId);}
+    var selectedAccountId=(row['account_id'] as num?)?.toInt()??(accountRows.first['id'] as int);
     final amountController=TextEditingController(text:(row['amount'] as int).toString());
     final noteController=TextEditingController(text:row['note'] as String);
-    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('ویرایش تراکنش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))]));
+    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('ویرایش تراکنش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>selectedAccountId=v??selectedAccountId),TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))]));
     final amount=int.tryParse(amountController.text.replaceAll(',','').trim());
-    if(confirmed==true&&amount!=null&&amount>0){await AppDatabase.instance.updateTransaction(row['id'] as int,{'amount':amount,'note':noteController.text.trim()});if(mounted)setState(()=>revision++);widget.onChanged();}
+    if(confirmed==true&&amount!=null&&amount>0){await AppDatabase.instance.updateTransaction(row['id'] as int,{'amount':amount,'note':noteController.text.trim(),'account_id':selectedAccountId});if(mounted)setState(()=>revision++);widget.onChanged();}
     amountController.dispose();noteController.dispose();
   }
 
