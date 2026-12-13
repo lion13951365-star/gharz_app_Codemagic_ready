@@ -67,13 +67,11 @@ class _LoansScreenState extends State<LoansScreen>{
         for(final item in late){final key=(item['loan_key']??item['loan_id']??'${item['member_name']}|${item['loan_label']}').toString();final name=(item['member_name']??'وام‌گیرنده نامشخص').toString();final label=(item['loan_label']??'وام شماره ${item['loan_id']}').toString();lateLoanTitles[key]='$name • $label';lateByLoan.putIfAbsent(key,()=>[]).add(item);}
         final lateTotal=late.fold<int>(0,(n,x)=>n+(x['unpaid'] as int));
         final activeMemberCount=active.where((x)=>x['member_id']!=null).map((x)=>x['member_id']).toSet().length;
-        final misc=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']!='husseinzadeh'&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')).toList();
-        final personal=legacy.where((x)=>x['record_kind']=='husseinzadeh'&&(x['auxiliary_fund_id'] as num?)==null).toList();
-        final auxiliaryLegacy=legacy.where((x)=>(x['auxiliary_fund_id'] as num?)!=null).toList();
-        final settledAuxiliaryLoans=auxiliaryLegacy.where((x)=>x['record_kind']=='auxiliary_settled').toList();
-        final activeAuxiliaryLoans=auxiliaryLegacy.where((x)=>x['record_kind']!='auxiliary_settled').toList();
-        final settledPersonalLoans=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']=='legacy_settled'&&((x['source_sheet'] as String?)??'').contains('حسین')).toList();
-        final settledMiscLoans=legacy.where((x)=>x['member_id']==null&&(x['auxiliary_fund_id'] as num?)==null&&x['record_kind']=='legacy_settled'&&!((x['source_sheet'] as String?)??'').contains('حسین')).toList();
+        final auxiliaryIsHusseinzadeh=(Map<String,Object?> x)=>((x['auxiliary_fund_name'] as String?)??'').contains('حسین');
+        final misc=legacy.where((x)=>x['member_id']==null&&!auxiliaryIsHusseinzadeh(x)&&x['record_kind']!='auxiliary_settled'&&(((x['auxiliary_fund_id'] as num?)!=null)||((x['record_kind']!='husseinzadeh')&&(((x['record_kind']=='legacy')&&((x['source_sheet'] as String?)??'').startsWith('شماره'))||x['record_kind']=='miscellaneous')))).toList();
+        final personal=legacy.where((x)=>x['member_id']==null&&(x['record_kind']=='husseinzadeh'||((x['auxiliary_fund_id'] as num?)!=null&&auxiliaryIsHusseinzadeh(x)))&&x['record_kind']!='auxiliary_settled').toList();
+        final settledPersonalLoans=legacy.where((x)=>x['member_id']==null&&((x['record_kind']=='legacy_settled'&&(x['auxiliary_fund_id'] as num?)==null&&((x['source_sheet'] as String?)??'').contains('حسین'))||(x['record_kind']=='auxiliary_settled'&&auxiliaryIsHusseinzadeh(x)))).toList();
+        final settledMiscLoans=legacy.where((x)=>x['member_id']==null&&((x['record_kind']=='legacy_settled'&&(x['auxiliary_fund_id'] as num?)==null&&!((x['source_sheet'] as String?)??'').contains('حسین'))||(x['record_kind']=='auxiliary_settled'&&!auxiliaryIsHusseinzadeh(x)))).toList();
         final searchMatches=all.where(_matchesLoan).toList();
         
         final groupedLoans=<String,List<Map<String,Object?>>>{};
@@ -282,7 +280,7 @@ class _LoansScreenState extends State<LoansScreen>{
       out.add({...loan,'installments':installments,'remaining':remaining,'next_due':unpaid.isEmpty?null:unpaid.first['due_date'],'is_legacy':false});
     }
 
-    final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous','legacy_settled','auxiliary_settled']);
+    final oldRows=await db.rawQuery("SELECT l.*,m.name member_name,m.group_id,g.name group_name,g.color group_color FROM legacy_loan_records l LEFT JOIN members m ON m.id=l.member_id LEFT JOIN member_groups g ON g.id=m.group_id LEFT JOIN auxiliary_funds af ON af.id=l.auxiliary_fund_id WHERE l.fund_id=? AND l.record_kind IN (?,?,?,?,?) ORDER BY l.id DESC",[widget.fundId,'legacy','husseinzadeh','miscellaneous','legacy_settled','auxiliary_settled']);
     final rawMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy').toList();
     final settledMemberRows=oldRows.where((row)=>row['member_id']!=null&&row['record_kind']=='legacy_settled').toList();
     final memberRowsWithLoans=<int>{for(final row in rawMemberRows)(row['member_id'] as num).toInt()};
