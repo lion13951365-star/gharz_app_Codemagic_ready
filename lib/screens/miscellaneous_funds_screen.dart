@@ -506,7 +506,10 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       content:Text('وام «${loan['borrower_name']}» حذف شود؟ سوابق دیگر صندوق حفظ می‌شود.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))],
     ));
-    if(ok==true){await AppDatabase.instance.deleteLoanRecord(source:'auxiliary_legacy',id:loan['id'] as int);refresh();}
+    if(ok==true){
+      try{await AppDatabase.instance.deleteLoanRecord(source:'auxiliary_legacy',id:(loan['id'] as num).toInt());refresh();}
+      catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('حذف وام انجام نشد: $error')));}
+    }
   }
   Future<void> deleteAuxiliaryCapitalEntry(Map<String,Object?> entry,int auxiliaryFundId)async{
  final amount=(entry['amount'] as num?)?.toInt()??0;
