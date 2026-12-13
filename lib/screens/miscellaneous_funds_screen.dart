@@ -472,6 +472,8 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     refresh();
   }
   Future<void> addAuxiliaryLoan(Map<String,Object?> f)async{
+    var accounts=await AppDatabase.instance.accounts(widget.fundId);if(accounts.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accounts=await AppDatabase.instance.accounts(widget.fundId);}
+    var accountId=accounts.first['id'] as int;
     final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'10');
     var loanDate=parseLegacyDate(date.text)??DateTime.now();
     bool remainingManuallyEdited=false;
@@ -485,6 +487,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         TextField(controller:date,readOnly:true,decoration:const InputDecoration(labelText:'تاریخ دریافت وام (شمسی)',suffixIcon:Icon(Icons.calendar_month)),onTap:()async{final picked=await showJalaliDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1921,3,21),lastDate:DateTime(2100,12,31));if(picked!=null){loanDate=picked;date.text=jalali(picked);}}),
         TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
+        if(!historical)DropdownButtonFormField<int>(value:accountId,decoration:const InputDecoration(labelText:'حساب پرداخت وام'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setDialogState(()=>accountId=v??accountId)),
         const SizedBox(height:8),
         SwitchListTile(
           contentPadding:EdgeInsets.zero,
@@ -515,9 +518,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
             'record_kind':rem==0?'auxiliary_settled':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,installmentCount,remaining:rem)),'auxiliary_fund_id':f['id'],
           });
           if(!historical&&rem>0){
-            final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[widget.fundId],orderBy:'is_default DESC,id',limit:1);
-            if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
-            await tx.insert('transactions',{'fund_id':widget.fundId,'member_id':null,'type':'loan_given','amount':p,'date':(parseLegacyDate(date.text)??DateTime.now()).toIso8601String(),'period':'managed-legacy-loan:$id:disbursement','method':'نقدی','note':'پرداخت وام متفرقه: ${name.text.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+            await tx.insert('transactions',{'fund_id':widget.fundId,'member_id':null,'type':'loan_given','amount':p,'date':(parseLegacyDate(date.text)??DateTime.now()).toIso8601String(),'period':'managed-legacy-loan:$id:disbursement','method':'نقدی','note':'پرداخت وام متفرقه: ${name.text.trim()}','account_id':accountId,'created_at':DateTime.now().toIso8601String()});
           }
         });
         refresh();
