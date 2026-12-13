@@ -510,6 +510,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
 
   Future<void> withdrawMember(Map<String,Object?> member)async{
     try{
+      var accounts=await AppDatabase.instance.accounts(widget.fundId);if(accounts.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accounts=await AppDatabase.instance.accounts(widget.fundId);}
+      var accountId=accounts.first['id'] as int;
       final preview=await AppDatabase.instance.memberExitPreview(widget.fundId,widget.memberId);
       if(!mounted)return;
       final debt=(preview['current_debt']??0)+(preview['legacy_debt']??0);
@@ -525,6 +527,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           _detailLine('جمع استرداد',fmt((preview['share']??0)+(preview['saving']??0)+(preview['grant']??0))),
           const SizedBox(height:8),
           const Text('حق عضویت اولیه مسترد نمی‌شود و در تنخواه صندوق باقی می‌ماند.'),
+          DropdownButtonFormField<int>(value:accountId,decoration:const InputDecoration(labelText:'حساب استرداد وجه'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>accountId=v??accountId),
           if(debt>0)...[
             const SizedBox(height:10),
             Text('انصراف فعلاً امکان‌پذیر نیست؛ مانده وام تسویه‌نشده: ${fmt(debt)}',style:const TextStyle(color:Colors.red,fontWeight:FontWeight.bold)),
@@ -536,7 +539,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         ],
       ));
       if(ok==true){
-        final result=await AppDatabase.instance.exitMember(widget.fundId,widget.memberId);
+        final result=await AppDatabase.instance.exitMember(widget.fundId,widget.memberId,accountId:accountId);
         if(!mounted)return;
         setState(()=>revision++);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('انصراف ثبت شد؛ مبلغ ${fmt(result['total']??0)} مسترد شد.')));
