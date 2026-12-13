@@ -150,16 +150,14 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     }
     final remaining=(loan['remaining'] as num?)?.toInt()??(loan['amount'] as num?)?.toInt()??0;
     final settled=(loan['record_kind']=='auxiliary_settled')||remaining==0;
-    if(schedule.isEmpty){
-      final principal=(loan['principal'] as num?)?.toInt()??0;
-      final issueDate=(loan['issued_at_raw']??loan['date']??'').toString();
-      final installmentCount=schedule.isNotEmpty?schedule.length:10;
+    final principal=(loan['principal'] as num?)?.toInt()??0;
+    final issueDate=(loan['issued_at_raw']??loan['date']??'').toString();
+    final installmentCount=schedule.isNotEmpty?schedule.length:10;
     final generated=monthlySchedule(principal,issueDate,installmentCount,remaining:remaining);
     if(generated.isNotEmpty){
       schedule=generated;
       final db=await AppDatabase.instance.database;
       await db.update('legacy_loan_records',{'schedule_json':jsonEncode(generated)},where:'id=? AND auxiliary_fund_id=?',whereArgs:[loan['id'],loan['auxiliary_fund_id']]);
-    }
     }
     await showModalBottomSheet<void>(
       context:context,isScrollControlled:true,showDragHandle:true,
@@ -587,7 +585,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     }else{
       final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
         title:const Text('تسویه کامل وام'),
-        content:Text('مانده \${money(remaining,currency)} به‌عنوان بازپرداخت نهایی ثبت و وام به فهرست تسویه‌شده منتقل شود؟'),
+        content:Text('مانده ${money(remaining,currency)} به‌عنوان بازپرداخت نهایی ثبت و وام به فهرست تسویه‌شده منتقل شود؟'),
         actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تسویه و انتقال'))],
       ));
       if(ok!=true)return;
