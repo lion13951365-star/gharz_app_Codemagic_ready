@@ -470,14 +470,15 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           )),
           _LoanHeaderEditor(loan:loan,currency:widget.currency,onSaved:_refresh),
           PaymentHistoryEditor(
+        fundId:widget.fundId,
             title:'سوابق و ثبت پرداخت‌های این وام',
             currency:widget.currency,
             suggestedAmount: schedule.where((r)=>_int(r['paid_amount'])<_int(r['amount'])).isEmpty
               ? (remaining>0?remaining:0)
               : (_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['amount'])-_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['paid_amount'])).clamp(0,1<<60),
             history:(loan['payment_history'] as List? ?? const []).cast<Map<String,Object?>>(),
-            onSave:(amount,date)async{
-              await AppDatabase.instance.payLoanRecord(source:isLegacy?'member_legacy':'standard',id:_int(loan['id']),amount:amount,date:date);
+            onSave:(amount,date,accountId)async{
+              await AppDatabase.instance.payLoanRecord(source:isLegacy?'member_legacy':'standard',id:_int(loan['id']),amount:amount,date:date,accountId:accountId);
               await _refresh();
             },
             onDelete:(row)async{await AppDatabase.instance.deleteTransaction((_int(row['id'])));await _refresh();},
