@@ -89,13 +89,13 @@ Future<DateTime?> showJalaliDatePicker({
               Expanded(child: DropdownButton<int>(
                 isExpanded: true, value: visible.year, underline: const SizedBox.shrink(),
                 items: [for (var y = firstMonth.year; y <= lastMonth.year; y++) DropdownMenuItem(value: y, child: Center(child: Text(faDigits(y.toString()))))],
-                onChanged: (y) { if (y != null) setDialogState(() { visible = Jalali(y, visible.month, 1); }); },
+                onChanged: (y) { if (y != null) setDialogState(() { final oldDay = Gregorian.fromDateTime(selected).toJalali().day; final nextMonth = visible.month == 12 ? Jalali(y + 1, 1, 1).toDateTime() : Jalali(y, visible.month + 1, 1).toDateTime(); final days = nextMonth.difference(Jalali(y, visible.month, 1).toDateTime()).inDays; visible = Jalali(y, visible.month, 1); final dt = Jalali(y, visible.month, oldDay.clamp(1, days)).toDateTime(); selected = DateTime(dt.year, dt.month, dt.day); }); },
               )),
               const SizedBox(width: 8),
               Expanded(child: DropdownButton<int>(
                 isExpanded: true, value: visible.month, underline: const SizedBox.shrink(),
                 items: [for (var m = 1; m <= 12; m++) DropdownMenuItem(value: m, child: Text(months[m - 1], overflow: TextOverflow.ellipsis))],
-                onChanged: (m) { if (m != null) setDialogState(() { visible = Jalali(visible.year, m, 1); }); },
+                onChanged: (m) { if (m != null) setDialogState(() { final y = visible.year; final oldDay = Gregorian.fromDateTime(selected).toJalali().day; final start = Jalali(y, m, 1).toDateTime(); final next = m == 12 ? Jalali(y + 1, 1, 1).toDateTime() : Jalali(y, m + 1, 1).toDateTime(); final days = next.difference(start).inDays; visible = Jalali(y, m, 1); final dt = Jalali(y, m, oldDay.clamp(1, days)).toDateTime(); selected = DateTime(dt.year, dt.month, dt.day); }); },
               )),
               IconButton(tooltip: 'ماه بعد', onPressed: canGoForward ? () => setDialogState(() { visible = visible.month == 12 ? Jalali(visible.year + 1, 1, 1) : Jalali(visible.year, visible.month + 1, 1); }) : null, icon: const Icon(Icons.chevron_right)),
             ]),
