@@ -395,24 +395,35 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   }
   Future<void> addAuxiliaryLoan(Map<String,Object?> f)async{
     final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'10');
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
-      title:Text('ثبت وام جدید در ${f['name']}'),
+    bool historical=true;
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setDialogState)=>AlertDialog(
+      title:Text('ثبت وام در ${f['name']}'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
-        TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت (برای محاسبه تأخیر)')),
-        TextField(controller:count,readOnly:true,decoration:const InputDecoration(labelText:'تعداد اقساط ثابت: ۱۰')),
+        TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ دریافت وام')),
+        TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
+        const SizedBox(height:8),
+        SwitchListTile(
+          contentPadding:EdgeInsets.zero,
+          value:historical,
+          onChanged:(v)=>setDialogState(()=>historical=v),
+          title:const Text('ثبت سابقه وام قبلی'),
+          subtitle:const Text('بدون ثبت دوباره پرداخت در گردش حساب اصلی'),
+        ),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت وام'))],
-    ));
+    )));
     int? parse(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
     final p=parse(principal.text),rem=parse(remaining.text),installmentCount=parse(count.text);
     if(ok==true){
       if(name.text.trim().isEmpty||p==null||rem==null||installmentCount==null||installmentCount<1||p<=0||rem<0||rem>p){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('نام و مبالغ وام را بررسی کنید؛ مانده باید بین صفر و اصل وام باشد.')));
-      }else if(rem>await AppDatabase.instance.totalAccountBalance(widget.fundId)){
+      }else if(!historical&&rem!=p){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای وام جدید، مانده باید برابر اصل وام باشد؛ وام‌های قبلی را به‌صورت سابقه ثبت کنید.')));
+      }else if(!historical&&p>await AppDatabase.instance.totalAccountBalance(widget.fundId)){
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موجودی حساب بانکی صندوق برای پرداخت این وام کافی نیست.')));
       }else{
         final db=await AppDatabase.instance.database;
@@ -421,12 +432,12 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
             'fund_id':widget.fundId,'member_id':null,'borrower_name':name.text.trim(),'guarantor_name':note.text.trim(),
             'loan_label':'وام ${f['name']}','principal':p,'remaining':rem,'issued_at_raw':date.text.trim(),
             'source_sheet':'صندوق متفرقه: ${f['name']}','source_row':DateTime.now().microsecondsSinceEpoch,
-            'record_kind':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,10,remaining:rem)),'auxiliary_fund_id':f['id'],
+            'record_kind':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,installmentCount,remaining:rem)),'auxiliary_fund_id':f['id'],
           });
-          if(rem>0){
+          if(!historical&&rem>0){
             final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[widget.fundId],orderBy:'is_default DESC,id',limit:1);
             if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
-            await tx.insert('transactions',{'fund_id':widget.fundId,'member_id':null,'type':'loan_given','amount':rem,'date':DateTime.now().toIso8601String(),'period':'managed-legacy-loan:$id','method':'نقدی','note':'پرداخت وام متفرقه: ${name.text.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+            await tx.insert('transactions',{'fund_id':widget.fundId,'member_id':null,'type':'loan_given','amount':p,'date':(parseLegacyDate(date.text)??DateTime.now()).toIso8601String(),'period':'managed-legacy-loan:$id:disbursement','method':'نقدی','note':'پرداخت وام متفرقه: ${name.text.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
           }
         });
         refresh();
