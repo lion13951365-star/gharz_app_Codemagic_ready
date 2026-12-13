@@ -431,7 +431,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
           final id=await tx.insert('legacy_loan_records',{
             'fund_id':widget.fundId,'member_id':null,'borrower_name':name.text.trim(),'guarantor_name':note.text.trim(),
             'loan_label':'وام ${f['name']}','principal':p,'remaining':rem,'issued_at_raw':date.text.trim(),
-            'source_sheet':'صندوق متفرقه: ${f['name']}','source_row':DateTime.now().microsecondsSinceEpoch,
+            'source_sheet':'${historical?'سابقه صندوق متفرقه: ':'صندوق متفرقه: '}${f['name']}','source_row':DateTime.now().microsecondsSinceEpoch,
             'record_kind':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,installmentCount,remaining:rem)),'auxiliary_fund_id':f['id'],
           });
           if(!historical&&rem>0){
