@@ -8,6 +8,8 @@ import '../data/app_database.dart';
 class JavananFundImporter {
   static const _sourceKey = 'fund-javanan-josheqan-xlsx-v1';
   static const _fundName = 'صندوق قرض‌الحسنه جوانان جوشقان';
+  static const _openingMembershipFees = 640000;
+  static const _openingPettyCashExpense = 28000;
 
   Future<void> importBundledIfNeeded() async {
     final db = await AppDatabase.instance.database;
@@ -68,7 +70,7 @@ class JavananFundImporter {
         'share_amount': 0,
         'membership_entry_fee_enabled': 1,
         'membership_entry_fee_amount': entryFee,
-        'petty_cash_in_bank_balance': 1,
+        'petty_cash_in_bank_balance': 0,
       });
 
       final batchId = await tx.insert('import_batches', {
@@ -177,7 +179,7 @@ class JavananFundImporter {
           final principal = _int(loan['principal']);
           final remaining = _int(loan['remaining']);
           if (principal > 0 && remaining > 0 && remaining <= principal) {
-            final installmentRows = _buildInstallments(principal, remaining, _int(loan['arrears']), 20, now);
+            final installmentRows = _buildInstallments(principal, remaining, _int(loan['arrears']), 25, now);
             final firstDue = installmentRows.isEmpty
                 ? null
                 : DateTime.tryParse((installmentRows.first['due'] ?? '').toString());
@@ -187,7 +189,7 @@ class JavananFundImporter {
               'member_id': memberId,
               'principal': principal,
               'issued_at': issuedAt.toIso8601String(),
-              'installment_count': 20,
+              'installment_count': 25,
               'interval_months': 1,
               'note': 'وام فعال واردشده از اکسل؛ تاریخ درج‌شده: ${loan['dateRaw'] ?? ''}',
               'status': 'active',
@@ -248,7 +250,7 @@ class JavananFundImporter {
           final label = (extra['label'] ?? 'وام فعال').toString();
           if (principalValue is num && principalValue.toInt() > 0) {
             final principal = principalValue.toInt();
-            final rows = _buildInstallments(principal, remaining, 0, 20, now);
+            final rows = _buildInstallments(principal, remaining, 0, 25, now);
             final firstDue = rows.isEmpty
                 ? null
                 : DateTime.tryParse((rows.first['due'] ?? '').toString());
@@ -308,8 +310,8 @@ class JavananFundImporter {
               });
             }
           } else {
-            // اصل این وام در اکسل خالی است؛ فقط مانده واقعی و برنامه ۲۰ قسطی ثبت می‌شود.
-            final schedule = _buildLegacySchedule(remaining, 0, 20, now);
+            // اصل این وام در اکسل خالی است؛ فقط مانده واقعی و برنامه ۲۵ قسطی ثبت می‌شود.
+            final schedule = _buildLegacySchedule(remaining, 0, 25, now);
             await tx.insert('legacy_loan_records', {
               'fund_id': fundId,
               'member_id': memberId,
@@ -397,7 +399,7 @@ class JavananFundImporter {
         final remaining = _int(loan['remaining']);
         if (principal <= 0 || remaining <= 0) continue;
         nonMemberRow++;
-        final schedule = _buildLegacySchedule(remaining, _int(loan['arrears']), 10, now);
+        final schedule = _buildLegacySchedule(remaining, _int(loan['arrears']), 15, now);
         final scheduleJson = jsonEncode(schedule);
         final referrer = (loan['referrer'] ?? '').toString().trim();
         final guarantee = (loan['guarantee'] ?? '').toString().trim();
@@ -448,21 +450,37 @@ class JavananFundImporter {
         sourceRows++;
       }
 
-      // تنخواه همان مانده نهایی اکسل است؛ ۶۴۰ هزار تومان حق عضویت جداگانه اضافه نمی‌شود.
-      final pettyCash = _int(package['pettyCash']);
-      if (pettyCash > 0) {
-        await tx.insert('petty_cash_transactions', {
-          'fund_id': fundId,
-          'type': 'in',
-          'amount': pettyCash,
-          'date': nowIso,
-          'source': 'ورود از اکسل',
-          'title': 'مانده تنخواه ابتدای دوره',
-          'note': 'مانده نهایی دخل‌وخرج طبق اکسل؛ حق عضویت اولیه جداگانه اضافه نشده است.',
-          'receipt_ref': '',
-          'created_at': nowIso,
-        });
+      // مانده قدیمی ۶۱۲٬۰۰۰ تومانی دخل‌وخرج اکسل عمداً نادیده گرفته می‌شود.
+      // تنخواه از گردش تازه تشکیل می‌شود: ۶۴۰٬۰۰۰ دریافت حق عضویت و ۲۸٬۰۰۰ هزینه.
+      final membershipFeesTotal = (package['members'] as List).fold<int>(
+        0,
+        (sum, raw) => sum + _int(Map<String, dynamic>.from(raw as Map)['entryFee']),
+      );
+      if (membershipFeesTotal != _openingMembershipFees) {
+        throw StateError('جمع حق عضویت اعضای فعلی باید ۶۴۰٬۰۰۰ تومان باشد؛ مقدار محاسبه‌شده: $membershipFeesTotal');
       }
+      await tx.insert('petty_cash_transactions', {
+        'fund_id': fundId,
+        'type': 'in',
+        'amount': _openingMembershipFees,
+        'date': nowIso,
+        'source': 'حق عضویت اعضای فعلی',
+        'title': 'دریافت حق عضویت ۱۲۸ عضو',
+        'note': 'حق عضویت ۱۲۸ عضو فعلی؛ هر عضو ۵٬۰۰۰ تومان. این مبلغ به‌صورت گردش جدید ثبت شده است.',
+        'receipt_ref': '',
+        'created_at': nowIso,
+      });
+      await tx.insert('petty_cash_transactions', {
+        'fund_id': fundId,
+        'type': 'out',
+        'amount': _openingPettyCashExpense,
+        'date': nowIso,
+        'source': 'هزینه‌های صندوق',
+        'title': 'هزینه‌های ثبت‌شده پیش از ورود اطلاعات',
+        'note': 'کسر ۲۸٬۰۰۰ تومان هزینه از حق عضویت‌های تازه ثبت‌شده؛ مانده قدیمی دخل‌وخرج وارد نشده است.',
+        'receipt_ref': '',
+        'created_at': nowIso,
+      });
 
       await tx.insert('fund_control_settings', {
         'fund_id': fundId,
