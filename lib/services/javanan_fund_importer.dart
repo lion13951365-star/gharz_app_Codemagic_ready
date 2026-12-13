@@ -70,7 +70,7 @@ class JavananFundImporter {
         'share_amount': 0,
         'membership_entry_fee_enabled': 1,
         'membership_entry_fee_amount': entryFee,
-        'petty_cash_in_bank_balance': 0,
+        'petty_cash_in_bank_balance': 1,
       });
 
       final batchId = await tx.insert('import_batches', {
