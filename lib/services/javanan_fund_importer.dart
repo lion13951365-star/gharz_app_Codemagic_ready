@@ -260,7 +260,7 @@ class JavananFundImporter {
               'member_id': memberId,
               'principal': principal,
               'issued_at': issuedAt.toIso8601String(),
-              'installment_count': 20,
+              'installment_count': 25,
               'interval_months': 1,
               'note': 'وام فعال اضافی از اکسل • $label',
               'status': 'active',
