@@ -225,6 +225,33 @@ Future<int> addAuxiliaryFund(int fundId,String name,{int openingBalance=0})async
 Future<void> updateAuxiliaryFund(int id,{required String name,required int openingBalance})async{if(name.trim().isEmpty)throw ArgumentError('نام صندوق را وارد کنید.');final d=await database;await d.update('auxiliary_funds',{'name':name.trim(),'opening_balance':openingBalance},where:'id=?',whereArgs:[id]);}
 Future<void> archiveAuxiliaryFund(int id)async{final d=await database;final rows=await d.query('auxiliary_funds',where:'id=?',whereArgs:[id]);if(rows.isEmpty)return;await d.update('auxiliary_funds',{'active':0},where:'id=?',whereArgs:[id]);}
 Future<List<Map<String,Object?>>> auxiliaryFundLedger(int id)async{final d=await database;return d.rawQuery("SELECT id,fund_id,auxiliary_fund_id,type,amount,date,date issued_at_raw,amount remaining,'[]' schedule_json,note,created_at,NULL principal,NULL borrower_name,NULL guarantor_name,NULL record_kind,NULL source_sheet FROM auxiliary_fund_transactions WHERE auxiliary_fund_id=? UNION ALL SELECT id,fund_id,auxiliary_fund_id,'legacy_loan' type,COALESCE(remaining,0) amount,issued_at_raw date,issued_at_raw,COALESCE(remaining,0),schedule_json,borrower_name note,'' created_at,principal,borrower_name,guarantor_name,record_kind,source_sheet FROM legacy_loan_records WHERE auxiliary_fund_id=? ORDER BY date DESC,id DESC",[id,id]);}
+Future<bool> repairAhmadrezaHusseinzadehLoans(int fundId)async{
+ final d=await database;
+ // فقط دو رکورد هم‌نامِ همین صندوق را بررسی می‌کنیم؛ در صورت هرگونه ابهام هیچ تغییری انجام نمی‌شود.
+ final rows=await d.rawQuery("""
+  SELECT l.id,l.principal,l.remaining,l.record_kind,l.source_sheet
+  FROM legacy_loan_records l
+  JOIN auxiliary_funds af ON af.id=l.auxiliary_fund_id
+  WHERE l.fund_id=?
+    AND l.member_id IS NULL
+    AND replace(replace(trim(COALESCE(l.borrower_name,'')),'‌',''),' ','')='احمدرضاحسینزاده'
+    AND replace(trim(COALESCE(af.name,'')),' ','') LIKE '%حسین%'
+  ORDER BY l.id
+ """,[fundId]);
+ if(rows.length!=2)return false;
+ final zeroRows=rows.where((r)=>(r['principal'] as num?)?.toInt()==0).toList();
+ final tenMillionRows=rows.where((r)=>(r['principal'] as num?)?.toInt()==10000000).toList();
+ if(zeroRows.length!=1||tenMillionRows.length!=1)return false;
+ final zeroId=(zeroRows.single['id'] as num).toInt();
+ final settled=tenMillionRows.single;
+ final settledId=(settled['id'] as num).toInt();
+ // انتقال به فهرست تسویه‌شده فقط وقتی مجاز است که مانده واقعاً صفر باشد؛
+ // هیچ پرداخت بانکی ساختگی برای صفر کردن مانده ایجاد نمی‌کنیم.
+ if(((settled['remaining'] as num?)?.toInt()??0)!=0)return false;
+ await deleteManagedLegacyLoan(zeroId);
+ await setAuxiliaryLoanSettled(settledId,settled:true);
+ return true;
+}
 Future<void> setAuxiliaryLoanSettled(int id,{required bool settled})async{final d=await database;await d.transaction((tx)async{final rows=await tx.query('legacy_loan_records',where:'id=? AND auxiliary_fund_id IS NOT NULL AND member_id IS NULL',whereArgs:[id],limit:1);if(rows.isEmpty)throw StateError('وام صندوق متفرقه پیدا نشد.');final loan=rows.first;final remaining=(loan['remaining'] as num?)?.toInt()??0;if(settled&&remaining!=0)throw StateError('برای انتقال به وام‌های تسویه‌شده، ابتدا مانده وام باید صفر شود.');final kind=(loan['record_kind'] as String?)??'miscellaneous';final auxiliaryId=(loan['auxiliary_fund_id'] as num?)?.toInt();final auxiliaryRows=auxiliaryId==null?const <Map<String,Object?>>[]:await tx.query('auxiliary_funds',columns:['name'],where:'id=? AND fund_id=?',whereArgs:[auxiliaryId,loan['fund_id']],limit:1);final auxiliaryName=auxiliaryRows.isEmpty?'':(auxiliaryRows.first['name'] as String? ?? '');final isHusseinzadeh=auxiliaryName.contains('حسین');final nextKind=settled?'auxiliary_settled':(kind=='auxiliary_settled'?(isHusseinzadeh?'husseinzadeh':'miscellaneous'):kind);await tx.update('legacy_loan_records',{'record_kind':nextKind},where:'id=?',whereArgs:[id]);await tx.insert('audit_log',{'entity':'auxiliary_loan','entity_id':id,'action':settled?'move_to_settled':'move_to_active','details':'record_kind:$kind->$nextKind','created_at':DateTime.now().toIso8601String()});});}
 Future<Map<String,int>> auxiliaryFundBalance(int id)async{
  final d=await database;
