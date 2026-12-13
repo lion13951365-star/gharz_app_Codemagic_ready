@@ -134,7 +134,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
           const PopupMenuItem(value:'delete',child:Text('حذف کامل وام')),
         ],
       ),
-      onTap:()=>editAuxiliaryLoan(r),
+      onTap:settled?null:()=>editAuxiliaryLoan(r),
     );
   }
   Widget auxiliaryTransactionTile(Map<String,Object?> r,int auxiliaryFundId){
@@ -144,15 +144,24 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final parsed=DateTime.tryParse(rawDate);
     final amount=(r['amount'] as num?)?.toInt()??0;
     final isLoanEntry=type=='loan_given'||type=='loan_payment';
+    final isCapital=type=='capital_in'||type=='capital_out';
+    final label={
+      'loan_given':'پرداخت وام','loan_payment':'بازپرداخت وام',
+      'legacy_loan_payment':'بازپرداخت وام قدیمی','capital_in':'افزایش سرمایه',
+      'capital_out':'برداشت سرمایه','income':'دریافت','expense':'هزینه',
+    }[type]??type;
     return ListTile(
       dense:true,
-      leading:Icon(type=='loan_payment'?Icons.payments_outlined:Icons.receipt_long),
-      title:Text(type=='loan_payment'?'بازپرداخت وام':'پرداخت وام'),
+      leading:Icon(type=='loan_payment'?Icons.payments_outlined:type=='capital_in'?Icons.add_circle_outline:type=='capital_out'?Icons.remove_circle_outline:Icons.receipt_long),
+      title:Text(label),
       subtitle:Text('${parsed==null?rawDate:jalali(parsed)} • ${note.isEmpty?'بدون توضیح':note}'),
       trailing:isLoanEntry?PopupMenuButton<String>(
         onSelected:(v){if(v=='delete')deleteAuxiliaryEntry(r,auxiliaryFundId);},
         itemBuilder:(_)=>const [PopupMenuItem(value:'delete',child:Text('حذف این ثبت وام'))],
-      ):Text(money(amount,currency)),
+      ):isCapital?PopupMenuButton<String>(
+        onSelected:(v){if(v=='delete')deleteAuxiliaryCapitalEntry(r,auxiliaryFundId);},
+        itemBuilder:(_)=>const [PopupMenuItem(value:'delete',child:Text('حذف ثبت سرمایه'))],
+      ):Text('${{'expense','loan_given'}.contains(type)?'-':''}${money(amount,currency)}'),
     );
   }
   Future<void> moveAuxiliaryLoan(Map<String,Object?> loan,{required bool settled})async{
