@@ -1148,7 +1148,7 @@ Future<void> settleLegacyLoan(int id,DateTime date,{int? accountId})async{
   final remaining=(loan['remaining'] as num?)?.toInt()??0;
   final memberId=(loan['member_id'] as num?)?.toInt();
   final updates=<String,Object?>{'remaining':0};
-  if(memberId!=null)updates['record_kind']='legacy_settled';
+  if(memberId!=null||loan['auxiliary_fund_id']==null)updates['record_kind']='legacy_settled';else updates['record_kind']='auxiliary_settled';
   // فقط در تسویه دارای مانده، اقساط پرداخت‌شده و تراکنش بازپرداخت ثبت می‌شوند.
   // اگر مانده از قبل صفر است، صرفاً وضعیت رکورد عوض می‌شود.
   if(remaining>0){
