@@ -1224,6 +1224,17 @@ Future<void> deleteManagedLegacyLoan(int id)async{
   final rows=await tx.query('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id],limit:1);
   if(rows.isEmpty)return;
   final loan=rows.first;
+  final isHistoricalAuxiliary=((loan['source_sheet'] as String?)??'').startsWith('سابقه صندوق متفرقه:');
+  if(isHistoricalAuxiliary){
+   final auxiliaryLinked=await tx.query('auxiliary_fund_transactions',where:'legacy_loan_id=?',whereArgs:[id]);
+   for(final row in auxiliaryLinked){await tx.insert('audit_log',{'entity':'auxiliary_transaction','entity_id':row['id'],'action':'detach_from_deleted_historical_loan','details':'loan:$id; bank receipt retained','created_at':DateTime.now().toIso8601String()});}
+   // Historical loan entries did not create an original bank disbursement.
+   // Keep real repayments in the main bank ledger so deleting the loan does not alter cash.
+   await tx.delete('auxiliary_fund_transactions',where:'legacy_loan_id=?',whereArgs:[id]);
+   await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':id,'action':'delete_historical_auxiliary','details':'borrower:${loan['borrower_name']} • principal:${loan['principal']} • remaining:${loan['remaining']}','created_at':DateTime.now().toIso8601String()});
+   await tx.delete('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id]);
+   return;
+  }
   final linked=await tx.query('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan%:$id%','auxiliary-legacy-loan:$id:%']);
   final auxiliaryLinked=await tx.query('auxiliary_fund_transactions',where:'legacy_loan_id=?',whereArgs:[id]);
   for(final row in auxiliaryLinked){await tx.insert('audit_log',{'entity':'auxiliary_transaction','entity_id':row['id'],'action':'delete_with_legacy_loan','details':'loan:$id','created_at':DateTime.now().toIso8601String()});}
