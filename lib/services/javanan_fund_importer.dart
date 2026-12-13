@@ -245,8 +245,13 @@ class JavananFundImporter {
         for (final extra in additionalLoans.where((x) =>
             x['member']?.toString() == name && x['sheet']?.toString() == sheet)) {
           extraLoanRow++;
-          final principalValue = extra['principal'];
           final remaining = _int(extra['remaining']);
+          final rawPrincipal = extra['principal'];
+          // طبق تأیید کاربر، اصل وام اعظم ثانی ۲۵ میلیون تومان است؛
+          // در فایل اکسل خانه اصل وام خالی بوده و فقط مانده ۱۳٫۲ میلیون درج شده است.
+          final principalValue = rawPrincipal is num
+              ? rawPrincipal
+              : (name == 'اعظم ثانی' && remaining == 13200000 ? 25000000 : null);
           final label = (extra['label'] ?? 'وام فعال').toString();
           if (principalValue is num && principalValue.toInt() > 0) {
             final principal = principalValue.toInt();
@@ -310,7 +315,7 @@ class JavananFundImporter {
               });
             }
           } else {
-            // اصل این وام در اکسل خالی است؛ فقط مانده واقعی و برنامه ۲۵ قسطی ثبت می‌شود.
+            // اگر اصل وام در اکسل مشخص نباشد، فقط مانده واقعی به‌صورت سابقه ثبت می‌شود.
             final schedule = _buildLegacySchedule(remaining, 0, 25, now);
             await tx.insert('legacy_loan_records', {
               'fund_id': fundId,
