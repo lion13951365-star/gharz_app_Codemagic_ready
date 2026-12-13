@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 
 class FundSettingsScreen extends StatefulWidget {
   final int fundId;
@@ -49,7 +50,7 @@ class _FundSettingsScreenState extends State<FundSettingsScreen> {
       appBar: AppBar(title: const Text('تنظیمات صندوق')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(controller: share, inputFormatters:[ThousandsSeparatorInputFormatter()], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'مبلغ سهم ماهانه اعضا')),
-        ListTile(contentPadding: EdgeInsets.zero,title: const Text('تاریخ شروع اجرای مبلغ جدید'),subtitle: Text(jalali(shareEffectiveFrom)),trailing: const Icon(Icons.calendar_month),onTap: () async { final picked = await showDatePicker(context: context, initialDate: shareEffectiveFrom, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setState(() => shareEffectiveFrom = picked); }),
+        ListTile(contentPadding: EdgeInsets.zero,title: const Text('تاریخ شروع اجرای مبلغ جدید'),subtitle: Text(jalali(shareEffectiveFrom)),trailing: const Icon(Icons.calendar_month),onTap: () async { final picked = await showJalaliDatePicker(context: context, initialDate: shareEffectiveFrom, firstDate: DateTime(2000), lastDate: DateTime(2100)); if (picked != null) setState(() => shareEffectiveFrom = picked); }),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(
           value: period,
