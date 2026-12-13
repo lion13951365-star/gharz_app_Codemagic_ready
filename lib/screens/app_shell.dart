@@ -170,12 +170,26 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
                   future:AppDatabase.instance.auxiliaryFundBalance((aux['id'] as num).toInt()),
                   builder:(context,balanceSnapshot){
                     final balance=balanceSnapshot.data??const <String,int>{};
-                    return ListTile(
-                      leading:const Icon(Icons.account_balance_wallet_outlined),
-                      title:Text('مانده وام ${aux['name']}',style:const TextStyle(fontWeight:FontWeight.bold)),
-                      subtitle:Text(money(balance['loanOutstanding']??0,currency)),
-                      trailing:const Icon(Icons.chevron_left),
-                      onTap:()=>openMisc(initialTab:1,auxiliaryFundId:(aux['id'] as num).toInt()),
+                    return Card(
+                      margin:EdgeInsets.zero,
+                      child:InkWell(
+                        borderRadius:BorderRadius.circular(12),
+                        onTap:()=>openMisc(initialTab:1,auxiliaryFundId:(aux['id'] as num).toInt()),
+                        child:Padding(
+                          padding:const EdgeInsets.symmetric(horizontal:10,vertical:9),
+                          child:Column(
+                            crossAxisAlignment:CrossAxisAlignment.start,
+                            mainAxisAlignment:MainAxisAlignment.center,
+                            children:[
+                              const Text('مانده وام',style:TextStyle(fontSize:11,color:Colors.grey)),
+                              const SizedBox(height:3),
+                              Text((aux['name']??'صندوق متفرقه').toString(),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700,height:1.2)),
+                              const SizedBox(height:5),
+                              Text(money(balance['loanOutstanding']??0,currency),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:14,fontWeight:FontWeight.bold)),
+                            ],
+                          ),
+                        ),
+                      ),
                     );
                   },
                 )).toList())));
