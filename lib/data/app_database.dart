@@ -1295,7 +1295,7 @@ Future<Map<String,int>> fundPettyCashFromShares(int fundId,int amountPerMember,D
   final total=amountPerMember*eligible.length;
   for(final member in eligible){
    final memberId=(member['id'] as num).toInt();
-   final transactionId=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'share_out','amount':amountPerMember,'date':date.toIso8601String(),'period':batch,'method':'انتقال به تنخواه','note':'تأمین تنخواه از محل سهم اعضا','account_id':accountId,'created_at':DateTime.now().toIso8601String()});
+   final transactionId=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'share_out','amount':amountPerMember,'date':date.toIso8601String(),'period':batch,'method':'انتقال به تنخواه','note':'تأمین تنخواه از محل سهم اعضا','account_id':resolvedAccountId,'created_at':DateTime.now().toIso8601String()});
    await tx.insert('audit_log',{'entity':'transaction','entity_id':transactionId,'action':'petty_cash_share_deduction','details':'member:$memberId • amount:$amountPerMember • batch:$batch','created_at':DateTime.now().toIso8601String()});
   }
   await tx.insert('petty_cash_transactions',{'fund_id':fundId,'type':'in','amount':total,'date':date.toIso8601String(),'source':'سهم اعضا','title':'تأمین تنخواه از محل سهم اعضا','note':'کسر از سهم ${eligible.length} عضو؛ مبلغ هر عضو: $amountPerMember؛ افراد با سهم ناکافی: $skipped','receipt_ref':'','account_id':null,'created_at':DateTime.now().toIso8601String()});
