@@ -591,8 +591,20 @@ class _LoansScreenState extends State<LoansScreen>{
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف کامل وام'),content:Text('وام شماره ${loan['id']} و تمام اقساط و تراکنش‌های وابسته حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف و اصلاح حساب'))]));
     if(ok==true){try{await AppDatabase.instance.deleteLoanRecord(source:'standard',id:loan['id'] as int);if(mounted)_refresh();widget.onChanged();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
   }
+  Future<int?> _chooseAccountId()async{
+    var rows=await AppDatabase.instance.accounts(widget.fundId);
+    if(rows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);rows=await AppDatabase.instance.accounts(widget.fundId);}
+    if(!mounted||rows.isEmpty)return null;
+    var selected=rows.first['id'] as int;
+    return showDialog<int>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(
+      title:const Text('انتخاب حساب صندوق'),
+      content:DropdownButtonFormField<int>(value:selected,decoration:const InputDecoration(labelText:'حساب مورد استفاده'),items:rows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setS(()=>selected=v??selected)),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,selected),child:const Text('تأیید'))],
+    )));
+  }
   Future<void> settleCurrentLoan(Map<String,Object?> loan)async{
     final remaining=(loan['remaining'] as num?)?.toInt()??0;
+    final accountId=remaining>0?await _chooseAccountId():null;if(remaining>0&&accountId==null)return;
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:const Text('تسویه کامل وام'),
       content:Text(remaining>0
@@ -601,12 +613,13 @@ class _LoansScreenState extends State<LoansScreen>{
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))],
     ));
     if(ok==true){try{
-      await AppDatabase.instance.settleLoanRecord(source:'standard',id:loan['id'] as int,date:DateTime.now());
+      await AppDatabase.instance.settleLoanRecord(source:'standard',id:loan['id'] as int,date:DateTime.now(),accountId:accountId);
       if(mounted)_refresh();widget.onChanged();
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
   }
   Future<void> settleLegacy(Map<String,Object?> loan)async{
     final remaining=(loan['remaining'] as num?)?.toInt()??0;
+    final accountId=remaining>0?await _chooseAccountId():null;if(remaining>0&&accountId==null)return;
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:const Text('تسویه کامل وام'),
       content:Text(remaining>0
@@ -615,11 +628,11 @@ class _LoansScreenState extends State<LoansScreen>{
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))],
     ));
     if(ok==true){try{
-      await AppDatabase.instance.settleLoanRecord(source:loan['auxiliary_fund_id']!=null?'auxiliary_legacy':(loan['member_id']!=null?'member_legacy':'managed_legacy'),id:loan['id'] as int,date:DateTime.now());
+      await AppDatabase.instance.settleLoanRecord(source:loan['auxiliary_fund_id']!=null?'auxiliary_legacy':(loan['member_id']!=null?'member_legacy':'managed_legacy'),id:loan['id'] as int,date:DateTime.now(),accountId:accountId);
       if(mounted)_refresh();widget.onChanged();
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
   }
-  Future<void> deleteManaged(Map<String,Object?> l)async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف وام'),content:Text('«${l['borrower_name']}» حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));if(ok==true){await AppDatabase.instance.deleteLoanRecord(source:l['auxiliary_fund_id']!=null?'auxiliary_legacy':(l['member_id']!=null?'member_legacy':'managed_legacy'),id:l['id'] as int);if(mounted)_refresh();widget.onChanged();}}
+  Future<void> deleteManaged(Map<String,Object?> l)async{final source=l['auxiliary_fund_id']!=null?'auxiliary_legacy':(l['member_id']!=null?'member_legacy':'managed_legacy');final remaining=(l['remaining'] as num?)?.toInt()??0;final accountId=remaining>0&&source!='member_legacy'?await _chooseAccountId():null;if(remaining>0&&source!='member_legacy'&&accountId==null)return;final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('حذف وام'),content:Text('«${l['borrower_name']}» حذف شود؟'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حذف'))]));if(ok==true){await AppDatabase.instance.deleteLoanRecord(source:source,id:l['id'] as int,accountId:accountId);if(mounted)_refresh();widget.onChanged();}}
 
   Future<void> assessMember() async {
     final members = await AppDatabase.instance.members(widget.fundId);
