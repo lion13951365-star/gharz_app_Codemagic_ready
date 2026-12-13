@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 import '../widgets/payment_history_editor.dart';
 
 class MiscellaneousFundsScreen extends StatefulWidget {
@@ -111,8 +112,8 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final amount=(r['amount'] as num?)?.toInt()??0;
     final principal=(r['principal'] as num?)?.toInt()??0;
     final name=(r['borrower_name']??r['note']??'وام‌گیرنده').toString();
-    final rawDate=(r['date'] as String?)??'';
-    final parsed=DateTime.tryParse(rawDate);
+    final rawDate=(r['issued_at_raw']??r['date']??'').toString();
+    final parsed=parseLegacyDate(rawDate);
     return ListTile(
       dense:true,
       leading:Icon(settled?Icons.verified_outlined:Icons.person_outline,color:settled?Colors.green:null),
@@ -123,18 +124,72 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
           if(v=='pay')payAuxiliaryLoan(r);
           if(v=='edit')editAuxiliaryLoan(r);
           if(v=='delete')deleteAuxiliaryLoan(r);
-          if(v=='settle')moveAuxiliaryLoan(r,settled:true);
           if(v=='activate')moveAuxiliaryLoan(r,settled:false);
         },
         itemBuilder:(_)=>[
-          if(!settled)const PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),
+          if(!settled&&amount>0)const PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),
           if(!settled)const PopupMenuItem(value:'edit',child:Text('ویرایش وام')),
-          if(!settled&&amount==0)const PopupMenuItem(value:'settle',child:Text('انتقال به وام‌های تسویه‌شده غیراعضا')),
           if(settled)const PopupMenuItem(value:'activate',child:Text('بازگرداندن به وام‌های فعال')),
           const PopupMenuItem(value:'delete',child:Text('حذف کامل وام')),
         ],
       ),
-      onTap:settled?null:()=>editAuxiliaryLoan(r),
+      onTap:()=>showAuxiliaryLoanSchedule(r),
+    );
+  }
+  Future<void> showAuxiliaryLoanSchedule(Map<String,Object?> loan)async{
+    List<dynamic> schedule=[];
+    try{schedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List<dynamic>;}catch(_){}
+    int number(dynamic value){
+      if(value is num)return value.toInt();
+      var raw=(value??'').toString();
+      const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
+      for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
+      return int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''))??0;
+    }
+    final remaining=(loan['remaining'] as num?)?.toInt()??(loan['amount'] as num?)?.toInt()??0;
+    final settled=(loan['record_kind']=='auxiliary_settled')||remaining==0;
+    await showModalBottomSheet<void>(
+      context:context,isScrollControlled:true,showDragHandle:true,
+      builder:(c)=>SizedBox(
+        height:MediaQuery.of(c).size.height*.78,
+        child:Padding(
+          padding:EdgeInsets.fromLTRB(16,8,16,MediaQuery.of(c).viewInsets.bottom+16),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            Text('اقساط وام ${loan['borrower_name']??''}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
+            Text('اصل وام: ${money((loan['principal'] as num?)?.toInt()??0,currency)}  •  مانده: ${money(remaining,currency)}'),
+            const Divider(),
+            if(schedule.isEmpty)const Expanded(child:Center(child:Text('برای این وام برنامه اقساط ثبت نشده است.')))
+            else Expanded(child:ListView.separated(
+              itemCount:schedule.length,
+              separatorBuilder:(_,__)=>const Divider(height:1),
+              itemBuilder:(context,index){
+                final item=schedule[index] is Map?Map<String,dynamic>.from(schedule[index] as Map):<String,dynamic>{};
+                final factor=item['unit']=='toman'?1:1000;
+                final full=number(item['amount'])*factor;
+                final paid=(item['paid_amount'] as num?)?.toInt()??(item['paid']==null?0:full);
+                final open=(full-paid).clamp(0,full).toInt();
+                final due=DateTime.tryParse((item['due']??'').toString());
+                final status=open==0?'پرداخت‌شده':paid>0?'پرداخت بخشی':'پرداخت‌نشده';
+                return ListTile(
+                  dense:true,
+                  leading:CircleAvatar(radius:16,child:Text('${index+1}')),
+                  title:Text('قسط ${index+1} • ${due==null?'تاریخ نامشخص':jalali(due)}'),
+                  subtitle:Text('مبلغ: ${money(full,currency)} • پرداختی: ${money(paid,currency)}'),
+                  trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
+                    Text(money(open,currency),style:TextStyle(fontWeight:FontWeight.bold,color:open==0?Colors.green:null)),
+                    Text(status,style:TextStyle(fontSize:11,color:open==0?Colors.green:Theme.of(context).colorScheme.onSurfaceVariant)),
+                  ]),
+                );
+              },
+            )),
+            if(!settled&&remaining>0)FilledButton.icon(
+              onPressed:(){Navigator.pop(c);payAuxiliaryLoan(loan);},
+              icon:const Icon(Icons.payments_outlined),label:const Text('ثبت بازپرداخت قسط'),
+            ),
+            Align(alignment:Alignment.centerRight,child:TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))),
+          ]),
+        ),
+      ),
     );
   }
   Widget auxiliaryTransactionTile(Map<String,Object?> r,int auxiliaryFundId){
@@ -237,7 +292,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                   children:activeLoans.isEmpty?[const ListTile(title:Text('وام فعالی وجود ندارد.'))]:activeLoans.map((r)=>auxiliaryLoanTile(r,settled:false)).toList(),
                 ),
                 ExpansionTile(
-                  title:Text('وام‌های تسویه‌شده غیراعضا (${settledLoans.length})'),
+                  title:Text('وام‌های تسویه‌شده (${settledLoans.length})'),
                   children:settledLoans.isEmpty?[const ListTile(title:Text('وام تسویه‌شده‌ای منتقل نشده است.'))]:settledLoans.map((r)=>auxiliaryLoanTile(r,settled:true)).toList(),
                 ),
                 if(transactions.isNotEmpty)ExpansionTile(
@@ -412,7 +467,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
-        TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1300,1,1),lastDate:DateTime(2100,12,29),initialDatePickerMode:DatePickerMode.year);if(picked!=null)setDialogState(() { loanDate=picked; date.text=jalali(picked); });},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت وام: ${date.text}')),
+        TextField(controller:date,readOnly:true,decoration:const InputDecoration(labelText:'تاریخ دریافت وام (شمسی)',suffixIcon:Icon(Icons.calendar_month)),onTap:()async{final picked=await showJalaliDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1921,3,21),lastDate:DateTime(2100,12,31));if(picked!=null){loanDate=picked;date.text=jalali(picked);}}),
         TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
         const SizedBox(height:8),
@@ -442,7 +497,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
             'fund_id':widget.fundId,'member_id':null,'borrower_name':name.text.trim(),'guarantor_name':note.text.trim(),
             'loan_label':'وام ${f['name']}','principal':p,'remaining':rem,'issued_at_raw':date.text.trim(),
             'source_sheet':'${historical?'سابقه صندوق متفرقه: ':'صندوق متفرقه: '}${f['name']}','source_row':DateTime.now().microsecondsSinceEpoch,
-            'record_kind':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,installmentCount,remaining:rem)),'auxiliary_fund_id':f['id'],
+            'record_kind':rem==0?'auxiliary_settled':'miscellaneous','schedule_json':jsonEncode(monthlySchedule(p,date.text,installmentCount,remaining:rem)),'auxiliary_fund_id':f['id'],
           });
           if(!historical&&rem>0){
             final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[widget.fundId],orderBy:'is_default DESC,id',limit:1);
@@ -463,15 +518,15 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     var loanDate=parseLegacyDate(date.text)??DateTime.now();
     final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');
     List<dynamic> existingSchedule=[];try{existingSchedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;}catch(_){}
-    final count=TextEditingController(text:'10');
+    final count=TextEditingController(text:existingSchedule.isEmpty?'10':existingSchedule.length.toString());
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:const Text('ویرایش وام متفرقه'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
-        TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1300,1,1),lastDate:DateTime(2100,12,29),initialDatePickerMode:DatePickerMode.year);if(picked!=null){setState(() { loanDate=picked; date.text=jalali(picked); });}},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت وام: ${date.text}')),
-        TextField(controller:count,readOnly:true,decoration:const InputDecoration(labelText:'تعداد اقساط ثابت: ۱۰')),
+        TextField(controller:date,readOnly:true,decoration:const InputDecoration(labelText:'تاریخ دریافت وام (شمسی)',suffixIcon:Icon(Icons.calendar_month)),onTap:()async{final picked=await showJalaliDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1921,3,21),lastDate:DateTime(2100,12,31));if(picked!=null){loanDate=picked;date.text=jalali(picked);}}),
+        TextField(controller:count,readOnly:true,decoration:const InputDecoration(labelText:'تعداد اقساط')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))],
