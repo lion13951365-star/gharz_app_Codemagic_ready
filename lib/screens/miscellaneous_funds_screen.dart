@@ -192,7 +192,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
       catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('حذف انجام نشد: $error')));}
     }
   }
-  Widget allAuxiliaryLoansTab()=>FutureBuilder<List<Map<String,Object?>>(
+  Widget allAuxiliaryLoansTab()=>FutureBuilder<List<Map<String,Object?>>>(
     key:ValueKey('all-aux-loans-$revision'),
     future:AppDatabase.instance.auxiliaryFunds(widget.fundId,includeInactive:true),
     builder:(context,s){
