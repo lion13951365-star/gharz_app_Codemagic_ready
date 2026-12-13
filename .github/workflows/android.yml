@@ -111,6 +111,7 @@ jobs:
           assert "static const _openingPettyCashExpense = 28000;" in importer
           assert "'petty_cash_in_bank_balance': 0" in importer
           assert "_buildInstallments(principal, remaining, _int(loan['arrears']), 25, now)" in importer
+          assert importer.count("'installment_count': 25") == 2, 'Member loan installment count mismatch'
           assert "_buildLegacySchedule(remaining, _int(loan['arrears']), 15, now)" in importer
           print('Jawanan data validated: 128 members, 10 groups, 83 settled loans, 57 active member debts, 10 non-member loans, and exact bank/cash totals.')
           PY
