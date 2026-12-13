@@ -404,6 +404,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   }
   Future<void> addAuxiliaryLoan(Map<String,Object?> f)async{
     final name=TextEditingController(),principal=TextEditingController(),remaining=TextEditingController(),date=TextEditingController(text:jalali(DateTime.now())),note=TextEditingController(),count=TextEditingController(text:'10');
+    var loanDate=parseLegacyDate(date.text)??DateTime.now();
     bool historical=true;
     final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setDialogState)=>AlertDialog(
       title:Text('ثبت وام در ${f['name']}'),
@@ -411,7 +412,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
-        TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ دریافت وام')),
+        TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1300,1,1),lastDate:DateTime(2100,12,29),initialDatePickerMode:DatePickerMode.year);if(picked!=null)setDialogState(()=>{loanDate=picked;date.text=jalali(picked);});},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت وام: ${date.text}')),
         TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'تعداد اقساط')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
         const SizedBox(height:8),
@@ -459,6 +460,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final principal=TextEditingController(text:((loan['principal'] as num?)?.toInt()??0).toString());
     final remaining=TextEditingController(text:((loan['remaining'] as num?)?.toInt()??0).toString());
     final date=TextEditingController(text:(loan['issued_at_raw'] as String?)??'');
+    var loanDate=parseLegacyDate(date.text)??DateTime.now();
     final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');
     List<dynamic> existingSchedule=[];try{existingSchedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;}catch(_){}
     final count=TextEditingController(text:'10');
@@ -468,7 +470,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
-        TextField(controller:date,decoration:const InputDecoration(labelText:'تاریخ پرداخت')),
+        TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1300,1,1),lastDate:DateTime(2100,12,29),initialDatePickerMode:DatePickerMode.year);if(picked!=null){loanDate=picked;date.text=jalali(picked);}},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت وام: ${date.text}')),
         TextField(controller:count,readOnly:true,decoration:const InputDecoration(labelText:'تعداد اقساط ثابت: ۱۰')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
       ])),
