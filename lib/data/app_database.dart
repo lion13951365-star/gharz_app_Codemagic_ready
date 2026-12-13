@@ -803,6 +803,7 @@ Future<void> settleLoanRecord({required String source,required int id,DateTime? 
   if(rows.isEmpty)throw StateError('وام صندوق متفرقه پیدا نشد.');
   final remaining=(rows.first['remaining'] as num?)?.toInt()??0;
   if(remaining>0)await payAuxiliaryLegacyLoan(id,remaining,when);
+  await setAuxiliaryLoanSettled(id,settled:true);
   return;
  }
  if(source=='member_legacy'||source=='managed_legacy'){await settleLegacyLoan(id,when,accountId:accountId);return;}
