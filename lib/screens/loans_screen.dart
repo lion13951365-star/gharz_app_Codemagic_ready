@@ -469,13 +469,14 @@ class _LoansScreenState extends State<LoansScreen>{
             final firstOpen=schedule.where((r)=>(r['paid_amount'] as int)<(r['amount'] as int)).toList();
             final suggested=firstOpen.isEmpty?remaining:(firstOpen.first['amount'] as int)-(firstOpen.first['paid_amount'] as int);
             return PaymentHistoryEditor(
+        fundId:widget.fundId,
               title:'سوابق و ثبت بازپرداخت',
               currency:widget.currency,
               suggestedAmount:suggested,
               history:snapshot.data??const [],
-              onSave:(amount,date)async{
+              onSave:(amount,date,accountId)async{
                 if(l['auxiliary_fund_id']!=null){
-                  await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date);
+                  await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
                 }else{
                   await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date);
                 }
