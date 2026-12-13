@@ -1012,7 +1012,7 @@ Future<List<Map<String,Object?>>> managedLegacyLoans(int fundId,String kind)asyn
  if(kind=='husseinzadeh') return d.query('legacy_loan_records',where:'fund_id=? AND record_kind=?',whereArgs:[fundId,kind],orderBy:'source_row');
  return d.rawQuery("SELECT * FROM legacy_loan_records WHERE fund_id=? AND member_id IS NULL AND ((record_kind='legacy' AND source_sheet LIKE 'شماره%') OR record_kind='miscellaneous') ORDER BY source_row",[fundId]);
 }
-Future<int> addManagedLegacyLoan({required int fundId,required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,required String kind,String scheduleJson='[]'})async{
+Future<int> addManagedLegacyLoan({required int fundId,required String borrowerName,required int principal,required int remaining,required String issuedAt,required String note,required String kind,String scheduleJson='[]',int? accountId})async{
  final d=await database;
  return d.transaction((tx)async{
   int? auxiliaryFundId;
@@ -1031,13 +1031,13 @@ Future<int> addManagedLegacyLoan({required int fundId,required String borrowerNa
   });
   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
-  final accountId=accounts.first['id'];
+  final resolvedAccountId=accountId??(accounts.first['id'] as int);
   final issueDate=parseLegacyDate(issuedAt)??DateTime.now();
   final createdAt=DateTime.now().toIso8601String();
-  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':'loan_given','amount':principal,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$loanId:disbursement','method':'پرداخت وام','note':'پرداخت اصل وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':'loan_given','amount':principal,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$loanId:disbursement','method':'پرداخت وام','note':'پرداخت اصل وام: ${borrowerName.trim()}','account_id':resolvedAccountId,'created_at':createdAt});
   final alreadyRepaid=principal-remaining;
   if(alreadyRepaid>0){
-   await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':'loan_payment','amount':alreadyRepaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$loanId:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی ثبت‌شده هنگام ورود وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
+   await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':'loan_payment','amount':alreadyRepaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$loanId:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی ثبت‌شده هنگام ورود وام: ${borrowerName.trim()}','account_id':resolvedAccountId,'created_at':createdAt});
   }
   await tx.insert('audit_log',{'entity':'legacy_loan','entity_id':loanId,'action':'create','details':'borrower:${borrowerName.trim()} • principal:$principal • remaining:$remaining','created_at':DateTime.now().toIso8601String()});
   return loanId;
