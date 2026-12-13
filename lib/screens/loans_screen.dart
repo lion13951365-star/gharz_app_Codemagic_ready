@@ -476,6 +476,7 @@ class _LoansScreenState extends State<LoansScreen>{
             return PaymentHistoryEditor(
               title:'سوابق و ثبت بازپرداخت',
               currency:widget.currency,
+              fundId:widget.fundId,
               suggestedAmount:suggested,
               history:snapshot.data??const [],
               onSave:(amount,date,accountId)async{
@@ -500,6 +501,8 @@ class _LoansScreenState extends State<LoansScreen>{
     ));
   }
   Future<void> managedDialog(String kind,{Map<String,Object?>? loan})async{
+    var accountRows=await AppDatabase.instance.accounts(widget.fundId);if(accountRows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accountRows=await AppDatabase.instance.accounts(widget.fundId);}
+    var selectedAccountId=(loan?['account_id'] as num?)?.toInt()??(accountRows.first['id'] as int);
     final List<dynamic> existingSchedule=(){try{return jsonDecode((loan?['schedule_json'] as String?)??'[]') as List<dynamic>;}catch(_){return <dynamic>[];}}();
     final initialPrincipal=(loan?['principal'] as num?)?.toInt();
     final n=TextEditingController(text:(loan?['borrower_name'] as String?)??(loan?['member_name'] as String?)??'');
@@ -519,6 +522,7 @@ class _LoansScreenState extends State<LoansScreen>{
         TextField(controller:d,readOnly:true,decoration:const InputDecoration(labelText:'تاریخ وام (شمسی)',suffixIcon:Icon(Icons.calendar_month)),onTap:()async{final picked=await showJalaliDatePicker(context:c,initialDate:issueDate,firstDate:DateTime(1921,3,21),lastDate:DateTime(2100,12,31));if(picked!=null)setDialogState((){issueDate=picked;d.text=jalali(picked);});}),
         TextField(controller:count,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'تعداد اقساط (پیش‌فرض ${kind=='husseinzadeh'?'۱۰':'۱۵'})')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
+        if(loan==null)DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب پرداخت وام'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setDialogState(()=>selectedAccountId=v??selectedAccountId)),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))],
     )));
@@ -542,7 +546,7 @@ class _LoansScreenState extends State<LoansScreen>{
             final paid=priorPaid>=amount?amount:priorPaid;priorPaid-=paid;
             schedule.add({'label':'قسط ${i+1}','amount':amount,'due':due.toIso8601String(),'paid':'','paid_amount':paid,'unit':'toman'});
           }
-          await AppDatabase.instance.addManagedLegacyLoan(fundId:widget.fundId,borrowerName:n.text,principal:a,remaining:b,issuedAt:d.text,note:note.text,kind:kind,scheduleJson:jsonEncode(schedule));
+          await AppDatabase.instance.addManagedLegacyLoan(fundId:widget.fundId,borrowerName:n.text,principal:a,remaining:b,issuedAt:d.text,note:note.text,kind:kind,scheduleJson:jsonEncode(schedule),accountId:selectedAccountId);
           if(mounted)_refresh();widget.onChanged();
         }
       }else{
