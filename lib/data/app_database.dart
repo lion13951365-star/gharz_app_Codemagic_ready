@@ -500,7 +500,7 @@ Future<Map<String,int>> exitMember(int fundId,int memberId,{DateTime? date,Strin
   final batch='member-exit:$memberId:${DateTime.now().microsecondsSinceEpoch}';
   Future<void> refund(String type,int amount,String label)async{
    if(amount<=0)return;
-   await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,'date':when,'period':batch,'method':'استرداد وجه انصراف','note':'استرداد $label هنگام انصراف عضو','account_id':accountId,'created_at':DateTime.now().toIso8601String()});
+   await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,'date':when,'period':batch,'method':'استرداد وجه انصراف','note':'استرداد $label هنگام انصراف عضو','account_id':resolvedAccountId,'created_at':DateTime.now().toIso8601String()});
   }
   await refund('share_out',share,'سهم');
   await refund('saving_out',saving,'پس‌انداز');
@@ -1277,7 +1277,7 @@ Future<List<Map<String,Object?>>> memberShareBalances(int fundId)async{
  final d=await database;
  return d.rawQuery("SELECT m.id,m.name,COALESCE(SUM(CASE WHEN t.type IN ('share','opening_share') THEN t.amount WHEN t.type='share_out' THEN -t.amount ELSE 0 END),0) share_balance FROM members m LEFT JOIN transactions t ON t.member_id=m.id AND t.fund_id=m.fund_id WHERE m.fund_id=? AND m.active=1 GROUP BY m.id,m.name ORDER BY m.name",[fundId]);
 }
-Future<Map<String,int>> fundPettyCashFromShares(int fundId,int amountPerMember,DateTime date)async{
+Future<Map<String,int>> fundPettyCashFromShares(int fundId,int amountPerMember,DateTime date,{int? accountId})async{
  if(amountPerMember<=0)throw ArgumentError('مبلغ هر عضو باید بیشتر از صفر باشد.');
  final d=await database;
  return d.transaction((tx)async{
@@ -1287,7 +1287,7 @@ Future<Map<String,int>> fundPettyCashFromShares(int fundId,int amountPerMember,D
   if(eligible.isEmpty)throw StateError('هیچ عضو فعالی سهم کافی برای این کسر ندارد.');
   final accountRows=await tx.query('fund_accounts',columns:['id'],where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
   if(accountRows.isEmpty)throw StateError('حساب فعال صندوق پیدا نشد.');
-  final accountId=accountRows.first['id'];
+  final resolvedAccountId=accountId??accountRows.first['id'] as int;
   final batch='petty-share-transfer:${DateTime.now().microsecondsSinceEpoch}';
   final total=amountPerMember*eligible.length;
   for(final member in eligible){
