@@ -161,7 +161,26 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
             stat('کل وام‌های پرداخت‌شده تا امروز',r['totalLoansIssued']??0,Icons.trending_up),
             stat('بدهی اعضا',r['memberDebt']??0,Icons.people_alt_outlined,onTap:showMemberDebtDetails),
             stat('مانده وام‌های متفرقه',r['ordinaryLoanDebt']??0,Icons.account_balance),
-            stat('مانده وام‌های صندوق حسین‌زاده',r['auxiliaryLoanOutstanding']??0,Icons.account_balance_wallet,onTap:()=>openMisc(initialTab:1)),
+            FutureBuilder<List<Map<String,Object?>>>(
+              future:AppDatabase.instance.auxiliaryFunds(fundId!,includeInactive:false),
+              builder:(context,auxSnapshot){
+                final auxiliary=auxSnapshot.data??const <Map<String,Object?>>[];
+                if(auxSnapshot.connectionState==ConnectionState.waiting||auxiliary.isEmpty)return const SizedBox.shrink();
+                return Card(child:Padding(padding:const EdgeInsets.all(8),child:Column(children:auxiliary.map((aux)=>FutureBuilder<Map<String,int>>(
+                  future:AppDatabase.instance.auxiliaryFundBalance((aux['id'] as num).toInt()),
+                  builder:(context,balanceSnapshot){
+                    final balance=balanceSnapshot.data??const <String,int>{};
+                    return ListTile(
+                      leading:const Icon(Icons.account_balance_wallet_outlined),
+                      title:Text('مانده وام ${aux['name']}',style:const TextStyle(fontWeight:FontWeight.bold)),
+                      subtitle:Text(money(balance['loanOutstanding']??0,currency)),
+                      trailing:const Icon(Icons.chevron_left),
+                      onTap:()=>openMisc(initialTab:1,auxiliaryFundId:(aux['id'] as num).toInt()),
+                    );
+                  },
+                )).toList())));
+              },
+            ),
           ],
         ),
       ],
