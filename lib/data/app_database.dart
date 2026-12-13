@@ -403,13 +403,13 @@ Future<int> addMiscellaneousLoan({required int fundId,required String lenderName
   return id;
  });
 }
-Future<void> updateMiscellaneousLoan({required int id,required String lenderName,required int principal,required DateTime receivedDate,String note=''})async{
+Future<void> updateMiscellaneousLoan({required int id,required String lenderName,required int principal,required DateTime receivedDate,String note='',int? accountId})async{
  if(lenderName.trim().isEmpty||principal<=0)throw ArgumentError('نام قرض‌دهنده و مبلغ معتبر الزامی است.');
  final d=await database;
  await d.transaction((tx)async{
   final paid=(await tx.rawQuery('SELECT COALESCE(SUM(amount),0) total FROM miscellaneous_loan_payments WHERE loan_id=?',[id])).first['total'] as num;
   if(principal<paid.toInt())throw StateError('اصل قرض نمی‌تواند از مجموع بازپرداخت‌های ثبت‌شده کمتر باشد.');
-  await tx.update('miscellaneous_loans',{'lender_name':lenderName.trim(),'principal':principal,'received_date':receivedDate.toIso8601String(),'note':note.trim()},where:'id=?',whereArgs:[id]);
+  await tx.update('miscellaneous_loans',{'lender_name':lenderName.trim(),'principal':principal,'received_date':receivedDate.toIso8601String(),'note':note.trim(),if(accountId!=null)'account_id':accountId},where:'id=?',whereArgs:[id]);
   await tx.insert('audit_log',{'entity':'misc_loan','entity_id':id,'action':'update','details':'ویرایش قرض: اصل '+principal.toString()+' • '+lenderName.trim(),'created_at':DateTime.now().toIso8601String()});
  });
 }
