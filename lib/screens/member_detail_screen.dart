@@ -402,13 +402,14 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         appBar:AppBar(title:const Text('سابقه و ثبت سهم ماهانه')),
         body:ListView(padding:const EdgeInsets.all(12),children:[
           PaymentHistoryEditor(
+        fundId:widget.fundId,
             title:'واریزی‌های سهم ماهانه',
             currency:widget.currency,
             suggestedAmount:suggested,
             history:history,
-            onSave:(amount,date)async{await AppDatabase.instance.addTransaction(
+            onSave:(amount,date,accountId)async{await AppDatabase.instance.addTransaction(
               fundId:widget.fundId,memberId:widget.memberId,type:'share',amount:amount,date:date,
-              note:'واریز سهم ماهانه',method:'ثبت از پرونده عضو',
+              note:'واریز سهم ماهانه',method:'ثبت از پرونده عضو',accountId:accountId,
             );},
             onDelete:(row)async{await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt());if(mounted)setState(()=>revision++);},
           ),
