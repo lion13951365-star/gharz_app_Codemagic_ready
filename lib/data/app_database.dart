@@ -245,11 +245,9 @@ Future<bool> repairAhmadrezaHusseinzadehLoans(int fundId)async{
  final zeroId=(zeroRows.single['id'] as num).toInt();
  final settled=tenMillionRows.single;
  final settledId=(settled['id'] as num).toInt();
- // انتقال به فهرست تسویه‌شده فقط وقتی مجاز است که مانده واقعاً صفر باشد؛
- // هیچ پرداخت بانکی ساختگی برای صفر کردن مانده ایجاد نمی‌کنیم.
- if(((settled['remaining'] as num?)?.toInt()??0)!=0)return false;
+ // تسویه از مسیر رسمی انجام می‌شود تا در صورت وجود مانده، بازپرداخت و گردش حساب نیز هماهنگ شود.
  await deleteManagedLegacyLoan(zeroId);
- await setAuxiliaryLoanSettled(settledId,settled:true);
+ await settleLoanRecord(source:'auxiliary_legacy',id:settledId,date:DateTime.now());
  return true;
 }
 Future<void> setAuxiliaryLoanSettled(int id,{required bool settled})async{final d=await database;await d.transaction((tx)async{final rows=await tx.query('legacy_loan_records',where:'id=? AND auxiliary_fund_id IS NOT NULL AND member_id IS NULL',whereArgs:[id],limit:1);if(rows.isEmpty)throw StateError('وام صندوق متفرقه پیدا نشد.');final loan=rows.first;final remaining=(loan['remaining'] as num?)?.toInt()??0;if(settled&&remaining!=0)throw StateError('برای انتقال به وام‌های تسویه‌شده، ابتدا مانده وام باید صفر شود.');final kind=(loan['record_kind'] as String?)??'miscellaneous';final auxiliaryId=(loan['auxiliary_fund_id'] as num?)?.toInt();final auxiliaryRows=auxiliaryId==null?const <Map<String,Object?>>[]:await tx.query('auxiliary_funds',columns:['name'],where:'id=? AND fund_id=?',whereArgs:[auxiliaryId,loan['fund_id']],limit:1);final auxiliaryName=auxiliaryRows.isEmpty?'':(auxiliaryRows.first['name'] as String? ?? '');final isHusseinzadeh=auxiliaryName.contains('حسین');final nextKind=settled?'auxiliary_settled':(kind=='auxiliary_settled'?(isHusseinzadeh?'husseinzadeh':'miscellaneous'):kind);await tx.update('legacy_loan_records',{'record_kind':nextKind},where:'id=?',whereArgs:[id]);await tx.insert('audit_log',{'entity':'auxiliary_loan','entity_id':id,'action':settled?'move_to_settled':'move_to_active','details':'record_kind:$kind->$nextKind','created_at':DateTime.now().toIso8601String()});});}
@@ -1081,7 +1079,7 @@ Future<void> updateManagedLegacyLoan(int id,{required String borrowerName,requir
    final repaid=(principal-remaining-actualPayments).clamp(0,principal).toInt();
    if(repaid>0)await tx.insert('transactions',{'fund_id':old['fund_id'],'member_id':null,'type':'loan_payment','amount':repaid,'date':issueDate.toIso8601String(),'period':'managed-legacy-loan:$id:opening-repayment','method':'ثبت مانده قبلی','note':'بازپرداخت‌های قبلی هنگام ثبت وام: ${borrowerName.trim()}','account_id':accountId,'created_at':createdAt});
   }else if(old['record_kind']=='legacy'&&(((old['source_sheet'] as String?)??'').replaceAll(' ','').startsWith('شماره4'))){
-   await tx.delete('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan%:$id%','auxiliary-legacy-loan:$id:%']);
+   await tx.delete('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan:$id:%','auxiliary-legacy-loan:$id:%']);
   }else{
    final delta=oldRemaining-remaining;
    if(delta!=0){
