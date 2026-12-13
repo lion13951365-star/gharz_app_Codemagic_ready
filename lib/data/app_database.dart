@@ -342,10 +342,9 @@ Future<void> payAuxiliaryLegacyLoan(int id,int amount,DateTime date,{int? accoun
    }
   }catch(_){}
   await tx.update('legacy_loan_records',{'remaining':remaining-amount,'schedule_json':scheduleJson,if(remaining-amount==0)'record_kind':'auxiliary_settled'},where:'id=?',whereArgs:[id]);
-  await tx.insert('auxiliary_fund_transactions',{'fund_id':loan['fund_id'],'auxiliary_fund_id':auxiliaryId,'legacy_loan_id':id,'type':'legacy_loan_payment','amount':amount,'date':date.toIso8601String(),'note':'بازپرداخت وام ${loan['borrower_name']??''}','account_id':accountId,'created_at':DateTime.now().toIso8601String()});
   final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[loan['fund_id']],orderBy:'is_default DESC,id',limit:1);if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
   final resolvedAccount=accountId??(accounts.first['id'] as int);
-  await tx.update('auxiliary_fund_transactions',{'account_id':resolvedAccount},where:'legacy_loan_id=? AND type=? AND date=?',whereArgs:[id,'legacy_loan_payment',date.toIso8601String()]);
+  await tx.insert('auxiliary_fund_transactions',{'fund_id':loan['fund_id'],'auxiliary_fund_id':auxiliaryId,'legacy_loan_id':id,'type':'legacy_loan_payment','amount':amount,'date':date.toIso8601String(),'note':'بازپرداخت وام ${loan['borrower_name']??''}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
   await tx.insert('transactions',{'fund_id':loan['fund_id'],'member_id':null,'type':'loan_payment','amount':amount,'date':date.toIso8601String(),'period':'auxiliary-legacy-loan:$id:payment:${DateTime.now().microsecondsSinceEpoch}','method':'بازپرداخت وام صندوق متفرقه','note':'بازپرداخت وام ${loan['borrower_name']??''}','account_id':resolvedAccount,'created_at':DateTime.now().toIso8601String()});
   await tx.insert('audit_log',{'entity':'auxiliary_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
  });
