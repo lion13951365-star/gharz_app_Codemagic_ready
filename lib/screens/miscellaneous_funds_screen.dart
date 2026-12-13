@@ -131,7 +131,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         itemBuilder:(_)=>[
           if(!settled)const PopupMenuItem(value:'pay',child:Text('ثبت بازپرداخت')),
           if(!settled)const PopupMenuItem(value:'edit',child:Text('ویرایش وام')),
-          if(!settled&&amount==0)const PopupMenuItem(value:'settle',child:Text('انتقال به وام‌های تسویه‌شده غیراعضا')),
+          if(!settled)const PopupMenuItem(value:'settle',child:Text('تسویه و انتقال به فهرست تسویه‌شده‌ها')),
           if(settled)const PopupMenuItem(value:'activate',child:Text('بازگرداندن به وام‌های فعال')),
           const PopupMenuItem(value:'delete',child:Text('حذف کامل وام')),
         ],
@@ -168,17 +168,13 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   }
   Future<void> moveAuxiliaryLoan(Map<String,Object?> loan,{required bool settled})async{
     final remaining=(loan['remaining'] as num?)?.toInt()??(loan['amount'] as num?)?.toInt()??0;
-    if(settled&&remaining!=0){
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('برای انتقال، ابتدا مانده وام را به صفر برسانید.')));
-      return;
-    }
     final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:Text(settled?'انتقال به وام‌های تسویه‌شده':'بازگرداندن به وام‌های فعال'),
       content:Text(settled?'وام «${loan['borrower_name']??''}» به فهرست وام‌های تسویه‌شده غیراعضا منتقل شود؟':'این وام دوباره در فهرست وام‌های فعال نمایش داده شود؟'),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید'))],
     ));
     if(ok==true){
-      try{await AppDatabase.instance.setAuxiliaryLoanSettled((loan['id'] as num).toInt(),settled:settled);refresh();}
+      try{if(settled){await AppDatabase.instance.settleLoanRecord(source:'auxiliary_legacy',id:(loan['id'] as num).toInt(),date:DateTime.now());}else{await AppDatabase.instance.setAuxiliaryLoanSettled((loan['id'] as num).toInt(),settled:false);}refresh();}
       catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('انتقال انجام نشد: $error')));}
     }
   }
@@ -466,18 +462,18 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     final note=TextEditingController(text:(loan['guarantor_name'] as String?)??'');
     List<dynamic> existingSchedule=[];try{existingSchedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List;}catch(_){}
     final count=TextEditingController(text:'10');
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+    final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setDialogState)=>AlertDialog(
       title:const Text('ویرایش وام متفرقه'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام وام‌گیرنده')),
         TextField(controller:principal,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'اصل وام ($currency)')),
         TextField(controller:remaining,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده فعلی ($currency)')),
-        TextButton.icon(onPressed:()async{final picked=await showDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1300,1,1),lastDate:DateTime(2100,12,29),initialDatePickerMode:DatePickerMode.year);if(picked!=null){setState(() { loanDate=picked; date.text=jalali(picked); });}},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت وام: ${date.text}')),
+        TextButton.icon(onPressed:()async{final picked=await showJalaliDatePicker(context:c,initialDate:loanDate,firstDate:DateTime(1300,1,1),lastDate:DateTime(1500,12,29));if(picked!=null){setDialogState(() { loanDate=picked; date.text=jalali(picked); });}},icon:const Icon(Icons.calendar_month),label:Text('تاریخ دریافت وام: ${date.text}')),
         TextField(controller:count,readOnly:true,decoration:const InputDecoration(labelText:'تعداد اقساط ثابت: ۱۰')),
         TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات / ضمانت')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ذخیره'))],
-    ));
+    )));
     int? parse(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
     final p=parse(principal.text),rem=parse(remaining.text),installmentCount=parse(count.text);
     if(ok==true){
