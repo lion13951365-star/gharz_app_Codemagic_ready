@@ -98,7 +98,7 @@ class _MembersScreenState extends State<MembersScreen> {
                     onPressed: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => MemberGroupsScreen(fundId: widget.fundId)));
                       if (mounted) {
-                        setState(() => revision++);
+                        setState(() { dataFuture = load(); revision++; });
                         widget.onChanged();
                       }
                     },
