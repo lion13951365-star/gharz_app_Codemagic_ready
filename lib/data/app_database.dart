@@ -239,8 +239,8 @@ Future<bool> repairAhmadrezaHusseinzadehLoans(int fundId)async{
   ORDER BY l.id
  """,[fundId]);
  if(rows.length!=2)return false;
- final zeroRows=rows.where((r)=>(r['principal'] as num?)?.toInt()==0).toList();
- final tenMillionRows=rows.where((r)=>(r['principal'] as num?)?.toInt()==10000000).toList();
+ final zeroRows=rows.where((r)=>(r['principal'] as num?)?.toInt()==0&&((r['remaining'] as num?)?.toInt()??0)==0).toList();
+ final tenMillionRows=rows.where((r)=>(r['principal'] as num?)?.toInt()==10000000||((r['remaining'] as num?)?.toInt()??0)==10000000).toList();
  if(zeroRows.length!=1||tenMillionRows.length!=1)return false;
  final zeroId=(zeroRows.single['id'] as num).toInt();
  final settled=tenMillionRows.single;
@@ -1262,7 +1262,7 @@ Future<void> deleteManagedLegacyLoan(int id)async{
    await tx.delete('legacy_loan_records',where:'id=? AND member_id IS NULL',whereArgs:[id]);
    return;
   }
-  final linked=await tx.query('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan%:$id%','auxiliary-legacy-loan:$id:%']);
+  final linked=await tx.query('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan:$id:%','auxiliary-legacy-loan:$id:%']);
   final auxiliaryLinked=await tx.query('auxiliary_fund_transactions',where:'legacy_loan_id=?',whereArgs:[id]);
   for(final row in auxiliaryLinked){await tx.insert('audit_log',{'entity':'auxiliary_transaction','entity_id':row['id'],'action':'delete_with_legacy_loan','details':'loan:$id','created_at':DateTime.now().toIso8601String()});}
   await tx.delete('auxiliary_fund_transactions',where:'legacy_loan_id=?',whereArgs:[id]);
@@ -1272,7 +1272,7 @@ Future<void> deleteManagedLegacyLoan(int id)async{
   }
   final excludedFromCash=loan['record_kind']=='legacy'&&(((loan['source_sheet'] as String?)??'').replaceAll(' ','').startsWith('شماره4'));
   if(hasBase||excludedFromCash){
-   await tx.delete('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan%:$id%','auxiliary-legacy-loan:$id:%']);
+   await tx.delete('transactions',where:'period LIKE ? OR period LIKE ?',whereArgs:['managed-legacy-loan:$id:%','auxiliary-legacy-loan:$id:%']);
   }else{
    final remaining=(loan['remaining'] as num?)?.toInt()??0;
    if(remaining>0){
