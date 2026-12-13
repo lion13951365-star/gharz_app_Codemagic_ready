@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/jalali_date_picker.dart';
 
 class MiscellaneousLoansScreen extends StatefulWidget {
  final int fundId; final String currency; final VoidCallback onChanged;
@@ -68,7 +69,7 @@ class _MiscellaneousLoansScreenState extends State<MiscellaneousLoansScreen>{
     DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب دریافت وجه قرض'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setS(()=>selectedAccountId=v)),
     TextField(controller:name,decoration:const InputDecoration(labelText:'نام قرض‌دهنده')),
     TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ قرض ('+widget.currency+')')),
-    TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ دریافت: '+jalali(date))),
+    TextButton(onPressed:()async{final d=await showJalaliDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ دریافت: '+jalali(date))),
     TextField(controller:note,maxLines:2,decoration:const InputDecoration(labelText:'توضیحات (اختیاری)')),
    ])),
    actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:Text(loan==null?'ثبت':'ذخیره'))],
@@ -91,7 +92,7 @@ class _MiscellaneousLoansScreenState extends State<MiscellaneousLoansScreen>{
    content:Column(mainAxisSize:MainAxisSize.min,children:[
     DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب دریافت وجه'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'] as String))).toList(),onChanged:(v)=>setS(()=>selectedAccountId=v)),
     TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ بازپرداخت ('+widget.currency+')')),
-    TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ پرداخت: '+jalali(date))),
+    TextButton(onPressed:()async{final d=await showJalaliDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)setS(()=>date=d);},child:Text('تاریخ پرداخت: '+jalali(date))),
     TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات (اختیاری)')),
    ]),
    actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))],
