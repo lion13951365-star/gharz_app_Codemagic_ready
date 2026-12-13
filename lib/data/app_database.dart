@@ -285,7 +285,7 @@ Future<Map<String,int>> auxiliaryFundBalance(int id)async{
   'balance':balance,
  };
 }
-Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note=''})async{
+Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note='',int? accountId})async{
  if(!{'capital_in','capital_out'}.contains(type)||amount<=0)throw ArgumentError('نوع یا مبلغ تغییر سرمایه معتبر نیست.');
  final d=await database;
  await d.transaction((tx)async{
@@ -293,10 +293,12 @@ Future<void> adjustAuxiliaryCapital({required int fundId,required int auxiliaryF
   if(auxRows.isEmpty)throw StateError('صندوق متفرقه پیدا نشد.');
   // تغییر اصل سرمایه فقط از مسیر ثبت سرمایه انجام می‌شود؛ پرداخت وام و وصول قسط
   // موجودی حسابداری را تغییر می‌دهد، نه اصل سرمایه را.
-  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
+  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id');
   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق پیدا نشد.');
+  final resolvedAccountId=accountId??(accounts.first['id'] as num).toInt();
+  if(!accounts.any((a)=>(a['id'] as num).toInt()==resolvedAccountId))throw StateError('حساب انتخاب‌شده معتبر نیست.');
   if(type=='capital_out'){
-   final accountId=(accounts.first['id'] as num).toInt();
+   final accountId=resolvedAccountId;
    final accountRows=await tx.rawQuery("SELECT a.opening_balance+COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','misc_donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','misc_donation_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) balance FROM fund_accounts a WHERE a.id=?",[accountId]);
    final available=(accountRows.first['balance'] as num).toInt();
    if(amount>available)throw StateError('موجودی حساب بانکی صندوق برای این برداشت کافی نیست.');
@@ -383,14 +385,16 @@ Future<void> deleteAuxiliaryFundTransaction({required int fundId,required int au
  });
 }
 
-Future<int> addAuxiliaryFundTransaction({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note=''})async{
+Future<int> addAuxiliaryFundTransaction({required int fundId,required int auxiliaryFundId,required String type,required int amount,required DateTime date,String note='',int? accountId})async{
  if(!{'loan_given','loan_payment'}.contains(type)||amount<=0)throw ArgumentError('نوع یا مبلغ تراکنش معتبر نیست.');
  final d=await database;
  return d.transaction((tx)async{
   final auxId=await tx.insert('auxiliary_fund_transactions',{'fund_id':fundId,'auxiliary_fund_id':auxiliaryFundId,'type':type,'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'created_at':DateTime.now().toIso8601String()});
-  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
+  final accounts=await tx.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id');
   if(accounts.isEmpty)throw StateError('حساب بانکی فعال برای صندوق تعریف نشده است.');
-  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type,'amount':amount,'date':date.toIso8601String(),'period':'aux-loan:$auxiliaryFundId','method':'نقدی','note':'${type=='loan_given'?'پرداخت':'بازپرداخت'} وام متفرقه • ${note.trim()}','account_id':accounts.first['id'],'created_at':DateTime.now().toIso8601String()});
+  final resolvedAccountId=accountId??(accounts.first['id'] as int);
+  if(!accounts.any((a)=>(a['id'] as num).toInt()==resolvedAccountId))throw StateError('حساب انتخاب‌شده معتبر نیست.');
+  await tx.insert('transactions',{'fund_id':fundId,'member_id':null,'type':type,'amount':amount,'date':date.toIso8601String(),'period':'aux-loan:$auxiliaryFundId','method':'نقدی','note':'${type=='loan_given'?'پرداخت':'بازپرداخت'} وام متفرقه • ${note.trim()}','account_id':resolvedAccountId,'created_at':DateTime.now().toIso8601String()});
   return auxId;
  });
 }
