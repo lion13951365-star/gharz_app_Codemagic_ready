@@ -572,7 +572,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         currency:currency,
         suggestedAmount:suggested,
         history:history,
-        onSave:(amount,date)async{await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:id,amount:amount,date:date);refresh();widget.onChanged();},
+        onSave:(amount,date,accountId)async{await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:id,amount:amount,date:date,accountId:accountId);refresh();widget.onChanged();},
       )),
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))],
     ));
