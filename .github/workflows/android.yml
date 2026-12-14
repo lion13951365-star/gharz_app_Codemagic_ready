@@ -144,6 +144,11 @@ jobs:
           importer = open('lib/services/talabegi_fund_importer.dart', encoding='utf-8').read()
           assert "static const _sourceKey = 'fund-talabegi-1405-v1';" in importer
           assert "'name':'صندوق طلبگی'" in importer
+          assert "final effectiveRemaining = remaining == null || remaining <= 0 ? 0 : remaining;" in importer, 'Zero/unknown balance loans must be stored as settled previous loans'
+          assert "final effectivePrincipal = _effectivePrincipal(principal, effectiveRemaining);" in importer, 'Missing original principal must fall back to positive remaining balance'
+          assert "memberNameIds.putIfAbsent(memberKey, () => <int>[]).add(memberId);" in importer, 'Member identity must preserve duplicate names without overwriting'
+          assert "matchingBorrowers.length == 1 ? matchingBorrowers.single : null" in importer, 'Ambiguous same-name borrower must not be linked to an arbitrary member'
+          assert "'source_name':'فایل ورودی صندوق طلبگی'" in importer, 'Imported source must be labeled as Talabegi, not the source workbook title'
           assert "'name':'رسالت خودم'" in importer
           assert "'opening_balance':33215000" in importer
           assert "'bank_balance':33215000,'unclaimed_adjustment':-205000" in importer
