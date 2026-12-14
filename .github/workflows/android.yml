@@ -4,7 +4,7 @@ name: SandoghYar Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558, feature/javanan-fund-import, feature/misc-funds-loans-from-696, feature/account-selection-all-transactions]
+    branches: [main, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558, feature/javanan-fund-import, feature/misc-funds-loans-from-696, feature/account-selection-all-transactions, feature/talabegi-fund-import]
   pull_request:
     branches: [main]
 concurrency:
@@ -115,6 +115,39 @@ jobs:
           assert importer.count("'installment_count': 25") == 2, 'Member loan installment count mismatch'
           assert "_buildLegacySchedule(remaining, _int(loan['arrears']), 15, now)" in importer
           print('Jawanan data validated: 128 members, 10 groups, 83 settled loans, 57 active member debts, 10 non-member loans, and exact bank/cash totals.')
+          PY
+      - name: Validate bundled Imam Hasan / Talabegi fund data
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, json
+          paths = [
+              'assets/data/fund_data.b64',
+              'assets/data/fund_data.b64.part1b',
+              'assets/data/fund_data.b64.part2',
+              'assets/data/fund_data.b64.part3',
+              'assets/data/fund_data.b64.part4',
+          ]
+          encoded = b''.join(open(path, 'rb').read().strip() for path in paths)
+          data = json.loads(gzip.decompress(base64.b64decode(encoded)))
+          assert len(data['members']) == 60, f"Expected 60 members, got {len(data['members'])}"
+          assert len(data['groups']) == 4, f"Expected 4 groups, got {len(data['groups'])}"
+          assert len(data['guarantees']) == 15, f"Expected 15 source loan sheets, got {len(data['guarantees'])}"
+          hz = [g for g in data['guarantees'] if 'حسین زاده' in str(g[0])]
+          misc = [g for g in data['guarantees'] if 'حسین زاده' not in str(g[0])]
+          assert len(hz) == 10, f"Expected 10 Husseinzadeh loans, got {len(hz)}"
+          assert len(misc) == 5, f"Expected 5 miscellaneous source loans, got {len(misc)}"
+          assert len(data['donations']) == 3, f"Expected 3 Nazr entries, got {len(data['donations'])}"
+          assert data['mult'] == 1000, f"Expected source amounts in thousand tomans, got {data['mult']}"
+          importer = open('lib/services/talabegi_fund_importer.dart', encoding='utf-8').read()
+          assert "static const _sourceKey = 'fund-talabegi-1405-v1';" in importer
+          assert "'name':'صندوق طلبگی'" in importer
+          assert "'name':'رسالت خودم'" in importer
+          assert "'opening_balance':33215000" in importer
+          assert "'bank_balance':33215000,'unclaimed_adjustment':-205000" in importer
+          assert "'value':'57500000'" in importer
+          assert "sourceSheet == 'شماره4'" in importer and "principal == 120000" in importer
+          assert "recordKind == 'husseinzadeh' ? 10 : 15" in importer
+          print('Talabegi import data validated: 60 members, 4 groups, 4 miscellaneous loans after excluding the self loan, 10 Husseinzadeh loans, 3 Nazr entries, and exact bank/capital adjustments.')
           PY
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
