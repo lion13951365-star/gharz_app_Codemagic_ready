@@ -189,7 +189,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
     if (confirmed == true && amount != null && amount > 0) {
       if(type=='loan_payment'){
-        if(selectedInstallmentId!=null){final selectedRows=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();if(selectedRows.isNotEmpty)await AppDatabase.instance.payLoanRecord(source:'standard',id:selectedRows.first['loan_id'] as int,installmentId:selectedInstallmentId!,amount:amount,date:date,accountId:selectedAccountId);}
+        if(selectedInstallmentId!=null){final selectedRows=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();if(selectedRows.isNotEmpty)await AppDatabase.instance.payLoanRecord(source:'standard',id:selectedRows.first['loan_id'] as int,installmentId:selectedInstallmentId!,amount:amount,date:date);}
       }else{
         await AppDatabase.instance.addTransaction(
           fundId: widget.fundId,
