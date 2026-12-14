@@ -74,8 +74,8 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
             children:[
               const Text('موجودی نقدی صندوق',style:TextStyle(color:Colors.white70)),
               const SizedBox(height:8),
-              Text(money(r['bankBalance']??0,currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),
-              const Text('جمع موجودی حساب‌های فعال صندوق اصلی',style:TextStyle(color:Colors.white70,fontSize:12)),
+              Text(money(r['cashBalance']??r['bankBalance']??0,currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),
+              const Text('موجودی حساب‌های فعال با احتساب تعدیل پول بی‌صاحب',style:TextStyle(color:Colors.white70,fontSize:12)),
             ],
           ),
         ),
