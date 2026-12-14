@@ -82,7 +82,7 @@ class _UnclaimedMoneyScreenState extends State<UnclaimedMoneyScreen> {
         decoration: InputDecoration(labelText: 'مبلغ کسری صندوق (${widget.currency})', helperText: 'مبلغی که طبق محاسبات باید در صندوق باشد، اما در موجودی واقعی وجود ندارد.', border: const OutlineInputBorder())),
       const SizedBox(height: 12),
       const Card(child: Padding(padding: EdgeInsets.all(14), child: Text(
-        'این دو مبلغ مستقل از هم هستند و فقط برای تطبیق تراز صندوق استفاده می‌شوند. پول بی‌صاحب به تراز اضافه و کسری صندوق از تراز کم می‌شود. هیچ‌کدام موجودی حساب‌های بانکی یا گردش واقعی آن‌ها را تغییر نمی‌دهند. واریز یا برداشت واقعی باید جداگانه در مدیریت حساب‌ها ثبت شود.',
+        'این دو مبلغ مستقل از هم هستند و فقط برای تطبیق تراز صندوق استفاده می‌شوند. پول بی‌صاحب از موجودی واقعی کسر می‌شود و کسری صندوق به آن اضافه می‌شود تا با مانده محاسباتی مقایسه شود. هیچ‌کدام موجودی حساب‌های بانکی یا گردش واقعی آن‌ها را تغییر نمی‌دهند. واریز یا برداشت واقعی باید جداگانه در مدیریت حساب‌ها ثبت شود.',
         style: TextStyle(color: Colors.grey, height: 1.7)))),
       const SizedBox(height: 18),
       FilledButton.icon(onPressed: saving ? null : save,
