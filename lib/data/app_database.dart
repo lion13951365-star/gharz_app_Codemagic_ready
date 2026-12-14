@@ -121,8 +121,9 @@ if(oldVersion<28){
 }
 
 if(oldVersion<29){
- await d.execute('ALTER TABLE fund_control_settings ADD COLUMN fund_deficit INTEGER NOT NULL DEFAULT 0');
- await d.execute("UPDATE fund_control_settings SET fund_deficit=CASE WHEN unclaimed_adjustment<0 THEN -unclaimed_adjustment ELSE 0 END,unclaimed_adjustment=CASE WHEN unclaimed_adjustment>0 THEN unclaimed_adjustment ELSE 0 END");
+ final controlColumns=await d.rawQuery('PRAGMA table_info(fund_control_settings)');
+ if(!controlColumns.any((column)=>column['name']=='fund_deficit'))await d.execute('ALTER TABLE fund_control_settings ADD COLUMN fund_deficit INTEGER NOT NULL DEFAULT 0');
+ await d.execute("UPDATE fund_control_settings SET fund_deficit=CASE WHEN unclaimed_adjustment<0 THEN -unclaimed_adjustment ELSE fund_deficit END,unclaimed_adjustment=CASE WHEN unclaimed_adjustment>0 THEN unclaimed_adjustment ELSE 0 END");
  // Snapshot existing balances once; legacy financial records are not replayed.
  await d.execute("UPDATE fund_accounts SET opening_balance=opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('share','saving_in','grant','donation','misc_donation','loan_payment','adjustment_in','opening_share','opening_saving') THEN t.amount WHEN t.type IN ('share_out','saving_out','grant_out','misc_donation_out','loan_given','adjustment_out') THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=fund_accounts.id),0) + COALESCE((SELECT SUM(l.principal) FROM miscellaneous_loans l WHERE l.account_id=fund_accounts.id),0) - COALESCE((SELECT SUM(p.amount) FROM miscellaneous_loan_payments p WHERE p.account_id=fund_accounts.id),0) + COALESCE((SELECT SUM(CASE WHEN p.type='in' THEN p.amount ELSE -p.amount END) FROM petty_cash_transactions p WHERE p.account_id=fund_accounts.id),0)");
  await d.execute("CREATE TABLE bank_account_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,account_id INTEGER NOT NULL,type TEXT NOT NULL CHECK(type IN ('in','out')),kind TEXT NOT NULL DEFAULT 'deposit',amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,note TEXT DEFAULT '',created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE,FOREIGN KEY(account_id) REFERENCES fund_accounts(id) ON DELETE CASCADE)");
