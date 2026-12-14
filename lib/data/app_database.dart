@@ -247,7 +247,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final fundRows=await d.query('funds',columns:['petty_cash_in_bank_balance'],where:'id=?',whereArgs:[id],limit:1);
  final pettyCashIncludedInBank=fundRows.isNotEmpty&&((fundRows.first['petty_cash_in_bank_balance'] as num?)?.toInt()??0)==1;
  final cashBalance=bank+(pettyCashIncludedInBank?0:pettyCashBalance);
- final reconciliationTarget=cashBalance+unclaimed+deficit;
+ final reconciliationTarget=cashBalance-unclaimed+deficit;
  final auxiliaryRows=await auxiliaryFunds(id,includeInactive:true);
  var auxiliaryLoanOutstanding=0;
  for(final auxiliary in auxiliaryRows){
