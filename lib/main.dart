@@ -62,6 +62,7 @@ class _IntroGateState extends State<IntroGate> {
       try {
         await LegacyFundImporter().importBundledIfNeeded();
       try { await JavananFundImporter().importBundledIfNeeded(); } catch (error) { debugPrint('Jawanan fund import failed: $error'); }
+      try { await TalabegiFundImporter().importBundledIfNeeded(); } catch (error) { debugPrint('Talabegi fund import failed: $error'); }
       } catch (error) {
         debugPrint('Legacy fund import failed: $error');
       }
