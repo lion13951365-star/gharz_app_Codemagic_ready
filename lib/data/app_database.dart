@@ -1343,23 +1343,14 @@ Future<void> saveUnclaimedAdjustment(int fundId,int amount)async{
   final settings=await tx.query('fund_control_settings',columns:['unclaimed_adjustment'],where:'fund_id=?',whereArgs:[fundId],limit:1);
   final previous=settings.isEmpty?0:(settings.first['unclaimed_adjustment'] as num?)?.toInt()??0;
   final delta=amount-previous;
-  // موجودی حساب از ابتدا با تعدیل قبلی محاسبه شده است؛ فقط اختلاف مقدار جدید
-  // و قبلی به موجودی افتتاحیه حساب اصلی اعمال می‌شود تا هیچ مبلغی دوباره‌شماری نشود.
-  final accountRows=await tx.query('fund_accounts',columns:['id','opening_balance'],where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);
-  if(accountRows.isEmpty){
-   await tx.insert('fund_accounts',{'fund_id':fundId,'name':'حساب پیش‌فرض','opening_balance':delta,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});
-  }else if(delta!=0){
-   final account=accountRows.first;
-   final opening=(account['opening_balance'] as num?)?.toInt()??0;
-   await tx.update('fund_accounts',{'opening_balance':opening+delta},where:'id=?',whereArgs:[account['id']]);
-  }
+  // پول بی‌صاحب فقط تعدیل محاسباتی صندوق است و نباید موجودی هیچ حسابی را تغییر دهد.
   if(settings.isEmpty){
    await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':0,'unclaimed_adjustment':amount,'personal_capital':0});
   }else{
    await tx.update('fund_control_settings',{'unclaimed_adjustment':amount},where:'fund_id=?',whereArgs:[fundId]);
   }
   if(delta!=0){
-   await tx.insert('audit_log',{'entity':'fund','entity_id':fundId,'action':'unclaimed_adjustment_update','details':'previous:$previous • new:$amount • applied_delta:$delta to default account opening balance','created_at':DateTime.now().toIso8601String()});
+   await tx.insert('audit_log',{'entity':'fund','entity_id':fundId,'action':'unclaimed_adjustment_update','details':'previous:$previous • new:$amount • calculation_only_delta:$delta','created_at':DateTime.now().toIso8601String()});
   }
  });
 }
