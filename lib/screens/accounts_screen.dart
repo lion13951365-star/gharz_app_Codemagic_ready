@@ -116,7 +116,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
         TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),
         FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت')),
       ],
-    ))));
+    )));
     final value=parse(amount.text);
     if(ok==true&&value!=null&&value>0&&(kind!='correction'||note.text.trim().isNotEmpty)){
       try{
