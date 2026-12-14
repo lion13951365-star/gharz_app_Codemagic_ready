@@ -548,7 +548,7 @@ Future<List<Map<String,Object?>>> exitedMembers(int fundId)async{
 
 Future<int> addTransaction({required int fundId,int? memberId,int? accountId,required String type,required int amount,required DateTime date,String period='',String method='نقدی',String note=''})async{
  if(amount<=0)throw ArgumentError('مبلغ باید بیشتر از صفر باشد.');
- final d=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);
+ final d=await database;final resolvedAccount=accountId;
  return d.transaction((tx)async{
   var netAmount=amount;var fee=0;var feeApplied=false;
   if(memberId!=null&&{'share','saving_in','grant'}.contains(type)){
