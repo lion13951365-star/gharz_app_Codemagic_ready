@@ -30,7 +30,7 @@ class TalabegiFundImporter {
     await db.transaction((tx) async {
       final fundId = await tx.insert('funds', {
         'name':'صندوق طلبگی',
-        'description':'اطلاعات مستقل واردشده از فایل اکسل صندوق امام حسن مجتبی',
+        'description':'صندوق مستقل طلبگی؛ اطلاعات واردشده از فایل اختصاص‌یافته به این صندوق',
         'currency':'تومان',
         'start_date':now.toIso8601String(),
       });
@@ -44,7 +44,7 @@ class TalabegiFundImporter {
       });
       final batchId = await tx.insert('import_batches', {
         'source_key':_sourceKey,
-        'source_name':package['source'] ?? 'صندوق طلبگی',
+        'source_name':'فایل ورودی صندوق طلبگی',
         'imported_at':now.toIso8601String(),
         'member_count':0,
         'source_row_count':0,
@@ -60,7 +60,7 @@ class TalabegiFundImporter {
         });
       }
       final memberIds = <String,int>{};
-      final memberNameIds = <String,int>{};
+      final memberNameIds = <String,List<int>>{};
       var transactionCount = 0;
       var legacyLoanCount = 0;
       for (final item in (package['members'] as List<dynamic>)) {
@@ -108,7 +108,8 @@ class TalabegiFundImporter {
           'group_id':groupIds[m['group'] as String],
         });
         memberIds[sheet] = memberId;
-        memberNameIds[cleanName.replaceAll(' ','').replaceAll('‌','')] = memberId;
+        final memberKey = cleanName.replaceAll(' ','').replaceAll('‌','');
+        memberNameIds.putIfAbsent(memberKey, () => <int>[]).add(memberId);
 
         Future<void> movement(String type,int amount,DateTime date,String note,{String period='imported'}) async {
           if (amount<=0) return;
@@ -149,8 +150,9 @@ class TalabegiFundImporter {
         final matchedMainRows = <int>{};
         for (var scheduleIndex = 0; scheduleIndex < schedules.length; scheduleIndex++) {
           final l = schedules[scheduleIndex] as Map<String,dynamic>;
-          final principal = _number(l['principal']);
+          final sourcePrincipal = _number(l['principal']);
           final remaining = _number(l['remaining']);
+          final principal = _effectivePrincipal(sourcePrincipal, remaining);
           int? matchedIndex;
           for (var i = 0; i < oldLoans.length; i++) {
             if (matchedMainRows.contains(i)) continue;
@@ -202,16 +204,18 @@ class TalabegiFundImporter {
         for (var i = 0; i < oldLoans.length; i++) {
           if (matchedMainRows.contains(i)) continue;
           final l = oldLoans[i] as Map<String,dynamic>;
-          final principal = _number(l['principal']);
+          final sourcePrincipal = _number(l['principal']);
           final remaining = _number(l['remaining']);
+          final principal = _effectivePrincipal(sourcePrincipal, remaining);
           final previousLoan = _isPreviousLoan(l['label']);
           final settledHistorical = previousLoan || remaining == null || remaining <= 0;
-          if ((principal == null || principal <= 0) && !settledHistorical) continue;
-          // ردیف‌های خارج از جدول اقساط با مانده صفر/خالی نیز سابقه تسویه‌شده‌اند.
+          if (principal == null && !settledHistorical) continue;
+          // هر وام بدون مانده، سابقه تسویه‌شده است؛ اگر اصل وام ثبت نشده
+          // اما مانده مثبت دارد، همان مانده به‌عنوان اصل وام ذخیره می‌شود.
           final settledPrevious = settledHistorical && (remaining == null || remaining <= 0);
           await _insertLegacyLoan(tx,fundId,memberId,cleanName,
             l['label']?.toString() ?? 'وام قبلی',
-            principal == null || principal <= 0 ? null : principal*_multiplier,
+            principal == null ? null : principal*_multiplier,
             settledPrevious ? 0 : remaining*_multiplier,'',sheet,(l['row'] as num).toInt(),
             settledPrevious ? 'legacy_settled' : 'legacy',const []);
           legacyLoanCount++;
@@ -221,7 +225,8 @@ class TalabegiFundImporter {
       final grantHistory = package['grantHistory'];
       if (grantHistory != null) {
         final grantMemberKey = (grantHistory['member'] as String).replaceAll(' ','').replaceAll('‌','');
-        final grantMemberId = memberNameIds[grantMemberKey];
+        final matchingGrantMembers = memberNameIds[grantMemberKey] ?? const <int>[];
+        final grantMemberId = matchingGrantMembers.length == 1 ? matchingGrantMembers.single : null;
         Map<String,dynamic>? owner;
         for (final item in (package['members'] as List<dynamic>)) {
           final candidate = item as Map<String,dynamic>;
@@ -297,11 +302,13 @@ class TalabegiFundImporter {
         final match = RegExp(r'\(([^)]+)\)').firstMatch(borrowerRaw);
         final borrower = match?.group(1) ?? borrowerRaw;
         final guarantor = g['guarantor']?.toString() ?? '';
-        final principal = _number(g['principal']);
+        final sourcePrincipal = _number(g['principal']);
         final remaining = _number(g['remaining']);
+        final principal = _effectivePrincipal(sourcePrincipal, remaining);
         int? linkedMember;
         final normalizedBorrower = borrower.replaceAll(' ','').replaceAll('‌','');
-        linkedMember = memberNameIds[normalizedBorrower];
+        final matchingBorrowers = memberNameIds[normalizedBorrower] ?? const <int>[];
+        linkedMember = matchingBorrowers.length == 1 ? matchingBorrowers.single : null;
         final sourceSheet = g['sheet'] as String;
         final recordKind = sourceSheet.contains('حسین زاده') ? 'husseinzadeh' : 'legacy';
         // وام ۱۲۰ میلیون تومانی با عنوان «خودم» در برگه شماره۴، وام اشتباه شخصی است و نباید وارد شود.
@@ -353,12 +360,21 @@ class TalabegiFundImporter {
     Transaction tx,int fundId,int? memberId,String borrower,String label,
     int? principal,int? remaining,String dateRaw,String sheet,int row,
     String kind,List<dynamic> schedule,{String guarantorName='',int? auxiliaryFundId}) async {
+    final effectiveRemaining = remaining == null || remaining <= 0 ? 0 : remaining;
+    final effectivePrincipal = _effectivePrincipal(principal, effectiveRemaining);
+    final effectiveKind = effectiveRemaining == 0 ? 'legacy_settled' : kind;
     await tx.insert('legacy_loan_records',{
       'fund_id':fundId,'member_id':memberId,'borrower_name':borrower,
-      'guarantor_name':guarantorName,'loan_label':label,'principal':principal,
-      'remaining':remaining,'issued_at_raw':dateRaw,'source_sheet':sheet,
-      'source_row':row,'record_kind':kind,'schedule_json':jsonEncode(schedule),'auxiliary_fund_id':auxiliaryFundId,
+      'guarantor_name':guarantorName,'loan_label':label,'principal':effectivePrincipal,
+      'remaining':effectiveRemaining,'issued_at_raw':dateRaw,'source_sheet':sheet,
+      'source_row':row,'record_kind':effectiveKind,'schedule_json':jsonEncode(schedule),'auxiliary_fund_id':auxiliaryFundId,
     });
+  }
+
+  int? _effectivePrincipal(int? principal, int? remaining) {
+    if (principal != null && principal > 0) return principal;
+    if (remaining != null && remaining > 0) return remaining;
+    return null;
   }
 
   int? _number(dynamic value) {
