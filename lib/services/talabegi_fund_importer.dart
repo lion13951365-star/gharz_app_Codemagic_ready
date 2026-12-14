@@ -8,8 +8,8 @@ import '../data/app_database.dart';
 class TalabegiFundImporter {
   static const _sourceKey = 'fund-talabegi-1405-v1';
   static const _multiplier = 1000;
-  // Cell K2 in the source workbook (4,077,430 thousand toman).
-  static const _excelLifetimeLoanTotal = 4077430000;
+  // Cell K2 in the current source workbook (4,087,430 thousand toman).
+  static const _excelLifetimeLoanTotal = 4087430000;
   static const _months = <String,int>{
     'فروردین':1,'اردیبهشت':2,'خرداد':3,'تیر':4,'مرداد':5,'شهریور':6,
     'مهر':7,'آبان':8,'آذر':9,'دی':10,'بهمن':11,'اسفند':12,
@@ -21,6 +21,9 @@ class TalabegiFundImporter {
     if (found.isNotEmpty) return;
     final encoded = [await rootBundle.loadString('assets/data/fund_data.b64'),await rootBundle.loadString('assets/data/fund_data.b64.part1b'),await rootBundle.loadString('assets/data/fund_data.b64.part2'),await rootBundle.loadString('assets/data/fund_data.b64.part3'),await rootBundle.loadString('assets/data/fund_data.b64.part4')].join().trim();
     final package = _expand(jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>);
+    if (package['sha'] != '7a9ea9e0c3c37f48465dfb0b0420887cb39f5a3a8d071628b5abd37870381f35') {
+      throw StateError('بسته اطلاعات صندوق طلبگی با فایل اکسل بارگذاری‌شده یکسان نیست؛ از ورود داده قدیمی جلوگیری شد.');
+    }
     final now = DateTime.now();
     // این واردسازی همیشه صندوقی تازه می‌سازد و هیچ صندوق موجودی را تغییر نمی‌دهد.
     // ساخت صندوق، حساب و تمام داده‌ها در یک تراکنش اتمیک انجام می‌شود.
