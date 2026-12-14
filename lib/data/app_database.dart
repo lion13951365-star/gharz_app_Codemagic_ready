@@ -1336,4 +1336,14 @@ Future<void> deletePettyCashTransaction(int id)async{
  });
 }
 
+
+Future<void> saveUnclaimedAdjustment(int fundId,int amount)async{
+ final d=await database;
+ final rows=await d.query('fund_control_settings',columns:['fund_id'],where:'fund_id=?',whereArgs:[fundId],limit:1);
+ if(rows.isEmpty){
+  await d.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':0,'unclaimed_adjustment':amount,'personal_capital':0});
+ }else{
+  await d.update('fund_control_settings',{'unclaimed_adjustment':amount},where:'fund_id=?',whereArgs:[fundId]);
+ }
+}
 }
