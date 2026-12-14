@@ -61,7 +61,26 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
       padding:const EdgeInsets.all(16),
       children:[
         fundPicker(),
-        Card(child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:const Text('مدیریت حساب‌های صندوق',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:const Text('تعریف حساب، مشاهده موجودی و انتقال وجه'),trailing:const Icon(Icons.chevron_left),onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>AccountsScreen(fundId:fundId!,currency:currency,onChanged:reload)));})),
+        Card(child:ExpansionTile(
+          initiallyExpanded:true,
+          leading:const Icon(Icons.account_balance_wallet_outlined,color:Colors.blue),
+          title:const Text('موجودی حساب‌های واقعی صندوق',style:TextStyle(fontWeight:FontWeight.bold)),
+          subtitle:Text('جمع حساب‌ها: ${money(r['bankBalance']??0,currency)}'),
+          children:[
+            FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.accounts(fundId!),builder:(context,accountSnapshot){
+              final accounts=accountSnapshot.data??const <Map<String,Object?>>[];
+              if(accountSnapshot.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(14),child:LinearProgressIndicator());
+              if(accounts.isEmpty)return const ListTile(title:Text('حسابی تعریف نشده است.'));
+              return Column(children:accounts.map((account)=>ListTile(
+                dense:true,
+                title:Text((account['name']??'حساب').toString(),style:const TextStyle(fontWeight:FontWeight.w600)),
+                trailing:Text(money((account['balance'] as num?)?.toInt()??0,currency),style:const TextStyle(fontWeight:FontWeight.bold)),
+                onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>AccountsScreen(fundId:fundId!,currency:currency,onChanged:reload)));await reload();},
+              )).toList());
+            }),
+            ListTile(leading:const Icon(Icons.settings_outlined),title:const Text('مدیریت حساب‌ها و ثبت گردش واقعی'),trailing:const Icon(Icons.chevron_left),onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>AccountsScreen(fundId:fundId!,currency:currency,onChanged:reload)));await reload();}),
+          ],
+        )),
         Card(child:ListTile(leading:const Icon(Icons.payments_outlined,color:Colors.teal),title:const Text('مدیریت تنخواه',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:const Text('ثبت دریافت‌ها و هزینه‌ها، مشاهده مانده و گردش تنخواه'),trailing:const Icon(Icons.chevron_left),onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>PettyCashScreen(fundId:fundId!,currency:currency,onChanged:reload)));})),
         const SizedBox(height:14),
         Container(
