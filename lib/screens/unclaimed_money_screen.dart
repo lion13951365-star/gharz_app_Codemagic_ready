@@ -98,7 +98,6 @@ class _UnclaimedMoneyScreenState extends State<UnclaimedMoneyScreen> {
                 TextField(
                   controller: amountController,
                   keyboardType: const TextInputType.numberWithOptions(signed: true),
-                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                   decoration: InputDecoration(
                     labelText: 'مبلغ پول‌های بی‌صاحب (${widget.currency})',
                     helperText: 'برای مبلغ منفی، علامت منفی را هم وارد کن.',
