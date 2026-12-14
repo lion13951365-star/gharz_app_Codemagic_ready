@@ -87,7 +87,7 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
             title:const Text('تراز صندوق',style:TextStyle(fontWeight:FontWeight.bold)),
             subtitle:Text((r['difference']??0)==0
               ?'تراز متعادل است • صفر'
-              :'اختلاف تراز: ${money((r['difference']??0) as int,currency)}\\nموجودی واقعی + پول بی‌صاحب − کسری صندوق − مانده محاسباتی'),
+              :'اختلاف تراز: ${money((r['difference']??0) as int,currency)}\nموجودی واقعی + پول بی‌صاحب − کسری صندوق − مانده محاسباتی'),
             trailing:const Icon(Icons.chevron_left),
             onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>UnclaimedMoneyScreen(fundId:fundId!,currency:currency,onChanged:reload)));await reload();},
           ),
