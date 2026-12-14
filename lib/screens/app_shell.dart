@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'unclaimed_money_screen.dart';
 import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';import 'miscellaneous_loans_screen.dart';import 'petty_cash_screen.dart';import 'legacy_loans_screen.dart';
 class AppShell extends StatefulWidget{const AppShell({super.key});@override State<AppShell> createState()=>_AppShellState();}
 class _AppShellState extends State<AppShell>{
@@ -75,14 +76,25 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
               const Text('موجودی نقدی صندوق',style:TextStyle(color:Colors.white70)),
               const SizedBox(height:8),
               Text(money(r['cashBalance']??r['bankBalance']??0,currency),style:const TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.w900)),
-              const Text('موجودی حساب‌های فعال با احتساب تعدیل پول بی‌صاحب',style:TextStyle(color:Colors.white70,fontSize:12)),
+              const Text('مجموع موجودی واقعی حساب‌ها و تنخواه؛ بدون تعدیلات تراز',style:TextStyle(color:Colors.white70,fontSize:12)),
             ],
           ),
         ),
-        const SizedBox(height:14),
+        const SizedBox(height:12),
+        Card(
+          child:ListTile(
+            leading:Icon((r['difference']??0)==0?Icons.verified_outlined:Icons.warning_amber_rounded,color:(r['difference']??0)==0?Colors.green:Colors.orange,size:30),
+            title:const Text('تراز صندوق',style:TextStyle(fontWeight:FontWeight.bold)),
+            subtitle:Text((r['difference']??0)==0
+              ?'تراز متعادل است • صفر'
+              :'اختلاف تراز: ${money((r['difference']??0) as int,currency)}\\nموجودی واقعی + پول بی‌صاحب − کسری صندوق − مانده محاسباتی'),
+            trailing:const Icon(Icons.chevron_left),
+            onTap:()async{await Navigator.push(context,MaterialPageRoute(builder:(_)=>UnclaimedMoneyScreen(fundId:fundId!,currency:currency,onChanged:reload)));await reload();},
+          ),
+        ),
         Card(
           child:ExpansionTile(
-            initiallyExpanded:true,
+            initiallyExpanded:false,
             leading:const Icon(Icons.account_balance_outlined,color:Colors.blue),
             title:const Text('صندوق‌های متفرقه'),
             subtitle:Text('مانده وام‌های متفرقه: ${money(r['auxiliaryLoanOutstanding']??0,currency)}'),
