@@ -88,8 +88,9 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   Future<void> add() async {
     final members = await AppDatabase.instance.members(widget.fundId);
-    final accountRows = await AppDatabase.instance.accounts(widget.fundId);
-    int? selectedAccountId = accountRows.isEmpty ? await AppDatabase.instance.defaultAccountId(widget.fundId) : accountRows.first['id'] as int;
+    var accountRows = await AppDatabase.instance.accounts(widget.fundId);
+    if(accountRows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accountRows=await AppDatabase.instance.accounts(widget.fundId);}
+    int? selectedAccountId = accountRows.first['id'] as int;
     final db=await AppDatabase.instance.database;
     final loanRows=await db.rawQuery('SELECT i.*,l.id loan_id,m.name member_name FROM installments i JOIN loans l ON l.id=i.loan_id JOIN members m ON m.id=l.member_id WHERE l.fund_id=? AND i.paid_amount<i.amount ORDER BY i.due_date',[widget.fundId]);
     final paymentOptions=loanRows.map((x)=>({...x,'remaining':(x['amount'] as int)-(x['paid_amount'] as int)})).toList();
@@ -189,7 +190,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         ),
       ),
     );
-    final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
+    final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').replaceAll('۰','0').replaceAll('۱','1').replaceAll('۲','2').replaceAll('۳','3').replaceAll('۴','4').replaceAll('۵','5').replaceAll('۶','6').replaceAll('۷','7').replaceAll('۸','8').replaceAll('۹','9').trim());
     if (confirmed == true && amount != null && amount > 0) {
       final selectedAccount=accountRows.firstWhere((a)=>a['id']==selectedAccountId,orElse:()=>accountRows.first);
       final currentBalance=(selectedAccount['balance'] as num).toInt();
