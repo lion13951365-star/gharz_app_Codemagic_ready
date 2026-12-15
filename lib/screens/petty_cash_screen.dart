@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/account_confirmation.dart';
 
 class PettyCashScreen extends StatefulWidget {
   final int fundId;
@@ -89,7 +90,7 @@ class _PettyCashScreenState extends State<PettyCashScreen>{
     )));
     final value=parse(amount.text);
     if(ok==true&&value!=null&&value>0){
-      if(row==null){await AppDatabase.instance.addPettyCashTransaction(fundId:widget.fundId,type:type,amount:value,date:date,source:source.text,title:title.text,note:note.text,receiptRef:receipt.text,accountId:accountId);}
+      if(row==null){final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:value,incoming:type=='in',currency:widget.currency,title:type=='in'?'تأیید ورود وجه به تنخواه':'تأیید برداشت از حساب برای تنخواه');if(!approved)return;await AppDatabase.instance.addPettyCashTransaction(fundId:widget.fundId,type:type,amount:value,date:date,source:source.text,title:title.text,note:note.text,receiptRef:receipt.text,accountId:accountId);}
       else{await AppDatabase.instance.updatePettyCashTransaction(row['id'] as int,type:type,amount:value,date:date,source:source.text,title:title.text,note:note.text,receiptRef:receipt.text,accountId:accountId);}
       refresh();
     }
@@ -128,6 +129,9 @@ class _PettyCashScreenState extends State<PettyCashScreen>{
     if(result==true){
       final value=parse(amount.text)??0;
       try{
+        final eligible=balances.where((r)=>(r['share_balance'] as num).toInt()>=value).length;
+        final total=value*eligible;
+        final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:total,incoming:false,currency:widget.currency,title:'تأیید انتقال سهم اعضا به تنخواه');if(!approved){amount.dispose();return;}
         final outcome=await AppDatabase.instance.fundPettyCashFromShares(widget.fundId,value,date,accountId:accountId);
         refresh();
         if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('مبلغ ${money(outcome['total']??0,widget.currency)} از سهم ${outcome['eligible']} عضو به تنخواه منتقل شد. ${outcome['skipped']} عضو به‌دلیل سهم ناکافی کسر نشدند.')));

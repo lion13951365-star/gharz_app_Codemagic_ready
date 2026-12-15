@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../services/credit_service.dart';
 import '../utils/formatters.dart';
+import '../utils/account_confirmation.dart';
 import 'member_detail_screen.dart';
 import 'member_loans_screen.dart';
 import '../widgets/payment_history_editor.dart';
@@ -613,6 +614,7 @@ class _LoansScreenState extends State<LoansScreen>{
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))],
     ));
     if(ok==true){try{
+      if(remaining>0&&accountId!=null){final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:remaining,incoming:true,currency:widget.currency,title:'تأیید دریافت مانده وام');if(!approved)return;}
       await AppDatabase.instance.settleLoanRecord(source:'standard',id:loan['id'] as int,date:DateTime.now(),accountId:accountId);
       if(mounted)_refresh();widget.onChanged();
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
@@ -628,6 +630,7 @@ class _LoansScreenState extends State<LoansScreen>{
       actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید تسویه'))],
     ));
     if(ok==true){try{
+      if(remaining>0&&accountId!=null){final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:remaining,incoming:true,currency:widget.currency,title:'تأیید دریافت مانده وام');if(!approved)return;}
       await AppDatabase.instance.settleLoanRecord(source:loan['auxiliary_fund_id']!=null?'auxiliary_legacy':(loan['member_id']!=null?'member_legacy':'managed_legacy'),id:loan['id'] as int,date:DateTime.now(),accountId:accountId);
       if(mounted)_refresh();widget.onChanged();
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه انجام نشد: $e')));}}
@@ -710,6 +713,7 @@ class _LoansScreenState extends State<LoansScreen>{
     final amount = _parseMoney(controller.text.trim());
     controller.dispose();
     if (confirmed == true && amount != null) {
+      final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selectedAccountId,amount:amount,incoming:true,currency:widget.currency,title:'تأیید دریافت قسط');if(!approved)return;
       try {
         await AppDatabase.instance.payLoanRecord(source:'standard',id:installment['loan_id'] as int,installmentId:installment['id'] as int,amount:amount,date:DateTime.now(),accountId:selectedAccountId);
         if (mounted) _refresh();
@@ -781,6 +785,7 @@ class _LoansScreenState extends State<LoansScreen>{
     }
     amountsController.dispose();
     if (confirmed == true && amount != null && count != null && interval != null && amount > 0 && count > 0 && interval > 0) {
+      final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selectedAccountId,amount:amount,incoming:false,currency:widget.currency,title:'تأیید پرداخت وام');if(!approved)return;
       try {
         await AppDatabase.instance.addLoan(widget.fundId, memberId, amount, DateTime.now(), count, interval, '', installmentAmounts: customAmounts,accountId:selectedAccountId);
         if (mounted) _refresh();

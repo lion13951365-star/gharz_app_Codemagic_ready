@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../utils/formatters.dart';
 import '../utils/jalali_date_picker.dart';
 import '../data/app_database.dart';
+import '../utils/account_confirmation.dart';
 
 class PaymentHistoryEditor extends StatefulWidget {
   final String title;
@@ -38,8 +39,10 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   Future<void> _save(_PaymentDraft draft)async{
     final value=_amount(draft.amount.text);
     if(value<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ واریزی را وارد کنید.')));return;}
+    final selected=accountId;if(selected==null)throw StateError('حساب صندوق انتخاب نشده است.');
+    final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selected,amount:value,incoming:true,currency:widget.currency,title:'تأیید دریافت قسط / بازپرداخت');if(!approved)return;
     setState(()=>draft.saving=true);
-    try{final selected=accountId;if(selected==null)throw StateError('حساب صندوق انتخاب نشده است.');await widget.onSave(value,draft.date,selected);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
+    try{await widget.onSave(value,draft.date,selected);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
     catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
   }
   @override
