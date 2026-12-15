@@ -163,3 +163,5 @@ jobs:
 
 # Rebuild after adding miscellaneous charitable loan tracking.
 # Trigger build for account-selection callback fix.
+
+# Trigger build for hardened database migration
