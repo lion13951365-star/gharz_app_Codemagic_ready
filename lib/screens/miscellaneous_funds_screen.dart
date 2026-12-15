@@ -591,13 +591,22 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
     if(remaining<=0){
       await AppDatabase.instance.setAuxiliaryLoanSettled(id,settled:true);
     }else{
-      final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+      var accounts=await AppDatabase.instance.accounts(widget.fundId);
+      if(accounts.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accounts=await AppDatabase.instance.accounts(widget.fundId);}
+      if(accounts.isEmpty||!mounted)return;
+      var accountId=accounts.first['id'] as int;
+      final ok=await showDialog<bool>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(
         title:const Text('تسویه کامل وام'),
-        content:Text('مانده ${money(remaining,currency)} به‌عنوان بازپرداخت نهایی ثبت و وام به فهرست تسویه‌شده منتقل شود؟'),
-        actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تسویه و انتقال'))],
-      ));
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          Text('مانده ${money(remaining,currency)} به‌عنوان بازپرداخت نهایی ثبت و وام به فهرست تسویه‌شده منتقل شود؟'),
+          DropdownButtonFormField<int>(initialValue:accountId,decoration:const InputDecoration(labelText:'حساب دریافت بازپرداخت'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setS(()=>accountId=v??accountId)),
+        ]),
+        actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ادامه'))],
+      )));
       if(ok!=true)return;
-      await AppDatabase.instance.settleLoanRecord(source:'auxiliary_legacy',id:id);
+      final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:remaining,incoming:true,currency:currency,title:'تأیید دریافت مانده وام');
+      if(!approved)return;
+      await AppDatabase.instance.settleLoanRecord(source:'auxiliary_legacy',id:id,accountId:accountId);
     }
     refresh();
   }
