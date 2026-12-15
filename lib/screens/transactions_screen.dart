@@ -106,8 +106,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       'grant': 'بلاعوض',
       'grant_out': 'اصلاح کاهشی بلاعوض',
       'loan_payment': 'پرداخت قسط وام',
-      'adjustment_in': 'اصلاحیه افزایشی',
-      'adjustment_out': 'اصلاحیه کاهشی',
+      'adjustment_in': 'اصلاحیه دفتری افزایشی',
+      'adjustment_out': 'اصلاحیه دفتری کاهشی',
+      'bank_deposit': 'واریز واقعی به حساب بانکی',
+      'bank_withdrawal': 'برداشت واقعی از حساب بانکی',
     };
     var type = 'share';
     var method = 'نقدی';
@@ -141,7 +143,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     items:paymentOptions.map((x)=>DropdownMenuItem<int?>(value:x['id'] as int,child:Text('${x['member_name']} • وام ${x['loan_id']} • ${money(x['remaining'] as int,widget.currency)}'))).toList(),
                     onChanged:(value)=>setSheetState(()=>selectedInstallmentId=value),
                   ),
-                if(type!='loan_payment')
+                if(type!='loan_payment' && !{'bank_deposit','bank_withdrawal'}.contains(type))
                 DropdownButtonFormField<int?>(
                   initialValue: memberId,
                   decoration: const InputDecoration(labelText: 'عضو'),
@@ -194,9 +196,15 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     if (confirmed == true && amount != null && amount > 0) {
       final selectedAccount=accountRows.firstWhere((a)=>a['id']==selectedAccountId,orElse:()=>accountRows.first);
       final currentBalance=(selectedAccount['balance'] as num).toInt();
-      final outgoing={'share_out','saving_out','grant_out','adjustment_out'}.contains(type);
+      final isBankMovement={'bank_deposit','bank_withdrawal'}.contains(type);
+      final bankOutgoing=type=='bank_withdrawal';
+      final ledgerOutgoing={'share_out','saving_out','grant_out','adjustment_out'}.contains(type);
+      if(isBankMovement && bankOutgoing && amount>currentBalance){
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موجودی حساب بانکی برای این برداشت کافی نیست.')));
+        amountController.dispose();periodController.dispose();noteController.dispose();return;
+      }
       var effectiveAmount=amount;
-      if(!outgoing&&memberId!=null&&{'share','saving_in','grant'}.contains(type)){
+      if(!ledgerOutgoing && !isBankMovement && memberId!=null&&{'share','saving_in','grant'}.contains(type)){
         final d=await AppDatabase.instance.database;
         final memberRows=await d.query('members',columns:['entry_fee_collected'],where:'id=? AND fund_id=?',whereArgs:[memberId,widget.fundId],limit:1);
         final fundRows=await d.query('funds',columns:['membership_entry_fee_enabled','membership_entry_fee_amount'],where:'id=?',whereArgs:[widget.fundId],limit:1);
@@ -205,8 +213,26 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         final fee=fundRows.isEmpty?0:(fundRows.first['membership_entry_fee_amount'] as num?)?.toInt()??0;
         if(!alreadyPaid&&feeEnabled&&fee>0)effectiveAmount=amount-(amount<fee?amount:fee);
       }
-      final projectedBalance=currentBalance+(outgoing?-effectiveAmount:effectiveAmount);
-      final approve=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید نهایی گردش حساب'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),Text('موجودی فعلی: '+money(currentBalance,widget.currency)),Text('مبلغ عملیات: '+money(amount,widget.currency)),if(effectiveAmount!=amount)Text('خالص واریزی به حساب پس از کسر حق عضویت: '+money(effectiveAmount,widget.currency)),const Divider(),Text('موجودی حساب پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('عدد پیش‌بینی‌شده را با پیامک بانک یا موجودی واقعی تطبیق دهید؛ سپس ثبت را تأیید کنید.')]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
+      final projectedBalance=currentBalance+(isBankMovement?(bankOutgoing?-amount:amount):0);
+      final approve=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
+        title:Text(isBankMovement?'تأیید عملیات بانکی':'تأیید ثبت دفتری'),
+        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),
+          Text('موجودی فعلی بانک: '+money(currentBalance,widget.currency)),
+          Text('مبلغ ثبت: '+money(amount,widget.currency)),
+          if(isBankMovement)...[
+            Text(bankOutgoing?'برداشت واقعی از حساب':'واریز واقعی به حساب'),
+            const Divider(),
+            Text('موجودی بانک پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),
+            const SizedBox(height:8),
+            const Text('این عملیات فقط در صورت انجام واقعی در بانک ثبت شود.'),
+          ]else...[
+            const Divider(),
+            Text('این ثبت دفتری است؛ موجودی حساب بانکی تغییر نخواهد کرد.',style:const TextStyle(fontWeight:FontWeight.bold)),
+          ],
+          if(effectiveAmount!=amount)Text('خالص ثبت پس از کسر حق عضویت: '+money(effectiveAmount,widget.currency)),
+        ]),
+        actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
       if(approve!=true){amountController.dispose();periodController.dispose();noteController.dispose();return;}
       if(type=='loan_payment'){
         if(selectedInstallmentId!=null){final selectedRows=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();if(selectedRows.isNotEmpty)await AppDatabase.instance.payLoanRecord(source:'standard',id:selectedRows.first['loan_id'] as int,installmentId:selectedInstallmentId!,amount:amount,date:date,accountId:selectedAccountId);}
