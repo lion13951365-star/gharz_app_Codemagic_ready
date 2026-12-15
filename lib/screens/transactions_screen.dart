@@ -146,7 +146,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   initialValue: type,
                   decoration: const InputDecoration(labelText: 'نوع تراکنش'),
                   items: types.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))).toList(),
-                  onChanged: (value) => setSheetState(() => type = value ?? type),
+                  onChanged: (value) => setSheetState(() {
+                    type = value ?? type;
+                    if({'bank_deposit','bank_withdrawal'}.contains(type))memberId=null;
+                  }),
                 ),
                 if(type=='loan_payment')
                   DropdownButtonFormField<int?>(
