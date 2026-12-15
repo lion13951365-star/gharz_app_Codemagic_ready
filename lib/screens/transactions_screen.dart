@@ -42,11 +42,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     backgroundColor: outgoing ? Colors.red.shade50 : Colors.teal.shade50,
                     child: Icon(outgoing ? Icons.south_west : Icons.north_east, color: outgoing ? Colors.red : Colors.teal),
                   ),
-                  title: Text(labels[type] ?? type, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(labels[type] ?? (type=='shortage_repayment'?'جبران کسری قدیمی':type=='unclaimed_in'?'واریز پول بی‌صاحب':type), style: const TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${row['account_name'] ?? 'حساب قدیمی'} • ${jalali(DateTime.parse(row['date'] as String))}'),
                   trailing: Text(money(row['amount'] as int, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)),
-                  onTap: {'loan_given', 'loan_payment'}.contains(type) ? null : () => editTransaction(row),
-                  onLongPress: () => {'loan_given', 'loan_payment'}.contains(type) ? ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تراکنش‌های وام از بخش وام‌ها مدیریت می‌شوند.'))) : deleteTransaction(row['id'] as int),
+                  onTap: {'loan_given','loan_payment','unclaimed_in','shortage_repayment'}.contains(type) ? null : () => editTransaction(row),
+                  onLongPress: () => {'loan_given','loan_payment','unclaimed_in','shortage_repayment'}.contains(type) ? ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('این تراکنش از بخش مربوط به خودش مدیریت می‌شود.'))) : deleteTransaction(row['id'] as int),
                 ),
               );
             },
@@ -195,8 +195,18 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       final selectedAccount=accountRows.firstWhere((a)=>a['id']==selectedAccountId,orElse:()=>accountRows.first);
       final currentBalance=(selectedAccount['balance'] as num).toInt();
       final outgoing={'share_out','saving_out','grant_out','adjustment_out'}.contains(type);
-      final projectedBalance=currentBalance+(outgoing?-amount:amount);
-      final approve=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید نهایی گردش حساب'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),Text('موجودی فعلی: '+money(currentBalance,widget.currency)),Text('مبلغ عملیات: '+money(amount,widget.currency)),const Divider(),Text('موجودی حساب پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('عدد پیش‌بینی‌شده را با پیامک بانک یا موجودی واقعی تطبیق دهید؛ سپس ثبت را تأیید کنید.')]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
+      var effectiveAmount=amount;
+      if(!outgoing&&memberId!=null&&{'share','saving_in','grant'}.contains(type)){
+        final d=await AppDatabase.instance.database;
+        final memberRows=await d.query('members',columns:['entry_fee_collected'],where:'id=? AND fund_id=?',whereArgs:[memberId,widget.fundId],limit:1);
+        final fundRows=await d.query('funds',columns:['membership_entry_fee_enabled','membership_entry_fee_amount'],where:'id=?',whereArgs:[widget.fundId],limit:1);
+        final alreadyPaid=memberRows.isNotEmpty&&(memberRows.first['entry_fee_collected'] as num?)?.toInt()==1;
+        final feeEnabled=fundRows.isNotEmpty&&(fundRows.first['membership_entry_fee_enabled'] as num?)?.toInt()==1;
+        final fee=fundRows.isEmpty?0:(fundRows.first['membership_entry_fee_amount'] as num?)?.toInt()??0;
+        if(!alreadyPaid&&feeEnabled&&fee>0)effectiveAmount=amount-(amount<fee?amount:fee);
+      }
+      final projectedBalance=currentBalance+(outgoing?-effectiveAmount:effectiveAmount);
+      final approve=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید نهایی گردش حساب'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),Text('موجودی فعلی: '+money(currentBalance,widget.currency)),Text('مبلغ عملیات: '+money(amount,widget.currency)),if(effectiveAmount!=amount)Text('خالص واریزی به حساب پس از کسر حق عضویت: '+money(effectiveAmount,widget.currency)),const Divider(),Text('موجودی حساب پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('عدد پیش‌بینی‌شده را با پیامک بانک یا موجودی واقعی تطبیق دهید؛ سپس ثبت را تأیید کنید.')]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
       if(approve!=true){amountController.dispose();periodController.dispose();noteController.dispose();return;}
       if(type=='loan_payment'){
         if(selectedInstallmentId!=null){final selectedRows=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();if(selectedRows.isNotEmpty)await AppDatabase.instance.payLoanRecord(source:'standard',id:selectedRows.first['loan_id'] as int,installmentId:selectedInstallmentId!,amount:amount,date:date,accountId:selectedAccountId);}
