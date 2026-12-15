@@ -40,12 +40,11 @@ class _ReconciliationScreenState extends State<ReconciliationScreen>{
     ]))),
     Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
      const Text('مدیریت کسری قدیمی',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16)),const SizedBox(height:6),
-     const Text('مبلغ زیر مانده کسری پذیرفته‌شده است. برای ثبت واریز واقعی از گزینه جبران کسری استفاده کن.'),
-     TextField(controller:shortage,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مانده کسری ('+widget.currency+')')),
-     const SizedBox(height:8),Wrap(spacing:8,children:[
-      FilledButton(onPressed:()async{final amount=parse(shortage.text);await AppDatabase.instance.saveAcceptedShortage(widget.fundId,amount);await refresh();if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مانده کسری ذخیره شد.')));},child:const Text('ذخیره مانده کسری')),
-      OutlinedButton.icon(onPressed:accepted>0?()=>repayShortage(accepted):null,icon:const Icon(Icons.account_balance_wallet_outlined),label:const Text('ثبت جبران کسری')),
-     ]),
+     Text('مانده فعلی کسری پذیرفته‌شده: '+money(accepted,widget.currency),style:const TextStyle(fontSize:16,fontWeight:FontWeight.bold)),
+     const SizedBox(height:8),
+     const Text('مانده کسری فقط از طریق ثبت جبران واقعی کاهش پیدا می‌کند تا موجودی حساب و تراز صندوق با هم هماهنگ بمانند.'),
+     const SizedBox(height:8),
+     OutlinedButton.icon(onPressed:accepted>0?()=>repayShortage(accepted):null,icon:const Icon(Icons.account_balance_wallet_outlined),label:const Text('ثبت جبران کسری'))
     ]))),
     const SizedBox(height:8),const Text('سوابق جبران کسری',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),
     FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.shortageRepayments(widget.fundId),builder:(context,items){
