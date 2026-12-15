@@ -35,14 +35,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             itemBuilder: (context, index) {
               final row = rows[index];
               final type = row['type'] as String;
-              final outgoing = {'saving_out', 'share_out', 'grant_out', 'misc_donation_out', 'loan_given', 'adjustment_out'}.contains(type);
+              final outgoing = {'saving_out', 'share_out', 'grant_out', 'misc_donation_out', 'loan_given', 'adjustment_out', 'bank_withdrawal'}.contains(type);
               return Card(
                 child: ListTile(
                   leading: CircleAvatar(
                     backgroundColor: outgoing ? Colors.red.shade50 : Colors.teal.shade50,
                     child: Icon(outgoing ? Icons.south_west : Icons.north_east, color: outgoing ? Colors.red : Colors.teal),
                   ),
-                  title: Text(labels[type] ?? (type=='shortage_repayment'?'جبران کسری قدیمی':type=='unclaimed_in'?'واریز پول بی‌صاحب':type), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(labels[type] ?? (type=='shortage_repayment'?'جبران کسری قدیمی':type=='unclaimed_in'?'واریز پول بی‌صاحب':type=='bank_deposit'?'واریز واقعی بانکی':type=='bank_withdrawal'?'برداشت واقعی بانکی':type), style: const TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text('${row['member_name'] ?? 'بدون عضو'} • ${row['account_name'] ?? 'حساب قدیمی'} • ${jalali(DateTime.parse(row['date'] as String))}'),
                   trailing: Text(money(row['amount'] as int, widget.currency), style: const TextStyle(fontWeight: FontWeight.bold)),
                   onTap: {'loan_given','loan_payment','unclaimed_in','shortage_repayment'}.contains(type) ? null : () => editTransaction(row),
