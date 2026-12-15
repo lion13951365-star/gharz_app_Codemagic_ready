@@ -17,7 +17,7 @@ class _ReconciliationScreenState extends State<ReconciliationScreen>{
   if(amount<0){amount=amount.abs();await db.saveAcceptedShortage(widget.fundId,amount);}
   if(amount==0){final funds=await db.funds();final matches=funds.where((x)=>(x['id'] as num).toInt()==widget.fundId);final name=matches.isEmpty?'':(matches.first['name']??'').toString();
    if(name.contains('امام حسن مجتبی'))amount=205000;else if(name.contains('جوانان جوشقان'))amount=2580000;
-   if(amount>0)await db.saveAcceptedShortage(widget.fundId,amount);
+   if(amount>0){final legacyAdjustment=settings['unclaimed_adjustment']??0;if(legacyAdjustment==-amount){await db.saveFundControl(widget.fundId,bankBalance:settings['bank_balance']??0,unclaimedAdjustment:0,personalCapital:settings['personal_capital']??0);}await db.saveAcceptedShortage(widget.fundId,amount);}
   }
   if(mounted)setState(()=>shortage.text=groupedNumber(amount));
  }
