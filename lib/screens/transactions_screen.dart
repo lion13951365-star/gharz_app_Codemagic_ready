@@ -191,6 +191,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
     if (confirmed == true && amount != null && amount > 0) {
+      final selectedAccount=accountRows.firstWhere((a)=>a['id']==selectedAccountId,orElse:()=>accountRows.first);
+      final currentBalance=(selectedAccount['balance'] as num).toInt();
+      final outgoing={'share_out','saving_out','grant_out','adjustment_out'}.contains(type);
+      final projectedBalance=currentBalance+(outgoing?-amount:amount);
+      final approve=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید نهایی گردش حساب'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),Text('موجودی فعلی: '+money(currentBalance,widget.currency)),Text('مبلغ عملیات: '+money(amount,widget.currency)),const Divider(),Text('موجودی حساب پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),const SizedBox(height:8),const Text('عدد پیش‌بینی‌شده را با پیامک بانک یا موجودی واقعی تطبیق دهید؛ سپس ثبت را تأیید کنید.')]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
+      if(approve!=true){amountController.dispose();periodController.dispose();noteController.dispose();return;}
       if(type=='loan_payment'){
         if(selectedInstallmentId!=null){final selectedRows=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();if(selectedRows.isNotEmpty)await AppDatabase.instance.payLoanRecord(source:'standard',id:selectedRows.first['loan_id'] as int,installmentId:selectedInstallmentId!,amount:amount,date:date,accountId:selectedAccountId);}
       }else{
