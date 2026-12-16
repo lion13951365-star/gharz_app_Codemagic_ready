@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sandogh_yar/domain/ledger.dart';
 import 'package:sandogh_yar/domain/loan_score.dart';
+import 'package:sandogh_yar/domain/cash_adjustments.dart';
 
 void main() {
   test('ledger distinguishes deposits and withdrawals', () {
@@ -69,4 +70,17 @@ void main() {
     expect(score.total, 100);
     expect(score.suggestedLoan(100, 3, 250), 250);
   });
+  test('unclaimed money increases cash and shortage decreases it', () {
+    expect(fundCashAdjustmentNet(unclaimed: 1000, shortage: 250), 750);
+    expect(fundCashAdjustmentNet(unclaimed: 0, shortage: 205000), -205000);
+    expect(fundCashAdjustmentNet(unclaimed: 0, shortage: 2580000), -2580000);
+  });
+
+  test('moving legacy negative adjustment into shortage preserves the net', () {
+    const legacyImamHasan = -205000;
+    const legacyJavanan = -2580000;
+    expect(fundCashAdjustmentNet(unclaimed: 0, shortage: legacyImamHasan.abs()), legacyImamHasan);
+    expect(fundCashAdjustmentNet(unclaimed: 0, shortage: legacyJavanan.abs()), legacyJavanan);
+  });
+
 }
