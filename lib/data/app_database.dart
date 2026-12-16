@@ -204,7 +204,6 @@ Future<List<Map<String,Object?>>> memberDebtBreakdown(int fundId)async{
 Future<Map<String,int>> fundReconciliation(int id)async{
  final d=await database;
  final t=await totals(id);
- final control=await fundControlSettings(id);
  // بدهی اعضا از یک منبع واحد و بدون دوباره‌شماری محاسبه می‌شود:
  // ریزوام‌های قبلی در اولویت‌اند و opening_loan فقط برای اعضای فاقد ریزوام استفاده می‌شود.
  final memberDebtRows=await memberDebtBreakdown(id);
