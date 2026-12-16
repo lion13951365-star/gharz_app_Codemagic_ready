@@ -4,7 +4,7 @@ name: SandoghYar Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558, feature/javanan-fund-import, feature/misc-funds-loans-from-696, feature/account-selection-all-transactions]
+    branches: [main, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558, feature/javanan-fund-import, feature/misc-funds-loans-from-696, feature/account-selection-all-transactions, feature/cash-adjustments-758]
   pull_request:
     branches: [main]
 concurrency:
@@ -104,6 +104,12 @@ jobs:
           assert sum(x['amount'] for x in data['miscLoans']) == 39820000, 'Miscellaneous loan total mismatch'
           assert any(x['lender'] == 'هزینه های فرهنگی' and x['amount'] == 5800000 for x in data['miscLoans']), 'Cultural costs donor record missing'
           assert data['pettyCash'] == 612000 and data['unclaimed'] == -2580000, 'Source workbook petty cash reference or unclaimed adjustment mismatch'
+          importer_source = open('lib/services/javanan_fund_importer.dart', encoding='utf-8').read()
+          assert "final importedCashAdjustment = _int(package['unclaimed']);" in importer_source
+          assert "'type': importedType" in importer_source and "'amount': importedAmount" in importer_source, 'Javanan negative source adjustment must become a shortage entry'
+          database_source = open('lib/data/app_database.dart', encoding='utf-8').read()
+          assert "final cashAdjustmentNet=fundCashAdjustmentNet(unclaimed:unclaimed,shortage:shortage);" in database_source
+          assert "version:33" in database_source, 'Database upgrade version must be newer than the previous 32 schema'
           assert sum(int(m.get('entryFee', 0)) for m in data['members']) == 640000, 'Current members entry-fee total mismatch'
           importer = open('lib/services/javanan_fund_importer.dart', encoding='utf-8').read()
           assert any(x.get('member') == 'اعظم ثانی' and x.get('principal') is None and x.get('remaining') == 13200000 for x in extra), 'Azam Sani 13.2m remaining loan record missing'
