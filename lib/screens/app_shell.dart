@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';import 'miscellaneous_loans_screen.dart';import 'petty_cash_screen.dart';import 'legacy_loans_screen.dart';
+import '../data/app_database.dart';import '../utils/formatters.dart';import 'members_screen.dart';import 'transactions_screen.dart';import 'loans_screen.dart';import 'tools_screen.dart';import 'accounts_screen.dart';import 'miscellaneous_funds_screen.dart';import 'miscellaneous_loans_screen.dart';import 'petty_cash_screen.dart';import 'legacy_loans_screen.dart';import 'fund_cash_adjustments_screen.dart';
 class AppShell extends StatefulWidget{const AppShell({super.key});@override State<AppShell> createState()=>_AppShellState();}
 class _AppShellState extends State<AppShell>{
  int tab=0,revision=0;int? fundId;String currency='تومان';String? loadError;
@@ -78,6 +78,24 @@ Widget dashboard()=>FutureBuilder<Map<String,int>>(
               const Text('جمع موجودی حساب‌های فعال صندوق اصلی',style:TextStyle(color:Colors.white70,fontSize:12)),
             ],
           ),
+        ),
+        const SizedBox(height:10),
+        FutureBuilder<Map<String,int>>(
+          key:ValueKey(revision),
+          future:AppDatabase.instance.fundCashAdjustmentTotals(fundId!),
+          builder:(context,adjustmentSnapshot){
+            final totals=adjustmentSnapshot.data??const <String,int>{'unclaimed':0,'shortage':0};
+            return Card(child:ListTile(
+              leading:const Icon(Icons.balance_outlined,color:Colors.deepPurple),
+              title:const Text('پول بی‌صاحب و کسری صندوق',style:TextStyle(fontWeight:FontWeight.bold)),
+              subtitle:Text('پول بی‌صاحب: ${money(totals['unclaimed']??0,currency)} • کسری: ${money(totals['shortage']??0,currency)}'),
+              trailing:const Icon(Icons.chevron_left),
+              onTap:()async{
+                await Navigator.push(context,MaterialPageRoute(builder:(_)=>FundCashAdjustmentsScreen(fundId:fundId!,currency:currency,onChanged:reload)));
+                await reload();
+              },
+            ));
+          },
         ),
         const SizedBox(height:14),
         Card(
