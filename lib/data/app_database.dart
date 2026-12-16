@@ -122,20 +122,65 @@ if(oldVersion<28){
 }
 if(oldVersion<33){
  await d.execute("CREATE TABLE IF NOT EXISTS fund_cash_adjustments(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,type TEXT NOT NULL CHECK(type IN ('unclaimed','shortage')),amount INTEGER NOT NULL CHECK(amount>0),date TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',source_key TEXT UNIQUE,created_at TEXT NOT NULL,FOREIGN KEY(fund_id) REFERENCES funds(id) ON DELETE CASCADE)");
+ final controlColumns=await d.rawQuery('PRAGMA table_info(fund_control_settings)');
+ final hasAcceptedShortage=controlColumns.any((column)=>column['name']=='accepted_shortage');
  final controls=await d.query('fund_control_settings');
  for(final control in controls){
-  final oldAmount=(control['unclaimed_adjustment'] as num?)?.toInt()??0;
-  if(oldAmount==0)continue;
   final fund=(control['fund_id'] as num).toInt();
-  final isShortage=oldAmount<0;
-  await d.insert('fund_cash_adjustments',{
-   'fund_id':fund,'type':isShortage?'shortage':'unclaimed','amount':oldAmount.abs(),
-   'date':DateTime.now().toIso8601String(),
-   'title':isShortage?'کسری صندوق انتقال‌یافته':'پول بی‌صاحب انتقال‌یافته',
-   'note':'انتقال خودکار مقدار ثبت‌شده در فیلد قدیمی نسخه ۷۵۸؛ مبلغ و اثر خالص حفظ شده است.',
-   'source_key':'migrated-fund-control-$fund','created_at':DateTime.now().toIso8601String(),
-  },conflictAlgorithm:ConflictAlgorithm.ignore);
-  await d.update('fund_control_settings',{'unclaimed_adjustment':0},where:'fund_id=?',whereArgs:[fund]);
+  final oldAmount=(control['unclaimed_adjustment'] as num?)?.toInt()??0;
+  final acceptedShortage=hasAcceptedShortage?((control['accepted_shortage'] as num?)?.toInt()??0):0;
+  if(oldAmount!=0){
+   final isShortage=oldAmount<0;
+   await d.insert('fund_cash_adjustments',{
+    'fund_id':fund,'type':isShortage?'shortage':'unclaimed','amount':oldAmount.abs(),
+    'date':DateTime.now().toIso8601String(),
+    'title':isShortage?'کسری صندوق انتقال‌یافته':'پول بی‌صاحب انتقال‌یافته',
+    'note':'انتقال خودکار مقدار ثبت‌شده در فیلد قدیمی نسخه ۷۵۸؛ مبلغ و اثر خالص حفظ شده است.',
+    'source_key':'migrated-fund-control-$fund','created_at':DateTime.now().toIso8601String(),
+   },conflictAlgorithm:ConflictAlgorithm.ignore);
+  }
+  if(acceptedShortage!=0){
+   await d.insert('fund_cash_adjustments',{
+    'fund_id':fund,'type':'shortage','amount':acceptedShortage.abs(),
+    'date':DateTime.now().toIso8601String(),
+    'title':'کسری صندوق انتقال‌یافته',
+    'note':'انتقال خودکار کسری ثبت‌شده در تنظیمات نسخه‌های ۲۹ تا ۳۲؛ مبلغ و اثر خالص حفظ شده است.',
+    'source_key':'migrated-accepted-shortage-$fund','created_at':DateTime.now().toIso8601String(),
+   },conflictAlgorithm:ConflictAlgorithm.ignore);
+  }
+  await d.update('fund_control_settings',{
+   'unclaimed_adjustment':0,
+   if(hasAcceptedShortage)'accepted_shortage':0,
+  },where:'fund_id=?',whereArgs:[fund]);
+ }
+ final legacyUnclaimedTable=await d.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='unclaimed_money'");
+ if(legacyUnclaimedTable.isNotEmpty){
+  final oldUnclaimedRows=await d.query('unclaimed_money');
+  for(final oldRow in oldUnclaimedRows){
+   final remaining=(oldRow['remaining'] as num?)?.toInt()??0;
+   if(remaining<=0)continue;
+   final oldId=(oldRow['id'] as num).toInt();
+   final fund=(oldRow['fund_id'] as num).toInt();
+   final sourceKey='migrated-unclaimed-money-$oldId';
+   final already=await d.query('fund_cash_adjustments',where:'source_key=?',whereArgs:[sourceKey],limit:1);
+   if(already.isNotEmpty)continue;
+   final accountId=(oldRow['account_id'] as num?)?.toInt();
+   var accountName='نامشخص';
+   if(accountId!=null){
+    final accountRows=await d.query('fund_accounts',columns:['name'],where:'id=?',whereArgs:[accountId],limit:1);
+    if(accountRows.isNotEmpty)accountName=(accountRows.first['name']??'نامشخص').toString();
+   }
+   final originalAmount=(oldRow['amount'] as num?)?.toInt()??remaining;
+   final oldNote=(oldRow['note']??'').toString().trim();
+   await d.insert('fund_cash_adjustments',{
+    'fund_id':fund,'type':'unclaimed','amount':remaining,
+    'date':(oldRow['date']??DateTime.now().toIso8601String()).toString(),
+    'title':'مانده پول بی‌صاحب قبلی',
+    'note':'انتقال مانده تخصیص‌نیافته از رکورد قبلی شماره $oldId؛ مبلغ اولیه: $originalAmount؛ حساب ثبت‌شده: $accountName${oldNote.isEmpty?'':'؛ توضیح قبلی: $oldNote'}',
+    'source_key':sourceKey,
+    'created_at':(oldRow['created_at']??DateTime.now().toIso8601String()).toString(),
+   },conflictAlgorithm:ConflictAlgorithm.ignore);
+  }
  }
 }
 
