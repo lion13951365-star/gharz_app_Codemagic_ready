@@ -109,6 +109,8 @@ jobs:
           assert "'type': importedType" in importer_source and "'amount': importedAmount" in importer_source, 'Javanan negative source adjustment must become a shortage entry'
           database_source = open('lib/data/app_database.dart', encoding='utf-8').read()
           assert "final cashAdjustmentNet=fundCashAdjustmentNet(unclaimed:unclaimed,shortage:shortage);" in database_source
+          assert "final hasAcceptedShortage=controlColumns.any" in database_source, 'Version 32 shortage field must be migrated'
+          assert "migrated-unclaimed-money-" in database_source, 'Outstanding unclaimed money must be preserved during upgrade'
           assert "version:33" in database_source, 'Database upgrade version must be newer than the previous 32 schema'
           assert sum(int(m.get('entryFee', 0)) for m in data['members']) == 640000, 'Current members entry-fee total mismatch'
           importer = open('lib/services/javanan_fund_importer.dart', encoding='utf-8').read()
