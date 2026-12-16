@@ -497,16 +497,26 @@ class JavananFundImporter {
       });
       if (importedCashAdjustment != 0) {
         final isShortage = importedCashAdjustment < 0;
-        await tx.insert('fund_cash_adjustments', {
-          'fund_id': fundId,
-          'type': isShortage ? 'shortage' : 'unclaimed',
-          'amount': importedCashAdjustment.abs(),
-          'date': nowIso,
-          'title': isShortage ? 'کسری صندوق ثبت‌شده در اطلاعات اولیه' : 'پول بی‌صاحب ثبت‌شده در اطلاعات اولیه',
-          'note': 'مقدار اولیه منتقل‌شده از فایل اطلاعات صندوق جوانان؛ مستقل از موجودی حساب بانکی.',
-          'source_key': 'javanan-import-cash-adjustment-$fundId',
-          'created_at': nowIso,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        final importedType = isShortage ? 'shortage' : 'unclaimed';
+        final importedAmount = importedCashAdjustment.abs();
+        final existingAdjustment = await tx.query(
+          'fund_cash_adjustments',
+          where: 'fund_id=? AND type=? AND amount=?',
+          whereArgs: [fundId, importedType, importedAmount],
+          limit: 1,
+        );
+        if (existingAdjustment.isEmpty) {
+          await tx.insert('fund_cash_adjustments', {
+            'fund_id': fundId,
+            'type': importedType,
+            'amount': importedAmount,
+            'date': nowIso,
+            'title': isShortage ? 'کسری صندوق ثبت‌شده در اطلاعات اولیه' : 'پول بی‌صاحب ثبت‌شده در اطلاعات اولیه',
+            'note': 'مقدار اولیه منتقل‌شده از فایل اطلاعات صندوق جوانان؛ مستقل از موجودی حساب بانکی.',
+            'source_key': 'javanan-import-cash-adjustment-$fundId',
+            'created_at': nowIso,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
       }
 
       await tx.update('import_batches', {
