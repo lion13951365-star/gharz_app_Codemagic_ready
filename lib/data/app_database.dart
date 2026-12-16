@@ -1,3 +1,4 @@
+import '../domain/cash_adjustments.dart';
 import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -232,7 +233,7 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final cashAdjustments=await fundCashAdjustmentTotals(id);
  final unclaimed=cashAdjustments['unclaimed']??0;
  final shortage=cashAdjustments['shortage']??0;
- final cashAdjustmentNet=unclaimed-shortage;
+ final cashAdjustmentNet=fundCashAdjustmentNet(unclaimed:unclaimed,shortage:shortage);
  final miscDonation=(t['misc_donation']??t['donation']??0)-(t['misc_donation_out']??0);
  // سرمایه صندوق‌های فرعی هم در personalAvailable محاسبه می‌شود؛
  // تراکنش متناظر بانکی نباید بار دوم به سرمایه اصلی/تراز اضافه شود.
