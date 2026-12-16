@@ -332,7 +332,8 @@ class LegacyFundImporter {
         });
       }
       await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':0,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
-      await tx.insert('fund_cash_adjustments',{'fund_id':fundId,'type':'shortage','amount':205000,'date':DateTime.now().toIso8601String(),'title':'کسری صندوق ثبت‌شده در اطلاعات اولیه','note':'مبلغ کسری اولیه صندوق امام حسن مجتبی؛ جدا از موجودی حساب بانکی.','source_key':'legacy-import-shortage-$fundId','created_at':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.ignore);
+      final legacyShortageExists = await tx.query('fund_cash_adjustments',where:'fund_id=? AND type=? AND amount=?',whereArgs:[fundId,'shortage',205000],limit:1);
+      if (legacyShortageExists.isEmpty) await tx.insert('fund_cash_adjustments',{'fund_id':fundId,'type':'shortage','amount':205000,'date':DateTime.now().toIso8601String(),'title':'کسری صندوق ثبت‌شده در اطلاعات اولیه','note':'مبلغ کسری اولیه صندوق امام حسن مجتبی؛ جدا از موجودی حساب بانکی.','source_key':'legacy-import-shortage-$fundId','created_at':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.ignore);
       await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
       await tx.insert('app_settings',{'key':'legacy_hz_capital_$fundId','value':'57500000'},conflictAlgorithm:ConflictAlgorithm.replace);
       final defaultAccount = await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
@@ -1093,7 +1094,8 @@ class LegacyFundImporter {
       await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
       if (controls.isEmpty) {
         await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':0,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
-      await tx.insert('fund_cash_adjustments',{'fund_id':fundId,'type':'shortage','amount':205000,'date':DateTime.now().toIso8601String(),'title':'کسری صندوق ثبت‌شده در اطلاعات اولیه','note':'مبلغ کسری اولیه صندوق امام حسن مجتبی؛ جدا از موجودی حساب بانکی.','source_key':'legacy-import-shortage-$fundId','created_at':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.ignore);
+      final legacyShortageExists = await tx.query('fund_cash_adjustments',where:'fund_id=? AND type=? AND amount=?',whereArgs:[fundId,'shortage',205000],limit:1);
+      if (legacyShortageExists.isEmpty) await tx.insert('fund_cash_adjustments',{'fund_id':fundId,'type':'shortage','amount':205000,'date':DateTime.now().toIso8601String(),'title':'کسری صندوق ثبت‌شده در اطلاعات اولیه','note':'مبلغ کسری اولیه صندوق امام حسن مجتبی؛ جدا از موجودی حساب بانکی.','source_key':'legacy-import-shortage-$fundId','created_at':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.ignore);
       } else {
         final recordedBank=(controls.first['bank_balance'] as num).toInt();
         final recordedPersonalCapital=(controls.first['personal_capital'] as num).toInt();
