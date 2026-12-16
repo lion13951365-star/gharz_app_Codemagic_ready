@@ -89,7 +89,36 @@ class _FundCashAdjustmentsScreenState extends State<FundCashAdjustmentsScreen> {
                   title: Text((row['title'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text('${jalali(DateTime.tryParse((row['date'] ?? '').toString()) ?? DateTime.now())}${(row['note'] ?? '').toString().trim().isEmpty ? '' : '\n${row['note']}'}'),
                   isThreeLine: (row['note'] ?? '').toString().trim().isNotEmpty,
-                  trailing: Text(money((row['amount'] as num).toInt(), widget.currency), style: TextStyle(fontWeight: FontWeight.bold, color: color)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(money((row['amount'] as num).toInt(), widget.currency), style: TextStyle(fontWeight: FontWeight.bold, color: color)),
+                    PopupMenuButton<String>(
+                      onSelected: (action) async {
+                        if (action == 'edit') {
+                          await edit(type, row: row);
+                        } else if (action == 'delete') {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (c) => AlertDialog(
+                              title: const Text('حذف مورد'),
+                              content: Text('«${row['title']}» حذف شود؟'),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
+                                FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حذف')),
+                              ],
+                            ),
+                          );
+                          if (confirmed == true) {
+                            await AppDatabase.instance.deleteFundCashAdjustment((row['id'] as num).toInt());
+                            await refresh();
+                          }
+                        }
+                      },
+                      itemBuilder: (c) => const [
+                        PopupMenuItem(value: 'edit', child: Text('ویرایش')),
+                        PopupMenuItem(value: 'delete', child: Text('حذف')),
+                      ],
+                    ),
+                  ]),
                   onTap: () => edit(type, row: row),
                 )),
             ],
