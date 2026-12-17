@@ -14,13 +14,13 @@ jobs:
           python-version: '3.12'
       - run: |
           import base64, gzip, json, pathlib
+          root=pathlib.Path('assets/data')
           out={}
-          for p in pathlib.Path('assets/data').glob('*.b64*'):
-            raw=p.read_text().strip()
-            try:
-              out[p.name]=json.loads(gzip.decompress(base64.b64decode(raw)))
-            except Exception as e:
-              out[p.name]={'decode_error':str(e)}
+          legacy=''.join((root/n).read_text().strip() for n in ['fund_data.b64','fund_data.b64.part1b','fund_data.b64.part2','fund_data.b64.part3','fund_data.b64.part4'])
+          out['imam_hasan']=json.loads(gzip.decompress(base64.b64decode(legacy)))
+          for n in ['javanan_fund_data_v2.b64','javanan_additional_active_loans_v2.b64','javanan_additional_active_loans.b64']:
+            try: out[n]=json.loads(gzip.decompress(base64.b64decode((root/n).read_text().strip())))
+            except Exception as e: out[n]={'decode_error':str(e)}
           pathlib.Path('seed_dump').mkdir()
           for name,data in out.items():
             (pathlib.Path('seed_dump')/(name+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2))
