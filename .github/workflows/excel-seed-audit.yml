@@ -29,3 +29,5 @@ jobs:
         with:
           name: seed-audit-json
           path: seed_dump/
+
+# trigger corrected seed export
