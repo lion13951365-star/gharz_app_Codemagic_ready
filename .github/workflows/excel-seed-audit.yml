@@ -1,0 +1,31 @@
+name: Excel seed audit
+on:
+  push:
+    branches: [fix-817-fresh-install-and-excel-sync]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          import base64, gzip, json, pathlib
+          out={}
+          for p in pathlib.Path('assets/data').glob('*.b64*'):
+            raw=p.read_text().strip()
+            try:
+              out[p.name]=json.loads(gzip.decompress(base64.b64decode(raw)))
+            except Exception as e:
+              out[p.name]={'decode_error':str(e)}
+          pathlib.Path('seed_dump').mkdir()
+          for name,data in out.items():
+            (pathlib.Path('seed_dump')/(name+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2))
+        shell: python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seed-audit-json
+          path: seed_dump/
