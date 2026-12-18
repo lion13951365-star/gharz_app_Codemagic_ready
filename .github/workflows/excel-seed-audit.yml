@@ -1,7 +1,7 @@
 name: Excel seed audit
 on:
   push:
-    branches: [fix-817-fresh-install-and-excel-sync]
+    branches: [fix-817-fresh-install-and-excel-sync, formula-control-all-ledgers]
 permissions:
   contents: read
 jobs:
