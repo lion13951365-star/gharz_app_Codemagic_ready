@@ -255,7 +255,34 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final pettyCash=await pettyCashSummary(id);final pettyCashBalance=pettyCash['balance']??0;
  final mainCapital=shareGrant+miscDonation+adjustment+unclaimed+pettyCashBalance;
  // Cash reconciliation: positive capital sources once, then debts and accepted shortage are subtracted.
- final calculated=shareGrant+memberSaving+miscDonation+adjustment+unclaimed+pettyCashBalance+personalCapital-memberDebt-ordinaryDebt-miscellaneousLoanOutstanding-personalOutstanding-acceptedShortage;
+ final formulaParts=<String,int>{
+  'memberShares':shareTotal,'memberGrants':grantTotal,'miscDonations':miscDonation,
+  'memberSavings':memberSaving,'auxiliaryCapital':personalCapital,
+  'miscLoans':miscellaneousLoanOutstanding,'memberDebt':memberDebt,
+  'ordinaryLoanDebt':ordinaryDebt,'husseinzadehBalance':personalAvailable,
+  'pettyCash':pettyCashBalance,'acceptedShortage':acceptedShortage,
+  'previousAcceptedShortage':0,'unclaimedMoney':unclaimed,
+  'personalOutstanding':personalOutstanding,'otherAdjustments':adjustment,
+ };
+ final formulaDefaults=<String,int>{
+  'memberShares':1,'memberGrants':1,'miscDonations':1,'memberSavings':1,
+  'auxiliaryCapital':1,'miscLoans':-1,'memberDebt':-1,'ordinaryLoanDebt':-1,
+  'husseinzadehBalance':0,'pettyCash':1,'acceptedShortage':-1,
+  'previousAcceptedShortage':0,'unclaimedMoney':1,'personalOutstanding':-1,
+  'otherAdjustments':1,
+ };
+ final formulaSettingsRows=await d.query('app_settings',where:'key=?',whereArgs:['fund_formula_$id'],limit:1);
+ Map<String,dynamic> formulaSettings={};
+ if(formulaSettingsRows.isNotEmpty){try{formulaSettings=jsonDecode(formulaSettingsRows.first['value'] as String) as Map<String,dynamic>;}catch(_){formulaSettings={};}}
+ var calculated=0;
+ for(final entry in formulaParts.entries){
+  final setting=formulaSettings[entry.key] is Map?Map<String,dynamic>.from(formulaSettings[entry.key] as Map):<String,dynamic>{};
+  final enabled=setting['enabled'] is bool?setting['enabled'] as bool:true;
+  final sign=(setting['sign'] as num?)?.toInt()??formulaDefaults[entry.key]??1;
+  final adjustmentValue=(setting['adjustment'] as num?)?.toInt()??0;
+  if(enabled)calculated+=entry.value*sign+adjustmentValue;
+ }
+
  final bank=await totalAccountBalance(id);
  final fundRows=await d.query('funds',columns:['petty_cash_in_bank_balance'],where:'id=?',whereArgs:[id],limit:1);
  final pettyCashIncludedInBank=fundRows.isNotEmpty&&((fundRows.first['petty_cash_in_bank_balance'] as num?)?.toInt()??0)==1;
@@ -1370,4 +1397,16 @@ Future<void> deletePettyCashTransaction(int id)async{
  });
 }
 
+
+Future<Map<String,dynamic>> fundFormulaSettings(int fundId)async{
+ final d=await database;final rows=await d.query('app_settings',where:'key=?',whereArgs:['fund_formula_$fundId'],limit:1);
+ if(rows.isEmpty)return <String,dynamic>{};
+ try{return Map<String,dynamic>.from(jsonDecode(rows.first['value'] as String) as Map);}catch(_){return <String,dynamic>{};}
+}
+Future<void> saveFundFormulaSettings(int fundId,Map<String,dynamic> settings)async{
+ final d=await database;final key='fund_formula_$fundId';final value=jsonEncode(settings);
+ final rows=await d.query('app_settings',where:'key=?',whereArgs:[key],limit:1);
+ if(rows.isEmpty){await d.insert('app_settings',{'key':key,'value':value});}
+ else{await d.update('app_settings',{'value':value},where:'key=?',whereArgs:[key]);}
+}
 }
