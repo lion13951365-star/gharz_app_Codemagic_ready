@@ -3,67 +3,20 @@ import '../data/app_database.dart';
 import '../domain/fund_formula_catalog.dart';
 import '../utils/formatters.dart';
 
-/// First phase of formula transparency: show each existing ledger-derived
-/// component, its sign and the current value without modifying source records.
-class FundFormulaScreen extends StatelessWidget {
-  final int fundId;
-  final String currency;
-  const FundFormulaScreen({super.key, required this.fundId, required this.currency});
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('اجزای فرمول محاسبات صندوق')),
-    body: FutureBuilder<Map<String,int>>(
-      future: AppDatabase.instance.fundReconciliation(fundId),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return Center(child: Text('خطا در خواندن محاسبات: ${snapshot.error}'));
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final r = snapshot.data!;
-        final values = <String,int>{
-          'memberShares': r['shareTotal'] ?? 0,
-          'memberGrants': r['grantTotal'] ?? 0,
-          'miscDonations': r['miscDonations'] ?? 0,
-          'memberSavings': r['memberSaving'] ?? 0,
-          'auxiliaryCapital': r['personalCapital'] ?? 0,
-          'miscLoans': r['miscellaneousLoanOutstanding'] ?? 0,
-          'memberDebt': r['memberDebt'] ?? 0,
-          'ordinaryLoanDebt': r['ordinaryLoanDebt'] ?? 0,
-          'husseinzadehBalance': r['personalAvailable'] ?? 0,
-          'pettyCash': r['pettyCashBalance'] ?? 0,
-          'acceptedShortage': r['acceptedShortage'] ?? 0,
-          'previousAcceptedShortage': 0,
-          'unclaimedMoney': r['unclaimedAdjustment'] ?? 0,
-        };
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          const Card(child: Padding(padding: EdgeInsets.all(14), child: Text(
-            'این صفحه اجزای فعلی محاسبه را از دفترهای ثبت‌شده نمایش می‌دهد. اعداد اینجا مستقیماً از داده‌های حسابداری خوانده می‌شوند؛ تغییر فرمول نباید موجودی واقعی بانک یا تراکنش‌ها را بازنویسی کند.',
-            style: TextStyle(height: 1.6)))),
-          const SizedBox(height: 8),
-          ...FundFormulaCatalog.cashBalance.map((component) {
-            final amount = values[component.key] ?? 0;
-            final subtract = component.subtractByDefault;
-            return Card(child: ListTile(
-              title: Text(component.label, style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(component.description + '\nنقش پیش‌فرض: ${subtract ? 'کسر از جمع' : 'افزودن به جمع'}'),
-              isThreeLine: true,
-              trailing: SizedBox(width: 125, child: Text(
-                (subtract && amount > 0 ? '− ' : '') + money(amount.abs(), currency),
-                textAlign: TextAlign.end,
-                style: TextStyle(fontWeight: FontWeight.w700, color: subtract ? Colors.red : Colors.teal),
-              )),
-            ));
-          }),
-          Card(child: ListTile(
-            title: const Text('موجودی حساب‌های بانکی (مرجع واقعی)', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('این رقم از حساب‌های صندوق خوانده می‌شود و با تنظیم فرمول تغییر نمی‌کند.'),
-            trailing: Text(money(r['bankBalance'] ?? 0, currency), style: const TextStyle(fontWeight: FontWeight.w900)),
-          )),
-          Card(child: ListTile(
-            title: const Text('اختلاف نهایی فعلی', style: TextStyle(fontWeight: FontWeight.bold)),
-            trailing: Text(money(r['difference'] ?? 0, currency), style: TextStyle(fontWeight: FontWeight.w900, color: (r['difference'] ?? 0) == 0 ? Colors.green : Colors.red)),
-          )),
-        ]);
-      },
-    ),
-  );
+class FundFormulaScreen extends StatefulWidget {
+ final int fundId; final String currency;
+ const FundFormulaScreen({super.key,required this.fundId,required this.currency});
+ @override State<FundFormulaScreen> createState()=>_FundFormulaScreenState();
+}
+class _FundFormulaScreenState extends State<FundFormulaScreen>{
+ Map<String,dynamic> settings={}; bool loaded=false,saving=false; int revision=0;
+ static const signs=<String,int>{'جمع':1,'کسر':-1,'نادیده‌گرفتن':0};
+ int defaultSign(String key){switch(key){case 'miscLoans':case 'memberDebt':case 'ordinaryLoanDebt':case 'acceptedShortage':return -1;case 'husseinzadehBalance':case 'previousAcceptedShortage':return 0;default:return 1;}}
+ Future<void> load()async{settings=await AppDatabase.instance.fundFormulaSettings(widget.fundId);if(mounted)setState(()=>loaded=true);}
+ Map<String,dynamic> config(String key)=>settings[key] is Map?Map<String,dynamic>.from(settings[key] as Map):<String,dynamic>{};
+ Future<void> save()async{setState(()=>saving=true);await AppDatabase.instance.saveFundFormulaSettings(widget.fundId,settings);if(mounted)setState(()=>saving=false);ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تنظیمات فرمول همین صندوق ذخیره شد.')));}
+ @override void initState(){super.initState();load();}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('فرمول محاسبات صندوق'),actions:[IconButton(onPressed:saving?null:save,icon:const Icon(Icons.save_outlined),tooltip:'ذخیره تنظیمات')]),body:!loaded?const Center(child:CircularProgressIndicator()):FutureBuilder<Map<String,int>>(key:ValueKey(revision),future:AppDatabase.instance.fundReconciliation(widget.fundId),builder:(context,s){if(s.hasError)return Center(child:Text('خطا در خواندن محاسبات: ${s.error}'));if(!s.hasData)return const Center(child:CircularProgressIndicator());final r=s.data!;final values=<String,int>{'memberShares':r['shareTotal']??0,'memberGrants':r['grantTotal']??0,'miscDonations':r['miscDonations']??0,'memberSavings':r['memberSaving']??0,'auxiliaryCapital':r['personalCapital']??0,'miscLoans':r['miscellaneousLoanOutstanding']??0,'memberDebt':r['memberDebt']??0,'ordinaryLoanDebt':r['ordinaryLoanDebt']??0,'husseinzadehBalance':r['personalAvailable']??0,'pettyCash':r['pettyCashBalance']??0,'acceptedShortage':r['acceptedShortage']??0,'previousAcceptedShortage':0,'unclaimedMoney':r['unclaimedAdjustment']??0,'personalOutstanding':r['personalOutstanding']??0,'otherAdjustments':0};return ListView(padding:const EdgeInsets.all(16),children:[const Card(child:Padding(padding:EdgeInsets.all(14),child:Text('برای هر جزء می‌توانی تعیین کنی وارد فرمول شود یا نه، با علامت جمع یا کسر لحاظ شود و یک اصلاح دستی به آن اضافه شود. اصلاح دستی فقط در فرمول است؛ دفترهای اعضا، وام‌ها و موجودی حساب‌های بانکی تغییر نمی‌کنند. تنظیمات جداگانه برای همین صندوق ذخیره می‌شود.',style:TextStyle(height:1.6)))),...FundFormulaCatalog.cashBalance.map((component)=>editor(component.key,component.label,component.description,values[component.key]??0)),editor('personalOutstanding','مانده بدهی وام صندوق‌های فرعی','مانده وام‌های پرداخت‌شده از صندوق‌های فرعی؛ در فرمول پیش‌فرض کسر می‌شود.',values['personalOutstanding']??0),editor('otherAdjustments','سایر تعدیلات ثبت‌شده','تعدیلات ورودی و خروجی غیرسرمایه‌ای ثبت‌شده در دفتر صندوق.',values['otherAdjustments']??0),Card(child:ListTile(title:const Text('موجودی واقعی حساب‌های بانکی',style:TextStyle(fontWeight:FontWeight.bold)),subtitle:const Text('این رقم از حساب‌های بانکی خوانده می‌شود و تنظیم فرمول آن را تغییر نمی‌دهد.'),trailing:Text(money(r['bankBalance']??0,widget.currency)))),Card(child:ListTile(title:const Text('اختلاف بر اساس تنظیمات فعلی',style:TextStyle(fontWeight:FontWeight.bold)),trailing:Text(money(r['difference']??0,widget.currency),style:TextStyle(fontWeight:FontWeight.bold,color:(r['difference']??0)==0?Colors.green:Colors.red)))),FilledButton.icon(onPressed:saving?null:save,icon:const Icon(Icons.save),label:Text(saving?'در حال ذخیره':'ذخیره فرمول'))]);}));
+ Widget editor(String key,String label,String description,int amount){final cfg=config(key);final enabled=cfg['enabled'] is bool?cfg['enabled'] as bool:true;final sign=(cfg['sign'] as num?)?.toInt()??defaultSign(key);final adj=(cfg['adjustment'] as num?)?.toInt()??0;final signLabel=sign==1?'جمع':sign==-1?'کسر':'نادیده‌گرفتن';return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[Expanded(child:Text(label,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15))),Switch(value:enabled,onChanged:(v)=>setState(()=>settings[key]={...cfg,'enabled':v}))]),Text(description,style:const TextStyle(fontSize:12,color:Colors.grey)),const SizedBox(height:8),Row(children:[Expanded(child:Text('مقدار دفتر: '+money(amount,widget.currency))),DropdownButton<String>(value:signLabel,items:signs.keys.map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v){if(v!=null)setState(()=>settings[key]={...cfg,'sign':signs[v]});})]),TextButton.icon(onPressed:()=>editAdjustment(key,cfg,adj),icon:const Icon(Icons.edit_note),label:Text('اصلاح دستی فرمول: '+money(adj,widget.currency))),if(!enabled)const Text('این جزء فعلاً در فرمول لحاظ نمی‌شود.',style:TextStyle(color:Colors.orange,fontSize:12))])));}
+ Future<void> editAdjustment(String key,Map<String,dynamic> cfg,int current)async{final controller=TextEditingController(text:current.toString());final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('اصلاح دستی فرمول'),content:TextField(controller:controller,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'مبلغ اصلاح (مثبت یا منفی، تومان)')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))]));if(ok==true){final v=int.tryParse(controller.text.replaceAll(',','').replaceAll('٬','').trim());if(v!=null)setState(()=>settings[key]={...cfg,'adjustment':v});}controller.dispose();}
 }
