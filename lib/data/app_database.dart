@@ -476,7 +476,7 @@ Future<void> updateMiscellaneousLoan({required int id,required String lenderName
  await d.transaction((tx)async{
   final paid=(await tx.rawQuery('SELECT COALESCE(SUM(amount),0) total FROM miscellaneous_loan_payments WHERE loan_id=?',[id])).first['total'] as num;
   if(principal<paid.toInt())throw StateError('اصل قرض نمی‌تواند از مجموع بازپرداخت‌های ثبت‌شده کمتر باشد.');
-  await tx.update('miscellaneous_loans',{'lender_name':lenderName.trim(),'principal':principal,'received_date':receivedDate.toIso8601String(),'note':note.trim(),if(accountId!=null)'account_id':accountId},where:'id=?',whereArgs:[id]);
+  final oldRows=await tx.query('miscellaneous_loans',where:'id=?',whereArgs:[id],limit:1);if(oldRows.isEmpty)return;final old=oldRows.first;final oldPrincipal=(old['principal'] as num).toInt();final oldAccount=(old['account_id'] as num).toInt();final newAccount=accountId??oldAccount;final accountRows=await tx.query('fund_accounts',where:'id=? AND fund_id=? AND active=1',whereArgs:[newAccount,old['fund_id']],limit:1);if(accountRows.isEmpty)throw StateError('حساب انتخاب‌شده معتبر نیست.');await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=? AND fund_id=?',[oldPrincipal,oldAccount,old['fund_id']]);await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=? AND fund_id=?',[principal,newAccount,old['fund_id']]);await tx.update('miscellaneous_loans',{'lender_name':lenderName.trim(),'principal':principal,'received_date':receivedDate.toIso8601String(),'note':note.trim(),'account_id':newAccount},where:'id=?',whereArgs:[id]);
   await tx.insert('audit_log',{'entity':'misc_loan','entity_id':id,'action':'update','details':'ویرایش قرض: اصل '+principal.toString()+' • '+lenderName.trim(),'created_at':DateTime.now().toIso8601String()});
  });
 }
@@ -516,7 +516,7 @@ Future<void> updateMiscellaneousLoanPayment({required int id,required int amount
   final paid=(await tx.rawQuery('SELECT COALESCE(SUM(amount),0) total FROM miscellaneous_loan_payments WHERE loan_id=? AND id<>?',[loanId,id])).first['total'] as num;
   final loan=(await tx.query('miscellaneous_loans',where:'id=?',whereArgs:[loanId],limit:1)).first;
   if(amount>(loan['principal'] as num).toInt()-paid.toInt())throw StateError('مبلغ بازپرداخت از مانده بدهی بیشتر است.');
-  await tx.update('miscellaneous_loan_payments',{'amount':amount,'date':date.toIso8601String(),'note':note.trim(),if(accountId!=null)'account_id':accountId},where:'id=?',whereArgs:[id]);
+  final oldPayment=rows.first;final oldAmount=(oldPayment['amount'] as num).toInt();final oldAccount=(oldPayment['account_id'] as num).toInt();final newAccount=accountId??oldAccount;final fundId=(loan['fund_id'] as num).toInt();final accountRows=await tx.query('fund_accounts',where:'id=? AND fund_id=? AND active=1',whereArgs:[newAccount,fundId],limit:1);if(accountRows.isEmpty)throw StateError('حساب انتخاب‌شده معتبر نیست.');await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=? AND fund_id=?',[oldAmount,oldAccount,fundId]);await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=? AND fund_id=?',[amount,newAccount,fundId]);await tx.update('miscellaneous_loan_payments',{'amount':amount,'date':date.toIso8601String(),'note':note.trim(),'account_id':newAccount},where:'id=?',whereArgs:[id]);
   await tx.insert('audit_log',{'entity':'misc_loan_payment','entity_id':id,'action':'update','details':'ویرایش بازپرداخت قرض شماره '+loanId.toString()+' • '+amount.toString(),'created_at':DateTime.now().toIso8601String()});
  });
 }
@@ -526,7 +526,7 @@ Future<void> deleteMiscellaneousLoanPayment(int id)async{
   final rows=await tx.query('miscellaneous_loan_payments',where:'id=?',whereArgs:[id],limit:1);
   if(rows.isEmpty)return;
   await tx.insert('audit_log',{'entity':'misc_loan_payment','entity_id':id,'action':'delete','details':'حذف بازپرداخت قرض شماره '+rows.first['loan_id'].toString()+' • '+rows.first['amount'].toString(),'created_at':DateTime.now().toIso8601String()});
-  await tx.delete('miscellaneous_loan_payments',where:'id=?',whereArgs:[id]);
+  final payment=rows.first;final loanRows=await tx.query('miscellaneous_loans',where:'id=?',whereArgs:[payment['loan_id']],limit:1);if(loanRows.isNotEmpty){final fundId=(loanRows.first['fund_id'] as num).toInt();await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=? AND fund_id=?',[(payment['amount'] as num).toInt(),payment['account_id'],fundId]);}await tx.delete('miscellaneous_loan_payments',where:'id=?',whereArgs:[id]);
  });
 }
 Future<int> addFund(String name,String description,String currency)async{final d=await database;final id=await d.insert('funds',{'name':name,'description':description,'currency':currency,'start_date':DateTime.now().toIso8601String()});await d.insert('fund_accounts',{'fund_id':id,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});return id;}
@@ -1396,12 +1396,12 @@ Future<Map<String,int>> pettyCashSummary(int fundId)async{
 Future<int> addPettyCashTransaction({required int fundId,required String type,required int amount,required DateTime date,String source='',String title='',String note='',String receiptRef='',int? accountId})async{
  if(!{'in','out'}.contains(type)||amount<=0)throw ArgumentError('نوع و مبلغ تراکنش معتبر نیست.');
  final d=await database;final resolved=accountId??await defaultAccountId(fundId);
- return d.insert('petty_cash_transactions',{'fund_id':fundId,'type':type,'amount':amount,'date':date.toIso8601String(),'source':source.trim(),'title':title.trim(),'note':note.trim(),'receipt_ref':receiptRef.trim(),'account_id':resolved,'created_at':DateTime.now().toIso8601String()});
+ return d.transaction((tx)async{final rows=await tx.query('fund_accounts',where:'id=? AND fund_id=? AND active=1',whereArgs:[resolved,fundId],limit:1);if(rows.isEmpty)throw StateError('حساب انتخاب‌شده معتبر نیست.');final effect=type=='in'?amount:-amount;await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=? AND fund_id=?',[effect,resolved,fundId]);return tx.insert('petty_cash_transactions',{'fund_id':fundId,'type':type,'amount':amount,'date':date.toIso8601String(),'source':source.trim(),'title':title.trim(),'note':note.trim(),'receipt_ref':receiptRef.trim(),'account_id':resolved,'created_at':DateTime.now().toIso8601String()});});
 }
 Future<void> updatePettyCashTransaction(int id,{required String type,required int amount,required DateTime date,String source='',String title='',String note='',String receiptRef='',int? accountId})async{
  if(!{'in','out'}.contains(type)||amount<=0)throw ArgumentError('نوع و مبلغ تراکنش معتبر نیست.');
  final d=await database;
- await d.update('petty_cash_transactions',{'type':type,'amount':amount,'date':date.toIso8601String(),'source':source.trim(),'title':title.trim(),'note':note.trim(),'receipt_ref':receiptRef.trim(),if(accountId!=null)'account_id':accountId},where:'id=?',whereArgs:[id]);
+ await d.transaction((tx)async{final rows=await tx.query('petty_cash_transactions',where:'id=?',whereArgs:[id],limit:1);if(rows.isEmpty)return;final old=rows.first;final oldEffect=(old['type']=='in'?1:-1)*(old['amount'] as num).toInt();final oldAccount=(old['account_id'] as num).toInt();final newAccount=accountId??oldAccount;final newEffect=(type=='in'?1:-1)*amount;final fundId=(old['fund_id'] as num).toInt();final valid=await tx.query('fund_accounts',where:'id=? AND fund_id=? AND active=1',whereArgs:[newAccount,fundId],limit:1);if(valid.isEmpty)throw StateError('حساب انتخاب‌شده معتبر نیست.');await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=? AND fund_id=?',[oldEffect,oldAccount,fundId]);await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=? AND fund_id=?',[newEffect,newAccount,fundId]);await tx.update('petty_cash_transactions',{'type':type,'amount':amount,'date':date.toIso8601String(),'source':source.trim(),'title':title.trim(),'note':note.trim(),'receipt_ref':receiptRef.trim(),'account_id':newAccount},where:'id=?',whereArgs:[id]);});
 }
 Future<void> deletePettyCashTransaction(int id)async{
  final d=await database;
@@ -1410,7 +1410,7 @@ Future<void> deletePettyCashTransaction(int id)async{
   if(rows.isEmpty)return;
   final row=rows.first;
   await tx.insert('audit_log',{'entity':'petty_cash','entity_id':id,'action':'delete','details':'${row['type']} • ${row['amount']} • ${row['title']??''}','created_at':DateTime.now().toIso8601String()});
-  await tx.delete('petty_cash_transactions',where:'id=?',whereArgs:[id]);
+  final effect=(row['type']=='in'?1:-1)*(row['amount'] as num).toInt();await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=? AND fund_id=?',[effect,row['account_id'],row['fund_id']]);await tx.delete('petty_cash_transactions',where:'id=?',whereArgs:[id]);
  });
 }
 
