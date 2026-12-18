@@ -18,7 +18,7 @@ class LegacyFundImporter {
   Future<void> importBundledIfNeeded() async {
     final db = await AppDatabase.instance.database;
     final found = await db.query('import_batches', where:'source_key=?', whereArgs:[_sourceKey], limit:1);
-    if (found.isNotEmpty) { await _repairExistingImport(db); return; }
+    if (found.isNotEmpty) { await _repairExistingImport(db); await _syncExcelHusseinzadehBalances(db); return; }
     final encoded = [await rootBundle.loadString('assets/data/fund_data.b64'),await rootBundle.loadString('assets/data/fund_data.b64.part1b'),await rootBundle.loadString('assets/data/fund_data.b64.part2'),await rootBundle.loadString('assets/data/fund_data.b64.part3'),await rootBundle.loadString('assets/data/fund_data.b64.part4')].join().trim();
     final package = _expand(jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>);
     // Excel reconciliation (source workbook checked 2026-12-18).
@@ -1072,6 +1072,41 @@ class LegacyFundImporter {
       }
       await tx.insert('app_settings',{'key':markerKey,'value':DateTime.now().toIso8601String()},
         conflictAlgorithm:ConflictAlgorithm.replace);
+    });
+  }
+
+
+  // تطبیق یک‌باره مانده وام‌های صندوق حسین‌زاده با فایل اکسل جدید
+  // (صندوق امام حسن مجتبی، نسخه 2026-12-18). ارقام اکسل هزار تومان هستند.
+  // این اصلاح فقط مانده دفتر وام را تغییر می‌دهد؛ اصل وام، اقساط و حساب بانکی دست‌نخورده می‌مانند.
+  Future<void> _syncExcelHusseinzadehBalances(Database db) async {
+    const markerKey = 'excel_husseinzadeh_balance_sync_20261218';
+    final marker = await db.query('app_settings', where:'key=?', whereArgs:[markerKey], limit:1);
+    if (marker.isNotEmpty) return;
+    final summaryRows = await db.query('app_settings', where:'key=?', whereArgs:['legacy_import_summary'], limit:1);
+    if (summaryRows.isEmpty) return;
+    final summary = jsonDecode(summaryRows.first['value'] as String) as Map<String,dynamic>;
+    final fundId = (summary['fundId'] as num).toInt();
+    const balances = <int,int>{
+      1:1500000, 2:0, 3:4000000, 4:0, 5:3000000,
+      6:3500000, 7:0, 8:5000000, 9:0, 10:0,
+    };
+    await db.transaction((tx) async {
+      for (final entry in balances.entries) {
+        final n = entry.key;
+        final rows = await tx.query('legacy_loan_records',
+          where:"fund_id=? AND (source_sheet LIKE ? OR loan_label LIKE ?) AND source_sheet LIKE '%حسین زاده%'",
+          whereArgs:[fundId,'%شماره $n حسین زاده%','%شماره $n حسین زاده%']);
+        for (final loan in rows) {
+          await tx.update('legacy_loan_records', {'remaining':entry.value,'record_kind':'husseinzadeh'},
+            where:'id=?',whereArgs:[loan['id']]);
+        }
+      }
+      await tx.insert('app_settings', {'key':markerKey,'value':'Excel 2026-12-18 • 17,000,000 toman'},
+        conflictAlgorithm:ConflictAlgorithm.replace);
+      await tx.insert('audit_log', {'entity':'legacy_loan','entity_id':0,'action':'excel_balance_sync_husseinzadeh_20261218',
+        'details':'Excel total 17,000,000 toman; corrected 10 Husseinzadeh loan sheets; bank/account balances unchanged.',
+        'created_at':DateTime.now().toIso8601String()});
     });
   }
 
