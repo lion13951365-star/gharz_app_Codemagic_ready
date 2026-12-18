@@ -95,6 +95,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       await AppDatabase.instance.deleteTransaction(id);
       if (mounted) setState(() => revision++);
       widget.onChanged();
+      if(isBankMovement && mounted){
+        final refreshed=await AppDatabase.instance.accounts(widget.fundId);
+        final updated=refreshed.firstWhere((a)=>(a['id'] as num).toInt()==selectedAccountId,orElse:()=>selectedAccount);
+        final actual=(updated['balance'] as num).toInt();
+        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تراکنش در حساب ${updated['name']} ثبت شد. موجودی جدید: ${money(actual,widget.currency)}'));
+      }
     }
   }
 
@@ -233,12 +239,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         title:Text(isBankMovement?'تأیید عملیات بانکی':'تأیید ثبت دفتری'),
         content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),
-          Text('موجودی فعلی بانک: '+money(currentBalance,widget.currency)),
+          Text('موجودی حساب پیش از ثبت: '+money(currentBalance,widget.currency)),
           Text('مبلغ ثبت: '+money(amount,widget.currency)),
           if(isBankMovement)...[
             Text(bankOutgoing?'برداشت واقعی از حساب':'واریز واقعی به حساب'),
             const Divider(),
-            Text('موجودی بانک پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),
+            Text('موجودی نهایی حساب پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Colors.green)),
             const SizedBox(height:8),
             const Text('این عملیات فقط در صورت انجام واقعی در بانک ثبت شود.'),
           ]else...[
