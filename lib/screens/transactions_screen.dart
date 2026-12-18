@@ -228,22 +228,22 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         final fee=fundRows.isEmpty?0:(fundRows.first['membership_entry_fee_amount'] as num?)?.toInt()??0;
         if(!alreadyPaid&&feeEnabled&&fee>0)effectiveAmount=amount-(amount<fee?amount:fee);
       }
-      final projectedBalance=currentBalance+(isBankMovement?(bankOutgoing?-amount:amount):0);
+      const accountInTypes={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'};const accountOutTypes={'share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'};final accountDelta=accountInTypes.contains(type)?effectiveAmount:accountOutTypes.contains(type)?-effectiveAmount:0;final affectsAccount=accountDelta!=0;final projectedBalance=currentBalance+accountDelta;
       final approve=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
-        title:Text(isBankMovement?'تأیید عملیات بانکی':'تأیید ثبت دفتری'),
+        title:Text(affectsAccount?'تأیید ثبت و تغییر موجودی حساب':'تأیید ثبت دفتری'),
         content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),
           Text('موجودی حساب پیش از ثبت: '+money(currentBalance,widget.currency)),
           Text('مبلغ ثبت: '+money(amount,widget.currency)),
-          if(isBankMovement)...[
-            Text(bankOutgoing?'برداشت واقعی از حساب':'واریز واقعی به حساب'),
+          if(affectsAccount)...[
+            Text(accountDelta<0?'کاهش موجودی حساب به‌دلیل ثبت خروج وجه':'افزایش موجودی حساب به‌دلیل ثبت ورود وجه'),
             const Divider(),
             Text('موجودی نهایی حساب پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Colors.green)),
             const SizedBox(height:8),
-            const Text('این عملیات فقط در صورت انجام واقعی در بانک ثبت شود.'),
+            const Text('پس از تأیید، موجودی ذخیره‌شده حساب به همین میزان تغییر می‌کند.'),
           ]else...[
             const Divider(),
-            Text('این ثبت دفتری است؛ موجودی حساب بانکی تغییر نخواهد کرد.',style:const TextStyle(fontWeight:FontWeight.bold)),
+            Text('این نوع ثبت در دفتر صندوق ثبت می‌شود و موجودی حساب بانکی را تغییر نمی‌دهد.',style:const TextStyle(fontWeight:FontWeight.bold)),
           ],
           if(effectiveAmount!=amount)Text('خالص ثبت پس از کسر حق عضویت: '+money(effectiveAmount,widget.currency)),
         ]),
