@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../utils/account_confirmation.dart';
 
 class ReconciliationScreen extends StatefulWidget {
  final int fundId; final String currency; final VoidCallback onChanged;
@@ -79,12 +80,7 @@ class _ReconciliationScreenState extends State<ReconciliationScreen>{
     TextButton(onPressed:()async{final d=await showDatePicker(context:c,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(d!=null)set(()=>date=d);},child:Text('تاریخ واریز: '+jalali(date))),
    ])),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('بررسی موجودی'))])));
   final value=parse(amount.text);
-  if(ok==true&&value>0){final a=accounts.firstWhere((x)=>x['id']==accountId);final current=(a['balance'] as num).toInt();
-   final approve=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید واریز پول بی‌صاحب'),
-    content:Text('حساب: '+a['name'].toString()+'\nموجودی فعلی: '+money(current,widget.currency)+'\nمبلغ واریز: '+money(value,widget.currency)+'\n\nموجودی پس از ثبت: '+money(current+value,widget.currency)+'\n\nعدد را با پیامک بانک تطبیق بده.'),
-    actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
-   if(approve==true){await AppDatabase.instance.addUnclaimedMoney(fundId:widget.fundId,accountId:accountId,amount:value,date:date,note:note.text);await refresh();}
-  }
+  if(ok==true&&value>0){final approve=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:value,incoming:true,currency:widget.currency,title:'تأیید واریز پول بی‌صاحب');if(approve){await AppDatabase.instance.addUnclaimedMoney(fundId:widget.fundId,accountId:accountId,amount:value,date:date,note:note.text);await refresh();}}
   amount.dispose();note.dispose();
  }
 
