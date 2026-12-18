@@ -363,11 +363,11 @@ class LegacyFundImporter {
           'row_number':0,'cells_json':jsonEncode(grantHistory),
         });
       }
-      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':33215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+      await tx.insert('fund_control_settings',{'fund_id':fundId,'bank_balance':61215000,'unclaimed_adjustment':-205000,'personal_capital':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       await tx.insert('app_settings',{'key':'legacy_total_loans_issued_$fundId','value':_excelLifetimeLoanTotal.toString()},conflictAlgorithm:ConflictAlgorithm.replace);
       await tx.insert('app_settings',{'key':'legacy_hz_capital_$fundId','value':'57500000'},conflictAlgorithm:ConflictAlgorithm.replace);
       final defaultAccount = await tx.query('fund_accounts',where:'fund_id=? AND is_default=1',whereArgs:[fundId],limit:1);
-      if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':33215000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
+      if(defaultAccount.isNotEmpty){await tx.update('fund_accounts',{'opening_balance':61215000},where:'id=?',whereArgs:[defaultAccount.first['id']]);}
       await tx.update('import_batches',{
         'member_count':memberIds.length,
         'source_row_count':memberIds.length+(package['guarantees'] as List).length+1,
