@@ -189,6 +189,31 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     );
     final amount = int.tryParse(amountController.text.replaceAll(',', '').replaceAll('٬', '').trim());
     if (confirmed == true && amount != null && amount > 0) {
+      final accountMatches=accountRows.where((a)=>a['id']==selectedAccountId).toList();
+      final selectedAccount=accountMatches.isEmpty?null:accountMatches.first;
+      final outgoingTypes={'share_out','saving_out','grant_out','adjustment_out'};
+      final outgoing=outgoingTypes.contains(type);
+      final currentBalance=selectedAccount==null?0:(selectedAccount['balance'] as num).toInt();
+      final projectedBalance=currentBalance+(outgoing?-amount:amount);
+      final balanceAccepted=await showDialog<bool>(
+        context:context,
+        builder:(c)=>AlertDialog(
+          title:const Text('تأیید موجودی حساب'),
+          content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('نوع ثبت: ${types[type]??type}'),
+            Text('حساب انتخاب‌شده: ${selectedAccount?['name']??'حساب صندوق'}'),
+            const Divider(),
+            Text('موجودی فعلی: ${money(currentBalance,widget.currency)}'),
+            Text('${outgoing?'کسر مبلغ ثبت':'افزودن مبلغ ثبت'}: ${money(amount,widget.currency)}'),
+            const Divider(),
+            Text('موجودی پس از ثبت: ${money(projectedBalance,widget.currency)}',style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),
+            const SizedBox(height:8),
+            const Text('آیا موجودی جدید را با موجودی واقعی حساب بررسی و تأیید می‌کنید؟ در صورت رد، هیچ تغییری ثبت نمی‌شود.'),
+          ]),
+          actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت و اصلاح')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و نهایی‌کردن ثبت'))],
+        ),
+      );
+      if(balanceAccepted!=true){amountController.dispose();periodController.dispose();noteController.dispose();return;}
       if(type=='loan_payment'){
         if(selectedInstallmentId!=null)await AppDatabase.instance.payInstallment(selectedInstallmentId!,amount,date,accountId:selectedAccountId);
       }else{
