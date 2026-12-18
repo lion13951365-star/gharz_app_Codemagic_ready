@@ -104,7 +104,7 @@ class JavananFundImporter {
       final accountIds = <int>[];
       for (var i = 0; i < bankRows.length; i++) {
         final row = bankRows[i];
-        final opening = _int(row['balance']) - (i == 0 ? miscLoanTotal : 0);
+        final opening = _int(row['balance']);
         final id = await tx.insert('fund_accounts', {
           'fund_id': fundId,
           'name': row['name'].toString(),
