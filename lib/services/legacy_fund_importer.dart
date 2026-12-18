@@ -1073,6 +1073,7 @@ class LegacyFundImporter {
       await tx.insert('app_settings',{'key':markerKey,'value':DateTime.now().toIso8601String()},
         conflictAlgorithm:ConflictAlgorithm.replace);
     });
+    await _syncExcelHusseinzadehBalances(db);
   }
 
 
