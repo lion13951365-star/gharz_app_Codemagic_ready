@@ -590,8 +590,8 @@ Future<int> addTransaction({required int fundId,int? memberId,int? accountId,req
   final accountRows=await tx.query('fund_accounts',where:'id=? AND fund_id=? AND active=1',whereArgs:[resolvedAccount,fundId],limit:1);
   if(accountRows.isEmpty)throw StateError('حساب انتخاب‌شده فعال نیست یا متعلق به این صندوق نیست.');
   if(type=='bank_withdrawal'){
-   final balanceRows=await tx.rawQuery("SELECT opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('bank_deposit','unclaimed_in','shortage_repayment') THEN t.amount WHEN t.type='bank_withdrawal' THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=? AND t.fund_id=?),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=? THEN x.amount WHEN x.from_account_id=? THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.fund_id=? AND (x.from_account_id=? OR x.to_account_id=?)),0) balance FROM fund_accounts WHERE id=? AND fund_id=?",[resolvedAccount,fundId,resolvedAccount,resolvedAccount,fundId,resolvedAccount,resolvedAccount,resolvedAccount,fundId]);
-   final current=(balanceRows.first['balance'] as num).toInt();
+   final balanceRows=await tx.query('fund_accounts',columns:['current_balance'],where:'id=? AND fund_id=? AND active=1',whereArgs:[resolvedAccount,fundId],limit:1);
+   if(balanceRows.isEmpty)throw StateError('حساب بانکی فعال برای صندوق پیدا نشد.');final current=(balanceRows.first['current_balance'] as num).toInt();
    if(amount>current)throw StateError('موجودی حساب انتخاب‌شده برای برداشت کافی نیست.');
   }
   var netAmount=amount;var fee=0;var feeApplied=false;
@@ -715,6 +715,7 @@ Future<void> deleteLoan(int loanId)async{
   final loan=rows.first;
   final linked=await tx.rawQuery("SELECT * FROM transactions WHERE fund_id=? AND member_id=? AND (loan_id=? OR (type='loan_given' AND note LIKE ?) OR (type='loan_payment' AND note=?))",[loan['fund_id'],loan['member_id'],loanId,'وام شماره $loanId - %','پرداخت قسط وام شماره $loanId']);
   for(final row in linked){
+   final effect=(row['account_balance_effect'] as num?)?.toInt()??0;final accountId=(row['account_id'] as num?)?.toInt();if(effect!=0&&accountId!=null)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=?',[effect,accountId]);
    await tx.insert('audit_log',{'entity':'transaction','entity_id':row['id'],'action':'delete_with_loan','details':'loan:$loanId • ${row['type']}:${row['amount']}','created_at':DateTime.now().toIso8601String()});
   }
   await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'delete','details':'member:${loan['member_id']} • principal:${loan['principal']}','created_at':DateTime.now().toIso8601String()});
