@@ -95,12 +95,6 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       await AppDatabase.instance.deleteTransaction(id);
       if (mounted) setState(() => revision++);
       widget.onChanged();
-      if(isBankMovement && mounted){
-        final refreshed=await AppDatabase.instance.accounts(widget.fundId);
-        final updated=refreshed.firstWhere((a)=>(a['id'] as num).toInt()==selectedAccountId,orElse:()=>selectedAccount);
-        final actual=(updated['balance'] as num).toInt();
-        if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تراکنش در حساب ${updated['name']} ثبت شد. موجودی جدید: ${money(actual,widget.currency)}'));
-      }
     }
   }
 
