@@ -2,7 +2,7 @@ name: SandoghYar Android
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/manual-account-balances-and-transaction-account-choice]
   pull_request:
     branches: [main]
 concurrency:
