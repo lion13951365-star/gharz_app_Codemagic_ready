@@ -5,6 +5,7 @@ import '../data/app_database.dart';
 import '../utils/formatters.dart';
 import '../utils/jalali_date_picker.dart';
 import '../utils/loan_totals.dart';
+import '../utils/account_confirmation.dart';
 import 'member_loans_screen.dart';
 import '../widgets/payment_history_editor.dart';
 
@@ -280,7 +281,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,selected),child:const Text('تأیید'))],
     )));
   }
-  Future<void> payInstallmentFromMember(Map<String,Object?> row)async{final accountId=await _chooseFundAccount();if(accountId==null)return;final amount=TextEditingController(text:groupedNumber((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()));final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('پرداخت قسط'),content:TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))]));final value=_parseMoney(amount.text);amount.dispose();if(ok==true&&value!=null){try{await AppDatabase.instance.payLoanRecord(source:'standard',id:row['loan_id'] as int,installmentId:row['id'] as int,amount:value,date:DateTime.now(),accountId:accountId);if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}}
+  Future<void> payInstallmentFromMember(Map<String,Object?> row)async{final accountId=await _chooseFundAccount();if(accountId==null)return;final amount=TextEditingController(text:groupedNumber((row['amount'] as num).toInt()-(row['paid_amount'] as num).toInt()));final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('پرداخت قسط'),content:TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت'))]));final value=_parseMoney(amount.text);amount.dispose();if(ok==true&&value!=null){final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:value,incoming:true,currency:widget.currency,title:'تأیید دریافت قسط عضو');if(!approved)return;try{await AppDatabase.instance.payLoanRecord(source:'standard',id:row['loan_id'] as int,installmentId:row['id'] as int,amount:value,date:DateTime.now(),accountId:accountId);if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}}
   Future<void> addMemberLoan() async {
     var accounts = await AppDatabase.instance.accounts(widget.fundId);
     if(accounts.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accounts=await AppDatabase.instance.accounts(widget.fundId);}
@@ -312,7 +313,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مبلغ و تعداد اقساط را درست وارد کنید.')));
       } else {
         try {
-          await AppDatabase.instance.addLoan(widget.fundId, widget.memberId, amount, date, installments, months, note.text.trim(), accountId: accountId);
+          final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:amount,incoming:false,currency:widget.currency,title:'تأیید پرداخت وام به عضو');if(!approved)return;await AppDatabase.instance.addLoan(widget.fundId, widget.memberId, amount, date, installments, months, note.text.trim(), accountId: accountId);
           if (mounted) setState(() => revision++);
         } catch (error) {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت وام ناموفق بود: $error')));
@@ -497,6 +498,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     var raw=amount.text.trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
     final value=_parseMoney(raw);
     if(ok==true&&value!=null&&value>0){
+      final incoming={'share','saving_in','grant','loan_payment'}.contains(type);final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selectedAccountId,amount:value,incoming:incoming,currency:widget.currency,title:incoming?'تأیید واریز عضو و تغییر موجودی حساب':'تأیید برداشت عضو و تغییر موجودی حساب');if(!approved)return;
       if(type=='loan_payment'){
         final matches=paymentOptions.where((x)=>x['id']==installmentId).toList();
         if(matches.isNotEmpty&&value<=(matches.first['remaining'] as int))await AppDatabase.instance.payLoanRecord(source:'standard',id:matches.first['loan_id'] as int,installmentId:installmentId!,amount:value,date:date,accountId:selectedAccountId);
@@ -540,6 +542,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         ],
       ));
       if(ok==true){
+        final total=(preview['share']??0)+(preview['saving']??0)+(preview['grant']??0);final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:total,incoming:false,currency:widget.currency,title:'تأیید استرداد سهم و خروج عضو');if(!approved)return;
         final result=await AppDatabase.instance.exitMember(widget.fundId,widget.memberId,accountId:accountId);
         if(!mounted)return;
         setState(()=>revision++);
