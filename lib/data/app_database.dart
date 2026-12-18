@@ -567,7 +567,7 @@ Future<Map<String,int>> exitMember(int fundId,int memberId,{DateTime? date,Strin
   final batch='member-exit:$memberId:${DateTime.now().microsecondsSinceEpoch}';
   Future<void> refund(String type,int amount,String label)async{
    if(amount<=0)return;
-   await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,'date':when,'period':batch,'method':'استرداد وجه انصراف','note':'استرداد $label هنگام انصراف عضو','account_id':resolvedAccountId,'created_at':DateTime.now().toIso8601String()});
+   await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=? AND fund_id=?',[amount,resolvedAccountId,fundId]);await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':amount,'date':when,'period':batch,'method':'استرداد وجه انصراف','note':'استرداد $label هنگام انصراف عضو','account_id':resolvedAccountId,'account_balance_effect':-amount,'created_at':DateTime.now().toIso8601String()});
   }
   await refund('share_out',share,'سهم');
   await refund('saving_out',saving,'پس‌انداز');
