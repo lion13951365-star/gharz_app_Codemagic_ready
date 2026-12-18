@@ -69,10 +69,6 @@ class JavananFundImporter {
       final miscLoanRows = (package['miscLoans'] as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
-      final miscLoanTotal = miscLoanRows.fold<int>(
-        0,
-        (sum, row) => sum + _int(row['amount']),
-      );
       final bankTotal = bankRows.fold<int>(
         0,
         (sum, row) => sum + _int(row['balance']),
