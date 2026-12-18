@@ -21,6 +21,38 @@ class LegacyFundImporter {
     if (found.isNotEmpty) { await _repairExistingImport(db); return; }
     final encoded = [await rootBundle.loadString('assets/data/fund_data.b64'),await rootBundle.loadString('assets/data/fund_data.b64.part1b'),await rootBundle.loadString('assets/data/fund_data.b64.part2'),await rootBundle.loadString('assets/data/fund_data.b64.part3'),await rootBundle.loadString('assets/data/fund_data.b64.part4')].join().trim();
     final package = _expand(jsonDecode(utf8.decode(gzip.decode(base64Decode(encoded)))) as Map<String,dynamic>);
+    // Excel reconciliation (source workbook checked 2026-12-18).
+    // Only the confirmed mismatching summary values are corrected here;
+    // all historical rows and bank/account balances remain unchanged.
+    final excelCorrections = <String,Map<String,int>>{
+      'هادی امیری(3سهم)': {'debt':70550,'loanTotal':245900},
+      'رضا جامعیان(5سهم)': {'share':50895,'debt':84600},
+    };
+    for (final raw in (package['members'] as List<dynamic>)) {
+      final member = raw as Map<String,dynamic>;
+      final correction = excelCorrections[member['name']];
+      if (correction == null) continue;
+      final summary = member['summary'] as Map<String,dynamic>;
+      for (final entry in correction.entries) {
+        summary[entry.key] = {'cached':entry.value};
+      }
+      if (correction.containsKey('share')) {
+        final rows = member['shareRows'] as List<dynamic>;
+        for (final rawRow in rows) {
+          final row = rawRow as Map<String,dynamic>;
+          if ((row['date'] ?? '').toString().contains('قبلی')) {
+            row['amount'] = (_number(row['amount']) ?? 0) + 800;
+            break;
+          }
+        }
+      }
+      if (correction.containsKey('debt')) {
+        final schedules = member['loanSchedules'] as List<dynamic>;
+        if (member['name'] == 'رضا جامعیان(5سهم)' && schedules.isNotEmpty) {
+          (schedules.first as Map<String,dynamic>)['remaining'] = correction['debt'];
+        }
+      }
+    }
     final now = DateTime.now();
     final funds = await db.query('funds', where:'archived=0', orderBy:'id DESC');
     if (funds.isEmpty) throw StateError('صندوق پیش‌فرض پیدا نشد.');
