@@ -254,7 +254,8 @@ Future<Map<String,int>> fundReconciliation(int id)async{
  final adjustment=(t['adjustment_in']??0)-(t['adjustment_out']??0)-auxiliaryCapitalAdjustment;
  final pettyCash=await pettyCashSummary(id);final pettyCashBalance=pettyCash['balance']??0;
  final mainCapital=shareGrant+miscDonation+adjustment+unclaimed+pettyCashBalance;
- final calculated=shareGrant+memberSaving+miscellaneousLoanOutstanding+miscDonation+adjustment-memberDebt-ordinaryDebt+unclaimed+personalAvailable+pettyCashBalance;
+ // Cash reconciliation: positive capital sources once, then debts and accepted shortage are subtracted.
+ final calculated=shareGrant+memberSaving+miscDonation+adjustment+unclaimed+pettyCashBalance+personalCapital-memberDebt-ordinaryDebt-miscellaneousLoanOutstanding-personalOutstanding-acceptedShortage;
  final bank=await totalAccountBalance(id);
  final fundRows=await d.query('funds',columns:['petty_cash_in_bank_balance'],where:'id=?',whereArgs:[id],limit:1);
  final pettyCashIncludedInBank=fundRows.isNotEmpty&&((fundRows.first['petty_cash_in_bank_balance'] as num?)?.toInt()??0)==1;
