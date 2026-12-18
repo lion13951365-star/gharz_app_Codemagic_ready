@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 import '../utils/formatters.dart';
+import '../widgets/account_balance_confirmation.dart';
 
 class TransactionsScreen extends StatefulWidget {
   final int fundId;
@@ -229,25 +230,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         if(!alreadyPaid&&feeEnabled&&fee>0)effectiveAmount=amount-(amount<fee?amount:fee);
       }
       const accountInTypes={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'};const accountOutTypes={'share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'};final accountDelta=accountInTypes.contains(type)?effectiveAmount:accountOutTypes.contains(type)?-effectiveAmount:0;final affectsAccount=accountDelta!=0;final projectedBalance=currentBalance+accountDelta;
-      final approve=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
-        title:Text(affectsAccount?'تأیید ثبت و تغییر موجودی حساب':'تأیید ثبت دفتری'),
-        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),
-          Text('موجودی حساب پیش از ثبت: '+money(currentBalance,widget.currency)),
-          Text('مبلغ ثبت: '+money(amount,widget.currency)),
-          if(affectsAccount)...[
-            Text(accountDelta<0?'کاهش موجودی حساب به‌دلیل ثبت خروج وجه':'افزایش موجودی حساب به‌دلیل ثبت ورود وجه'),
-            const Divider(),
-            Text('موجودی نهایی حساب پس از ثبت: '+money(projectedBalance,widget.currency),style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Colors.green)),
-            const SizedBox(height:8),
-            const Text('پس از تأیید، موجودی ذخیره‌شده حساب به همین میزان تغییر می‌کند.'),
-          ]else...[
-            const Divider(),
-            Text('این نوع ثبت در دفتر صندوق ثبت می‌شود و موجودی حساب بانکی را تغییر نمی‌دهد.',style:const TextStyle(fontWeight:FontWeight.bold)),
-          ],
-          if(effectiveAmount!=amount)Text('خالص ثبت پس از کسر حق عضویت: '+money(effectiveAmount,widget.currency)),
-        ]),
-        actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
+      final approve=affectsAccount?await confirmAccountBalanceChange(context:context,accountName:selectedAccount['name'].toString(),currentBalance:currentBalance,amount:effectiveAmount,balanceDelta:accountDelta,currency:widget.currency,extraNote:effectiveAmount!=amount?'مبلغ خالص پس از کسر حق عضویت: '+money(effectiveAmount,widget.currency):'پس از تأیید، موجودی ذخیره‌شده حساب به همین میزان تغییر می‌کند.'):await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید ثبت دفتری'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),Text('موجودی فعلی: '+money(currentBalance,widget.currency)),Text('مبلغ ثبت: '+money(amount,widget.currency)),const Divider(),const Text('این نوع ثبت فقط در دفتر صندوق ثبت می‌شود و موجودی حساب بانکی را تغییر نمی‌دهد.')]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
       if(approve!=true){amountController.dispose();periodController.dispose();noteController.dispose();return;}
       if(type=='loan_payment'){
         if(selectedInstallmentId!=null){final selectedRows=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();if(selectedRows.isNotEmpty)await AppDatabase.instance.payLoanRecord(source:'standard',id:selectedRows.first['loan_id'] as int,installmentId:selectedInstallmentId!,amount:amount,date:date,accountId:selectedAccountId);}
