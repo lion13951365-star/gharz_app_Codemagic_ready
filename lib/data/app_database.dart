@@ -159,7 +159,7 @@ Future<List<Map<String,Object?>>> accounts(int fundId,{bool includeInactive=fals
  final d=await database;
  // مانده بانک فقط از موجودی افتتاحیه و عملیات بانکی واقعی به دست می‌آید.
  // تراکنش‌های دفتری اعضا، وام‌ها، تنخواه و صندوق‌های فرعی در این محاسبه دخالت ندارند.
- final rows=await d.rawQuery("SELECT a.*,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('bank_deposit','unclaimed_in','shortage_repayment') THEN t.amount WHEN t.type='bank_withdrawal' THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.fund_id=a.fund_id AND (x.from_account_id=a.id OR x.to_account_id=a.id)),0) balance FROM fund_accounts a WHERE a.fund_id=? ${includeInactive?'':'AND a.active=1'} ORDER BY a.is_default DESC,a.id",[fundId]);
+ final rows=await d.rawQuery("SELECT a.*,a.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('bank_deposit','unclaimed_in','shortage_repayment') THEN t.amount WHEN t.type='bank_withdrawal' THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=a.id AND t.fund_id=a.fund_id),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=a.id THEN x.amount WHEN x.from_account_id=a.id THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.fund_id=a.fund_id AND (x.from_account_id=a.id OR x.to_account_id=a.id)),0) balance FROM fund_accounts a WHERE a.fund_id=? ${includeInactive?'':'AND a.active=1'} ORDER BY a.is_default DESC,a.id",[fundId]);
  return rows;
 }
 Future<int> defaultAccountId(int fundId)async{final d=await database;final rows=await d.query('fund_accounts',where:'fund_id=? AND active=1',whereArgs:[fundId],orderBy:'is_default DESC,id',limit:1);if(rows.isNotEmpty)return rows.first['id'] as int;return d.insert('fund_accounts',{'fund_id':fundId,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});}
@@ -584,6 +584,14 @@ Future<int> addTransaction({required int fundId,int? memberId,int? accountId,req
  if(amount<=0)throw ArgumentError('مبلغ باید بیشتر از صفر باشد.');
  final d=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);
  return d.transaction((tx)async{
+  // حساب انتخاب‌شده باید فعال و متعلق به همین صندوق باشد؛ هرگز تراکنش بانکی را به حساب پیش‌فرض منتقل نکن.
+  final accountRows=await tx.query('fund_accounts',where:'id=? AND fund_id=? AND active=1',whereArgs:[resolvedAccount,fundId],limit:1);
+  if(accountRows.isEmpty)throw StateError('حساب انتخاب‌شده فعال نیست یا متعلق به این صندوق نیست.');
+  if(type=='bank_withdrawal'){
+   final balanceRows=await tx.rawQuery("SELECT opening_balance + COALESCE((SELECT SUM(CASE WHEN t.type IN ('bank_deposit','unclaimed_in','shortage_repayment') THEN t.amount WHEN t.type='bank_withdrawal' THEN -t.amount ELSE 0 END) FROM transactions t WHERE t.account_id=? AND t.fund_id=?),0) + COALESCE((SELECT SUM(CASE WHEN x.to_account_id=? THEN x.amount WHEN x.from_account_id=? THEN -x.amount ELSE 0 END) FROM account_transfers x WHERE x.fund_id=? AND (x.from_account_id=? OR x.to_account_id=?)),0) balance FROM fund_accounts WHERE id=? AND fund_id=?",[resolvedAccount,fundId,resolvedAccount,resolvedAccount,fundId,resolvedAccount,resolvedAccount,resolvedAccount,fundId]);
+   final current=(balanceRows.first['balance'] as num).toInt();
+   if(amount>current)throw StateError('موجودی حساب انتخاب‌شده برای برداشت کافی نیست.');
+  }
   var netAmount=amount;var fee=0;var feeApplied=false;
   if(memberId!=null&&{'share','saving_in','grant'}.contains(type)){
    final memberRows=await tx.query('members',columns:['entry_fee_collected'],where:'id=? AND fund_id=?',whereArgs:[memberId,fundId],limit:1);
