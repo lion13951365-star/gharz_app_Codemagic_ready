@@ -27,6 +27,23 @@ class JavananFundImporter {
     final package = jsonDecode(
       utf8.decode(gzip.decode(base64Decode(encoded))),
     ) as Map<String, dynamic>;
+    // Excel reconciliation (source workbook checked 2026-12-18).
+    // Correct confirmed active loan balances; preserve principal, schedules
+    // and account opening balances as separate source facts.
+    const excelLoanBalances = <String,int>{
+      'رویا گازری':68400000,
+      'اعظم مصلحی':40600000,
+      'خدیجه ذوالجلالی':31520000,
+      'اعظم ثانی':51800000,
+      'مریم رهبر':16480000,
+    };
+    for (final raw in (package['members'] as List)) {
+      final member = Map<String,dynamic>.from(raw as Map);
+      final corrected = excelLoanBalances[member['name'].toString()];
+      if (corrected != null && member['activeLoan'] is Map) {
+        (member['activeLoan'] as Map)['remaining'] = corrected;
+      }
+    }
     final additionalEncoded = (await rootBundle.loadString(
       'assets/data/javanan_additional_active_loans_v2.b64',
     )).trim();
