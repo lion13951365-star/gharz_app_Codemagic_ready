@@ -1,7 +1,7 @@
 name: SandoghYar Branch Validation
 on:
   push:
-    branches: [fix-import-and-analyze]
+    branches: [fix-import-and-analyze, formula-control-all-ledgers]
   workflow_dispatch:
 permissions:
   contents: read
