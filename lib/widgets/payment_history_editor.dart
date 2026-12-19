@@ -50,7 +50,8 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     if(widget.onEdit==null || accounts.isEmpty) return;
     final amountController=TextEditingController(text:groupedNumber((row['amount'] as num?)?.toInt()??0));
     var editDate=DateTime.tryParse((row['date']??'').toString())??DateTime.now();
-    var editAccount=(row['account_id'] as num?)?.toInt()??accountId??accounts.first['id'] as int;\n    var affectAccountBalance=true;
+    var editAccount=(row['account_id'] as num?)?.toInt()??accountId??accounts.first['id'] as int;
+    var affectAccountBalance=true;
     final result=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialogState)=>AlertDialog(
       title:const Text('ویرایش پرداخت قسط'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -66,8 +67,21 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     final value=_amount(amountController.text);
     amountController.dispose();
     if(value<=0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ باید بیشتر از صفر باشد.')));return;}
-    try{await widget.onEdit!(row,value,editDate,editAccount,affectAccountBalance);if(!mounted)return;setState((){final index=history.indexWhere((item)=>item['id']==row['id']);if(index>=0)history[index]={...row,'amount':value,'date':editDate.toIso8601String(),'account_id':editAccount};});}
-    catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ویرایش پرداخت انجام نشد: $error')));}
+    if(affectAccountBalance){
+      final oldAmount=(row['amount'] as num?)?.toInt()??0;
+      final oldAccount=(row['account_id'] as num?)?.toInt();
+      final delta=value-oldAmount;
+      final moved=oldAccount!=null&&oldAccount!=editAccount;
+      final effective=moved?value:delta;
+      if(effective!=0||moved){
+        final approved=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+          title:const Text('تأیید تغییر موجودی حساب'),
+          content:Text('حساب انتخاب‌شده: '+accounts.firstWhere((a)=>(a['id'] as num).toInt()==editAccount)['name'].toString()+'\n'+(moved?'اثر پرداخت از حساب قبلی منتقل و مبلغ '+money(value,widget.currency)+' در حساب جدید اعمال می‌شود.':'فقط اختلاف مبلغ '+money(effective.abs(),widget.currency)+' در موجودی حساب اعمال می‌شود.')+'\nتغییر حساب فقط پس از تأیید انجام خواهد شد.'),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأیید و اصلاح'))]));
+        if(approved!=true)return;
+      }
+    }
+    try{await widget.onEdit!(row,value,editDate,editAccount,affectAccountBalance);if(!mounted)return;setState(()=>{final index=history.indexWhere((item)=>item['id']==row['id']);if(index>=0)history[index]={...row,'amount':value,'date':editDate.toIso8601String(),'account_id':affectAccountBalance?editAccount:row['account_id']};});}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ویرایش پرداخت انجام نشد: $error')));}
   }
   @override
   Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
