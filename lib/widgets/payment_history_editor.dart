@@ -12,7 +12,8 @@ class PaymentHistoryEditor extends StatefulWidget {
   final List<Map<String,Object?>> history;
   final Future<void> Function(int amount, DateTime date, int accountId) onSave;
   final Future<void> Function(Map<String,Object?> row)? onDelete;
-  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.fundId,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete});
+  final Future<void> Function(Map<String,Object?> row,int amount,DateTime date,int accountId)? onEdit;
+  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.fundId,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete,this.onEdit});
   @override
   State<PaymentHistoryEditor> createState()=>_PaymentHistoryEditorState();
 }
@@ -45,6 +46,14 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     try{await widget.onSave(value,draft.date,selected);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
     catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
   }
+  Future<void> _editHistory(Map<String,Object?> row)async{
+    final amount=TextEditingController(text:groupedNumber((row['amount'] as num?)?.toInt()??0));
+    var date=DateTime.tryParse((row['date']??'').toString())??DateTime.now();
+    var selected=accountId??(accounts.isEmpty?null:(accounts.first['id'] as int));
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(title:const Text('ویرایش پرداخت قسط'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ (${widget.currency})')),DropdownButtonFormField<int>(initialValue:selected,decoration:const InputDecoration(labelText:'حساب دریافت وجه'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setDialog(()=>selected=v)),OutlinedButton(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialog(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ذخیره'))]));
+    final value=_amount(amount.text);amount.dispose();if(ok!=true||value<=0||selected==null)return;
+    try{await widget.onEdit!(row,value,date,selected);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('پرداخت و مانده‌ها اصلاح شد.')));}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ویرایش پرداخت انجام نشد: $error')));}
+  }
   @override
   Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
@@ -59,7 +68,7 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     Align(alignment:AlignmentDirectional.centerEnd,child:TextButton.icon(onPressed:()=>setState(()=>drafts.add(_PaymentDraft(widget.suggestedAmount))),icon:const Icon(Icons.add),label:const Text('افزودن ردیف واریزی'))),
     if(history.isNotEmpty)...[
       const Divider(),const Text('سوابق پرداخت‌شده',style:TextStyle(fontWeight:FontWeight.w600,color:Colors.blueGrey)),
-      ...history.map((row){final date=DateTime.tryParse((row['date']??'').toString());final amount=(row['amount'] as num?)?.toInt()??0;return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(date==null?'تاریخ نامشخص':jalali(date)),trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w600)),if(widget.onDelete!=null)IconButton(tooltip:'حذف این پرداخت',visualDensity:VisualDensity.compact,onPressed:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف سابقه پرداخت'),content:const Text('این ردیف پرداخت حذف شود؟ مانده حساب و بدهی نیز اصلاح می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));if(confirmed!=true)return;try{await widget.onDelete!(row);if(mounted)setState(()=>history.removeWhere((item)=>item['id']==row['id']));}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('حذف انجام نشد: $error')));}},icon:const Icon(Icons.delete_outline,color:Colors.redAccent,size:20))]));}),
+      ...history.map((row){final date=DateTime.tryParse((row['date']??'').toString());final amount=(row['amount'] as num?)?.toInt()??0;return ListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(date==null?'تاریخ نامشخص':jalali(date)),trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money(amount,widget.currency),style:const TextStyle(fontWeight:FontWeight.w600)),if(widget.onEdit!=null)IconButton(tooltip:'ویرایش این پرداخت',visualDensity:VisualDensity.compact,onPressed:()=>_editHistory(row),icon:const Icon(Icons.edit_outlined,size:20)),if(widget.onDelete!=null)IconButton(tooltip:'حذف این پرداخت',visualDensity:VisualDensity.compact,onPressed:()async{final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('حذف سابقه پرداخت'),content:const Text('این ردیف پرداخت حذف شود؟ مانده حساب و بدهی نیز اصلاح می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('حذف'))]));if(confirmed!=true)return;try{await widget.onDelete!(row);if(mounted)setState(()=>history.removeWhere((item)=>item['id']==row['id']));}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('حذف انجام نشد: $error')));}},icon:const Icon(Icons.delete_outline,color:Colors.redAccent,size:20))]));}),
     ],
   ])));
 }
