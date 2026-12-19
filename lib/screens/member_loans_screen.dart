@@ -495,17 +495,10 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               await _refresh();
             },
             onDelete:(row)async{await AppDatabase.instance.deleteTransaction((_int(row['id'])));await _refresh();},
-            onEdit:(row,amount,date,accountId)async{
-              final transactionId=_int(row['id']);
-              final source=isLegacy?'member_legacy':'standard';
-              final installmentId=(row['installment_id'] as num?)?.toInt();
-              final period=(row['period']??'').toString();
-              final match=RegExp(r'^(member-legacy-loan|managed-legacy-loan):\d+:installment:(\d+):payment:').firstMatch(period);
-              final installmentIndex=match==null?null:int.tryParse(match.group(2)??'');
-              await AppDatabase.instance.deleteTransaction(transactionId);
-              await AppDatabase.instance.payLoanRecord(source:source,id:_int(loan['id']),amount:amount,date:date,accountId:accountId,installmentId:installmentId,installmentIndex:installmentIndex);
+            onEdit:(row,amount,date,accountId,affectAccountBalance)async{
+              await AppDatabase.instance.editLoanPaymentTransaction(transactionId:_int(row['id']),amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);
               await _refresh();
-            },
+            },,
           ),
           if(schedule.isEmpty)
             Padding(padding:const EdgeInsets.all(12),child:Text(isLegacy?'این وام از سوابق قبلی است و جدول اقساط ندارد.':'برای این وام جدول اقساط ثبت نشده است.'))
