@@ -778,6 +778,39 @@ Future<void> updateInstallmentSchedule(int id,{required int amount,required Date
   await tx.insert('audit_log',{'entity':'installment','entity_id':id,'action':'update','details':'amount:$amount • due:${dueDate.toIso8601String()}','created_at':DateTime.now().toIso8601String()});
  });
 }
+Future<void> changeLoanInstallmentCount(int loanId,int newCount)async{
+ if(newCount<=0)throw ArgumentError('تعداد اقساط باید بیشتر از صفر باشد.');
+ final d=await database;
+ await d.transaction((tx)async{
+  final loanRows=await tx.query('loans',where:'id=?',whereArgs:[loanId],limit:1);
+  if(loanRows.isEmpty)throw StateError('وام پیدا نشد.');
+  final loan=loanRows.first;
+  final oldRows=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
+  if(oldRows.isEmpty)throw StateError('برنامه اقساط این وام وجود ندارد.');
+  final paidRows=oldRows.where((r)=>((r['paid_amount'] as num?)?.toInt()??0)>0).toList();
+  if(newCount<paidRows.length)throw StateError('تعداد جدید از تعداد اقساطی که پرداخت روی آن‌ها ثبت شده کمتر است.');
+  final paidTotal=paidRows.fold<int>(0,(sum,r)=>sum+((r['paid_amount'] as num?)?.toInt()??0));
+  final principal=(loan['principal'] as num).toInt();
+  final remaining=principal-paidTotal;
+  if(remaining<0)throw StateError('مجموع پرداخت‌ها از اصل وام بیشتر شده است.');
+  final countForRemaining=newCount-paidRows.length;
+  if(remaining>0&&countForRemaining==0)throw StateError('برای مانده وام باید حداقل یک قسط پرداخت‌نشده باقی بماند.');
+  for(final row in oldRows.where((r)=>((r['paid_amount'] as num?)?.toInt()??0)==0)){await tx.delete('installments',where:'id=?',whereArgs:[row['id']]);}
+  final issue=DateTime.tryParse((loan['issued_at']??'').toString())??DateTime.now();
+  final interval=(loan['interval_months'] as num?)?.toInt()??1;
+  final base=countForRemaining==0?0:remaining~/countForRemaining;
+  final extra=countForRemaining==0?0:remaining%countForRemaining;
+  final paidCount=paidRows.length;
+  for(var i=0;i<countForRemaining;i++){
+   final sequence=paidCount+i+1;final month=DateTime(issue.year,issue.month+sequence*interval,1);final last=DateTime(month.year,month.month+1,0).day;final due=DateTime(month.year,month.month,issue.day>last?last:issue.day);
+   await tx.insert('installments',{'loan_id':loanId,'due_date':due.toIso8601String(),'amount':base+(i==countForRemaining-1?extra:0),'paid_amount':0});
+  }
+  final all=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId]);final total=all.fold<int>(0,(sum,r)=>sum+((r['amount'] as num).toInt()));
+  await tx.update('loans',{'installment_count':all.length,'principal':total,'status':remaining==0?'closed':'active'},where:'id=?',whereArgs:[loanId]);
+  await tx.update('transactions',{'amount':total},where:"loan_id=? AND type='loan_given'",whereArgs:[loanId]);
+  await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'change_installment_count','details':'from:' + oldRows.length.toString() + ' • to:' + all.length.toString() + ' • paid:' + paidTotal.toString() + ' • remaining:' + remaining.toString(),'created_at':DateTime.now().toIso8601String()});
+ });
+}
 Future<void> updateMemberLegacyLoanSchedule(int id,{required String scheduleJson,required int principal,required int remaining})async{
  if(remaining<0||principal<=0||remaining>principal)throw ArgumentError('اصل یا مانده وام معتبر نیست.');
  final d=await database;
