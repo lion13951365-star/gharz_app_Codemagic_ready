@@ -480,8 +480,8 @@ class _LoansScreenState extends State<LoansScreen>{
               fundId:widget.fundId,
               suggestedAmount:suggested,
               history:snapshot.data??const [],
-              onDelete:(row)async{if(l['auxiliary_fund_id']==null){await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt());if(mounted)_refresh();widget.onChanged();}},
-              onEdit:(row,amount,date,accountId)async{if(l['auxiliary_fund_id']==null){final transactionId=(row['id'] as num).toInt();final period=(row['period']??'').toString();final match=RegExp(r'^managed-legacy-loan:(\\d+):installment:(\\d+):payment:').firstMatch(period);final installmentIndex=match==null?null:int.tryParse(match.group(2)??'');await AppDatabase.instance.deleteTransaction(transactionId);await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId,installmentIndex:installmentIndex);if(mounted)_refresh();widget.onChanged();}},
+              onDelete:l['auxiliary_fund_id']==null?(row)async{await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt());if(mounted)_refresh();widget.onChanged();}:null,
+              onEdit:l['auxiliary_fund_id']==null?(row,amount,date,accountId)async{final transactionId=(row['id'] as num).toInt();final period=(row['period']??'').toString();final match=RegExp(r'^managed-legacy-loan:(\\d+):installment:(\\d+):payment:').firstMatch(period);final installmentIndex=match==null?null:int.tryParse(match.group(2)??'');await AppDatabase.instance.deleteTransaction(transactionId);await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId,installmentIndex:installmentIndex);if(mounted)_refresh();widget.onChanged();}:null,
               onSave:(amount,date,accountId)async{
                 if(l['auxiliary_fund_id']!=null){
                   await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
