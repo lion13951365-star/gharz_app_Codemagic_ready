@@ -20,6 +20,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
   late final TextEditingController remaining;
   late final TextEditingController date;
   late final TextEditingController note;
+  late final TextEditingController installmentCount;
   bool saving=false;
   bool get legacy=>widget.loan['history_type']=='legacy';
   int _value(String text){var v=text.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v)??0;}
@@ -41,6 +42,9 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
     remaining=TextEditingController(text:faDigits('${(widget.loan['remaining'] as num?)?.toInt()??0}'));
     date=TextEditingController(text:_dateForEditor(legacy?widget.loan['issued_at_raw']:widget.loan['issued_at']));
     note=TextEditingController(text:(legacy?widget.loan['guarantor_name']:widget.loan['note'])?.toString()??'');
+    var count=legacy?0:((widget.loan['installment_count'] as num?)?.toInt()??0);
+    if(legacy){try{final decoded=jsonDecode((widget.loan['schedule_json'] as String?)??'[]');if(decoded is List)count=decoded.length;}catch(_){}}
+    installmentCount=TextEditingController(text:faDigits('$count'));
   }
 
   @override
@@ -51,22 +55,30 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
       remaining.text=groupedNumber((widget.loan['remaining'] as num?)?.toInt()??0);
       date.text=_dateForEditor(legacy?widget.loan['issued_at_raw']:widget.loan['issued_at']);
       note.text=(legacy?widget.loan['guarantor_name']:widget.loan['note'])?.toString()??'';
+      var count=legacy?0:((widget.loan['installment_count'] as num?)?.toInt()??0);if(legacy){try{final decoded=jsonDecode((widget.loan['schedule_json'] as String?)??'[]');if(decoded is List)count=decoded.length;}catch(_){}}
+      installmentCount.text=faDigits('$count');
     }
   }
 
   Future<void> save()async{
-    final p=_value(principal.text),r=_value(remaining.text);
+    final p=_value(principal.text),r=_value(remaining.text),count=_value(installmentCount.text);
     final d=parseLegacyDate(date.text);
-    if(p<=0||d==null||(legacy&&(r<0||r>p))){
+    if(p<=0||d==null||count<=0||(legacy&&(r<0||r>p))){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ‌ها یا تاریخ وام معتبر نیست.')));
       return;
     }
     setState(()=>saving=true);
     try{
       if(legacy){
-        await AppDatabase.instance.updateLoanRecord(source:'member_legacy',id:(widget.loan['id'] as num).toInt(),borrowerName:(widget.loan['borrower_name']??'').toString(),principal:p,remaining:r,issuedAt:d,note:note.text.trim());
+        final id=(widget.loan['id'] as num).toInt();
+        await AppDatabase.instance.updateLoanRecord(source:'member_legacy',id:id,borrowerName:(widget.loan['borrower_name']??'').toString(),principal:p,remaining:r,issuedAt:d,note:note.text.trim());
+        final schedule=<Map<String,Object?>>[];final base=p~/count,extra=p%count;var paidLeft=(p-r).clamp(0,p);
+        for(var i=0;i<count;i++){final month=DateTime(d.year,d.month+i+1,1);final last=DateTime(month.year,month.month+1,0).day;final due=DateTime(month.year,month.month,d.day>last?last:d.day);final amount=base+(i==count-1?extra:0);final paid=paidLeft>=amount?amount:paidLeft;paidLeft-=paid;schedule.add({'label':'قسط ${i+1}','amount':amount,'due':due.toIso8601String(),'paid':'','paid_amount':paid,'unit':'toman'});}
+        await AppDatabase.instance.updateMemberLegacyLoanSchedule(id,scheduleJson:jsonEncode(schedule),principal:p,remaining:r);
       }else{
-        await AppDatabase.instance.updateLoanRecord(source:'standard',id:(widget.loan['id'] as num).toInt(),principal:p,remaining:(widget.loan['remaining'] as num?)?.toInt()??0,issuedAt:d,note:note.text.trim());
+        final id=(widget.loan['id'] as num).toInt();final oldCount=(widget.loan['installment_count'] as num?)?.toInt()??0;
+        if(count!=oldCount)await AppDatabase.instance.changeLoanInstallmentCount(id,count);
+        await AppDatabase.instance.updateLoanRecord(source:'standard',id:id,principal:p,remaining:(widget.loan['remaining'] as num?)?.toInt()??0,issuedAt:d,note:note.text.trim());
       }
       await widget.onSaved();
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اطلاعات وام ذخیره شد.')));
@@ -89,6 +101,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
       field('اصل وام (${widget.currency})',principal,width:145,numeric:true),
       if(legacy)field('مانده بدهی',remaining,width:145,numeric:true),
       field('تاریخ وام',date,width:155,readOnly:true,onTap:_pickLoanDate),
+      field('تعداد اقساط',installmentCount,width:110,numeric:true),
       field('توضیحات',note,width:190),
       FilledButton.icon(onPressed:saving?null:save,icon:const Icon(Icons.save_outlined),label:Text(saving?'در حال ذخیره':'ذخیره اطلاعات')),
     ]),
@@ -96,7 +109,7 @@ class _LoanHeaderEditorState extends State<_LoanHeaderEditor> {
   ]);
 
   @override
-  void dispose(){principal.dispose();remaining.dispose();date.dispose();note.dispose();super.dispose();}
+  void dispose(){principal.dispose();remaining.dispose();date.dispose();note.dispose();installmentCount.dispose();super.dispose();}
 }
 
 class MemberLoansScreen extends StatefulWidget {
