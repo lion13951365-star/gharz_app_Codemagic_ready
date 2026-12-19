@@ -46,7 +46,29 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     try{await widget.onSave(value,draft.date,selected);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
     catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
   }
-  Future<void> _editHistory(Map<String,Object?> row)async{
+  Future<void> _editHistory(Map<String,Object?> row) async {
+    if(widget.onEdit==null || accounts.isEmpty) return;
+    final amountController=TextEditingController(text:groupedNumber((row['amount'] as num?)?.toInt()??0));
+    var editDate=DateTime.tryParse((row['date']??'').toString())??DateTime.now();
+    var editAccount=(row['account_id'] as num?)?.toInt()??accountId??accounts.first['id'] as int;
+    final result=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialogState)=>AlertDialog(
+      title:const Text('ویرایش پرداخت قسط'),
+      content:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),
+        const SizedBox(height:10),
+        DropdownButtonFormField<int>(value:editAccount,decoration:const InputDecoration(labelText:'حساب'),items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v){if(v!=null)setDialogState(()=>editAccount=v);}),
+        const SizedBox(height:10),
+        OutlinedButton.icon(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:editDate,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialogState(()=>editDate=picked);},icon:const Icon(Icons.calendar_month),label:Text(jalali(editDate))),
+      ]),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ذخیره تغییرات'))],
+    )));
+    if(result!=true)return;
+    final value=_amount(amountController.text);
+    amountController.dispose();
+    if(value<=0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ باید بیشتر از صفر باشد.')));return;}
+    try{await widget.onEdit!(row,value,editDate,editAccount);if(!mounted)return;setState((){final index=history.indexWhere((item)=>item['id']==row['id']);if(index>=0)history[index]={...row,'amount':value,'date':editDate.toIso8601String(),'account_id':editAccount};});}
+    catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ویرایش پرداخت انجام نشد: $error')));}
+  }
   @override
   Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
