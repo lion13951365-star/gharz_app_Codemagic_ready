@@ -630,7 +630,12 @@ Future<void> updateTransaction(int id,Map<String,Object?> values)async{
   final oldRows=await tx.query('transactions',where:'id=?',whereArgs:[id],limit:1);
   if(oldRows.isEmpty)return;
   final old=oldRows.first;
-  final oldEffect=(old['account_balance_effect'] as num?)?.toInt()??0;
+  final storedOldEffect=(old['account_balance_effect'] as num?)?.toInt();
+  final oldType=(old['type']??'').toString();
+  final oldAmount=(old['amount'] as num?)?.toInt()??0;
+  const oldInflows={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'};
+  const oldOutflows={'share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'};
+  final oldEffect=storedOldEffect??(oldInflows.contains(oldType)?oldAmount:oldOutflows.contains(oldType)?-oldAmount:0);
   final oldAccount=(old['account_id'] as num?)?.toInt();
   final skipBalance=values.remove('skip_account_balance_update')==true;
   final newType=(values['type']??old['type']??'').toString();
