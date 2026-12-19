@@ -500,7 +500,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               final source=isLegacy?'member_legacy':'standard';
               final installmentId=(row['installment_id'] as num?)?.toInt();
               final period=(row['period']??'').toString();
-              final match=RegExp(r'^(member-legacy-loan|managed-legacy-loan):\\d+:installment:(\\d+):payment:').firstMatch(period);
+              final match=RegExp(r'^(member-legacy-loan|managed-legacy-loan):\d+:installment:(\d+):payment:').firstMatch(period);
               final installmentIndex=match==null?null:int.tryParse(match.group(2)??'');
               await AppDatabase.instance.deleteTransaction(transactionId);
               await AppDatabase.instance.payLoanRecord(source:source,id:_int(loan['id']),amount:amount,date:date,accountId:accountId,installmentId:installmentId,installmentIndex:installmentIndex);
