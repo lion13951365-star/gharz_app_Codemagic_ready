@@ -78,6 +78,17 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     ));
     final amount=int.tryParse(amountController.text.replaceAll(',','').trim());
     if(confirmed==true&&amount!=null&&amount>0){
+      if(!skipBalanceUpdate){
+        final oldAmount=(row['amount'] as num).toInt();
+        final sameAccount=selectedAccountId==((row['account_id'] as num?)?.toInt()??selectedAccountId);
+        final delta=amount-oldAmount;
+        final type=(row['type']??'').toString();
+        final inflow={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'}.contains(type);
+        final affects={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in','share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'}.contains(type);
+        final confirmText=!affects?'این اصلاح موجودی حساب را تغییر نمی‌دهد.':!sameAccount?'با تغییر حساب، اثر تراکنش از حساب قبلی برداشته و به حساب انتخاب‌شده اعمال می‌شود.':delta==0?'مبلغ تراکنش عوض نشده؛ موجودی حساب تغییر نخواهد کرد.':'فقط اختلاف مبلغ قبلی و جدید، یعنی '+money(delta.abs(),widget.currency)+'، در موجودی حساب اعمال می‌شود ('+(delta>0?(inflow?'افزایش':'کاهش'):(inflow?'کاهش':'افزایش'))+').';
+        final approveBalance=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید اثر اصلاح بر حساب'),content:Text(confirmText),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید اصلاح'))]));
+        if(approveBalance!=true){amountController.dispose();noteController.dispose();return;}
+      }
       if(!skipBalanceUpdate&&row['type']=='bank_withdrawal'){
         final oldAccountId=(row['account_id'] as num?)?.toInt();
         final target=accountRows.firstWhere((a)=>(a['id'] as num).toInt()==selectedAccountId,orElse:()=>accountRows.first);
