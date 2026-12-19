@@ -248,7 +248,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
       final loanId=(loan['id'] as num).toInt();
       final rows = await db.query('installments', where:'loan_id=?', whereArgs:[loanId], orderBy:'due_date,id');
       final remaining = rows.fold<int>(0,(sum,row)=>sum+(_int(row['amount'])-_int(row['paid_amount'])).clamp(0,1<<60));
-      final history=await db.query('transactions',columns:['id','date','amount'],where:'loan_id=? AND type=?',whereArgs:[loanId,'loan_payment'],orderBy:'date,id');
+      final history=await db.query('transactions',columns:['id','date','amount','loan_id','installment_id','period','account_id'],where:'loan_id=? AND type=?',whereArgs:[loanId,'loan_payment'],orderBy:'date,id');
      current.add({...loan,'remaining':remaining,'installments':rows,'payment_history':history,'history_type':'app'});
     }
     final oldRows = await db.query('legacy_loan_records',where:'fund_id=? AND member_id=?',whereArgs:[widget.fundId,widget.memberId],orderBy:'source_sheet,source_row');
@@ -293,7 +293,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           await db.update('legacy_loan_records',{'schedule_json':schedule},where:'id=?',whereArgs:[id]);row['schedule_json']=schedule;
         }
       }
-      final history=await db.rawQuery("SELECT id,date,amount FROM transactions WHERE type='loan_payment' AND (period LIKE ? OR period LIKE ?) ORDER BY date,id",['member-legacy-loan:$id:%','managed-legacy-loan:$id:%']);
+      final history=await db.rawQuery("SELECT id,date,amount,period,account_id FROM transactions WHERE type='loan_payment' AND (period LIKE ? OR period LIKE ?) ORDER BY date,id",['member-legacy-loan:$id:%','managed-legacy-loan:$id:%']);
       old.add({...row,'remaining':row['remaining']??row['principal']??0,'payment_history':history,'history_type':'legacy'});
     }
     if (mounted) setState(()=>loans=[...current,...old]);
@@ -495,6 +495,17 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               await _refresh();
             },
             onDelete:(row)async{await AppDatabase.instance.deleteTransaction((_int(row['id'])));await _refresh();},
+            onEdit:(row,amount,date,accountId)async{
+              final transactionId=_int(row['id']);
+              final source=isLegacy?'member_legacy':'standard';
+              final installmentId=(row['installment_id'] as num?)?.toInt();
+              final period=(row['period']??'').toString();
+              final match=RegExp(r'^(member-legacy-loan|managed-legacy-loan):\\d+:installment:(\\d+):payment:').firstMatch(period);
+              final installmentIndex=match==null?null:int.tryParse(match.group(2)??'');
+              await AppDatabase.instance.deleteTransaction(transactionId);
+              await AppDatabase.instance.payLoanRecord(source:source,id:_int(loan['id']),amount:amount,date:date,accountId:accountId,installmentId:installmentId,installmentIndex:installmentIndex);
+              await _refresh();
+            },
           ),
           if(schedule.isEmpty)
             Padding(padding:const EdgeInsets.all(12),child:Text(isLegacy?'این وام از سوابق قبلی است و جدول اقساط ندارد.':'برای این وام جدول اقساط ثبت نشده است.'))
