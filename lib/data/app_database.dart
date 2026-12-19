@@ -789,9 +789,11 @@ Future<void> changeLoanInstallmentCount(int loanId,int newCount)async{
   if(oldRows.isEmpty)throw StateError('برنامه اقساط این وام وجود ندارد.');
   final paidRows=oldRows.where((r)=>((r['paid_amount'] as num?)?.toInt()??0)>0).toList();
   if(newCount<paidRows.length)throw StateError('تعداد جدید از تعداد اقساطی که پرداخت روی آن‌ها ثبت شده کمتر است.');
-  final paidTotal=paidRows.fold<int>(0,(sum,r)=>sum+((r['paid_amount'] as num?)?.toInt()??0));
   final principal=(loan['principal'] as num).toInt();
-  final remaining=principal-paidTotal;
+  // Paid rows stay intact (including partial payments). Their full scheduled
+  // amounts remain part of the original principal; only unpaid rows are rebuilt.
+  final retainedScheduled=paidRows.fold<int>(0,(sum,r)=>sum+((r['amount'] as num?)?.toInt()??0));
+  final remaining=principal-retainedScheduled;
   if(remaining<0)throw StateError('مجموع پرداخت‌ها از اصل وام بیشتر شده است.');
   final countForRemaining=newCount-paidRows.length;
   if(remaining>0&&countForRemaining==0)throw StateError('برای مانده وام باید حداقل یک قسط پرداخت‌نشده باقی بماند.');
@@ -806,9 +808,11 @@ Future<void> changeLoanInstallmentCount(int loanId,int newCount)async{
    await tx.insert('installments',{'loan_id':loanId,'due_date':due.toIso8601String(),'amount':base+(i==countForRemaining-1?extra:0),'paid_amount':0});
   }
   final all=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId]);final total=all.fold<int>(0,(sum,r)=>sum+((r['amount'] as num).toInt()));
-  await tx.update('loans',{'installment_count':all.length,'principal':total,'status':remaining==0?'closed':'active'},where:'id=?',whereArgs:[loanId]);
-  await tx.update('transactions',{'amount':total},where:"loan_id=? AND type='loan_given'",whereArgs:[loanId]);
-  await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'change_installment_count','details':'from:' + oldRows.length.toString() + ' • to:' + all.length.toString() + ' • paid:' + paidTotal.toString() + ' • remaining:' + remaining.toString(),'created_at':DateTime.now().toIso8601String()});
+  if(total!=principal)throw StateError('جمع برنامه اقساط با اصل وام برابر نیست؛ تغییر ذخیره نشد.');
+  // Changing the schedule must never rewrite the loan principal or its original
+  // loan_given transaction, because neither represents a repayment schedule.
+  await tx.update('loans',{'installment_count':all.length,'status':remaining==0?'closed':'active'},where:'id=?',whereArgs:[loanId]);
+  await tx.insert('audit_log',{'entity':'loan','entity_id':loanId,'action':'change_installment_count','details':'from:' + oldRows.length.toString() + ' • to:' + all.length.toString() + ' • retained_schedule:' + retainedScheduled.toString() + ' • remaining:' + remaining.toString(),'created_at':DateTime.now().toIso8601String()});
  });
 }
 Future<void> updateMemberLegacyLoanSchedule(int id,{required String scheduleJson,required int principal,required int remaining})async{
