@@ -138,6 +138,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     var method = 'نقدی';
     int? memberId;
     int? selectedInstallmentId;
+    var affectAccountBalance=true;
     var date = DateTime.now();
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -191,7 +192,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ],
                   onChanged: (value) => setSheetState(() => method = value ?? method),
                 ),
-                if(!{'loan_payment'}.contains(type))CheckboxListTile(value:affectAccountBalance,contentPadding:EdgeInsets.zero,title:const Text('تغییر موجودی حساب بانکی'),subtitle:const Text('خاموش باشد، فقط دفتر ثبت می‌شود و موجودی حساب تغییر نمی‌کند.'),onChanged:(v)=>setSheetState(()=>affectAccountBalance=v??false)),\n                TextField(controller: noteController, decoration: const InputDecoration(labelText: 'توضیحات / شماره رسید')),
+                if(!{'loan_payment'}.contains(type))CheckboxListTile(value:affectAccountBalance,contentPadding:EdgeInsets.zero,title:const Text('تغییر موجودی حساب بانکی'),subtitle:const Text('خاموش باشد، فقط دفتر ثبت می‌شود و موجودی حساب تغییر نمی‌کند.'),onChanged:(v)=>setSheetState(()=>affectAccountBalance=v??false)),
+                TextField(controller: noteController, decoration: const InputDecoration(labelText: 'توضیحات / شماره رسید')),
                 OutlinedButton(
                   onPressed: () async {
                     final picked = await showDatePicker(context: sheetContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
