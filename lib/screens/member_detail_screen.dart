@@ -455,19 +455,19 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     if(!choices.containsKey(type))type='share';
     final amount=TextEditingController(text:(row['amount'] as int).toString());
     final note=TextEditingController(text:(row['note'] as String?)??'');
-    var date=DateTime.parse(row['date'] as String);
+    var date=DateTime.parse(row['date'] as String);\n    var affectAccountBalance=true;\n    final accounts=await AppDatabase.instance.accounts(widget.fundId);\n    var accountId=(row['account_id'] as num?)?.toInt()??(accounts.isEmpty?null:accounts.first['id'] as int);
     final ok=await showDialog<bool>(context:context,builder:(dc)=>StatefulBuilder(builder:(dc,setStateDialog)=>AlertDialog(
       title:const Text('ویرایش تراکنش مالی'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
         DropdownButtonFormField<String>(initialValue:type,items:choices.entries.map((e)=>DropdownMenuItem(value:e.key,child:Text(e.value))).toList(),onChanged:(v)=>setStateDialog(()=>type=v??type)),
         TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ به ${widget.currency}')),
-        TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
+        if(affectAccountBalance&&accounts.isNotEmpty)DropdownButtonFormField<int>(initialValue:accountId,decoration:const InputDecoration(labelText:'حساب اثر اصلاح'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setStateDialog(()=>accountId=v??accountId)),\n        CheckboxListTile(value:affectAccountBalance,contentPadding:EdgeInsets.zero,title:const Text('اصلاح دفتر بدون تغییر موجودی حساب'),subtitle:const Text('خاموش باشد، فقط سابقه عضو اصلاح می‌شود و موجودی بانکی تغییر نمی‌کند.'),onChanged:(v)=>setStateDialog(()=>affectAccountBalance=v??false)),\n        TextField(controller:note,decoration:const InputDecoration(labelText:'توضیحات')),
         OutlinedButton(onPressed:()async{final picked=await showJalaliDatePicker(context:dc,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setStateDialog(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}')),
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('ذخیره'))],
     )));
     final value=_parseMoney(amount.text);
-    if(ok==true&&value!=null&&value>0){await AppDatabase.instance.updateTransaction(row['id'] as int,{'type':type,'amount':value,'date':date.toIso8601String(),'note':note.text.trim()});if(mounted)setState(()=>revision++);}
+    if(ok==true&&value!=null&&value>0){\n      if(affectAccountBalance){final approved=await showDialog<bool>(context:context,builder:(dc)=>AlertDialog(title:const Text('تأیید اصلاح حساب'),content:Text('حساب اثر اصلاح: '+(accounts.firstWhere((a)=>(a['id'] as num).toInt()==accountId)['name'].toString())+'\\nبا تأیید، فقط اختلاف مبلغ جدید و قبلی در حساب اعمال می‌شود.'),actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('تأیید اصلاح'))]));if(approved!=true){amount.dispose();note.dispose();return;}}\n      await AppDatabase.instance.updateTransaction(row['id'] as int,{'type':type,'amount':value,'date':date.toIso8601String(),'note':note.text.trim(),'account_id':affectAccountBalance?accountId:row['account_id'],'skip_account_balance_update':!affectAccountBalance});if(mounted)setState(()=>revision++);\n    }
     amount.dispose();note.dispose();
   }
 
