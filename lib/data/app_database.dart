@@ -583,7 +583,7 @@ Future<List<Map<String,Object?>>> exitedMembers(int fundId)async{
  return d.rawQuery('SELECT m.*,r.exit_date,r.share_refund,r.saving_refund,r.grant_refund,r.total_refund FROM members m LEFT JOIN member_exit_records r ON r.id=(SELECT MAX(r2.id) FROM member_exit_records r2 WHERE r2.member_id=m.id AND r2.fund_id=m.fund_id) WHERE m.fund_id=? AND m.exit_status=1 ORDER BY r.exit_date DESC,m.name',[fundId]);
 }
 
-Future<int> addTransaction({required int fundId,int? memberId,int? accountId,required String type,required int amount,required DateTime date,String period='',String method='نقدی',String note=''})async{
+Future<int> addTransaction({required int fundId,int? memberId,int? accountId,required String type,required int amount,required DateTime date,String period='',String method='نقدی',String note='',bool affectAccountBalance=true})async{
  if(amount<=0)throw ArgumentError('مبلغ باید بیشتر از صفر باشد.');
  final d=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);
  return d.transaction((tx)async{
@@ -609,7 +609,7 @@ Future<int> addTransaction({required int fundId,int? memberId,int? accountId,req
   int? firstId;
   final accountEffectTypes={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'};
   final accountReductionTypes={'share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'};
-  final accountBalanceEffect=accountEffectTypes.contains(type)?netAmount:accountReductionTypes.contains(type)?-netAmount:0;
+  final accountBalanceEffect=!affectAccountBalance?0:accountEffectTypes.contains(type)?netAmount:accountReductionTypes.contains(type)?-netAmount:0;
   if(accountBalanceEffect!=0)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=? AND fund_id=?',[accountBalanceEffect,resolvedAccount,fundId]);
   if(netAmount>0){
    firstId=await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':type,'amount':netAmount,'date':date.toIso8601String(),'period':period,'method':method,'note':note,'account_id':resolvedAccount,'account_balance_effect':accountBalanceEffect,'created_at':DateTime.now().toIso8601String()});
