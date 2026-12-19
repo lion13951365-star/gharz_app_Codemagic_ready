@@ -469,7 +469,7 @@ class _LoansScreenState extends State<LoansScreen>{
         FutureBuilder<List<Map<String,Object?>>>(
           future:AppDatabase.instance.database.then((db)=>l['auxiliary_fund_id']!=null
             ?db.query('auxiliary_fund_transactions',columns:['id','date','amount'],where:'legacy_loan_id=? AND type=?',whereArgs:[l['id'],'legacy_loan_payment'],orderBy:'date,id')
-            :db.rawQuery("SELECT id,date,amount FROM transactions WHERE type='loan_payment' AND period LIKE ? ORDER BY date,id",['managed-legacy-loan:${l['id']}:%'])),
+            :db.rawQuery("SELECT id,date,amount,period,account_id FROM transactions WHERE type='loan_payment' AND period LIKE ? ORDER BY date,id",['managed-legacy-loan:${l['id']}:%'])),
           builder:(context,snapshot){
             if(snapshot.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator());
             final firstOpen=schedule.where((r)=>(r['paid_amount'] as int)<(r['amount'] as int)).toList();
@@ -480,6 +480,8 @@ class _LoansScreenState extends State<LoansScreen>{
               fundId:widget.fundId,
               suggestedAmount:suggested,
               history:snapshot.data??const [],
+              onDelete:(row)async{if(l['auxiliary_fund_id']==null){await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt());if(mounted)_refresh();widget.onChanged();}},
+              onEdit:(row,amount,date,accountId)async{if(l['auxiliary_fund_id']==null){final transactionId=(row['id'] as num).toInt();final period=(row['period']??'').toString();final match=RegExp(r'^managed-legacy-loan:(\\d+):installment:(\\d+):payment:').firstMatch(period);final installmentIndex=match==null?null:int.tryParse(match.group(2)??'');await AppDatabase.instance.deleteTransaction(transactionId);await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId,installmentIndex:installmentIndex);if(mounted)_refresh();widget.onChanged();}},
               onSave:(amount,date,accountId)async{
                 if(l['auxiliary_fund_id']!=null){
                   await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
