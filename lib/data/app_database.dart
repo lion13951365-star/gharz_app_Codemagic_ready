@@ -666,10 +666,19 @@ Future<void> editLoanPaymentTransaction({required int transactionId,required int
  final loanId=(old['loan_id'] as num?)?.toInt();
  final installmentId=(old['installment_id'] as num?)?.toInt();
  final period=(old['period']??'').toString();
- final legacyMatch=RegExp(r'^(member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):(\\d+):').firstMatch(period);
+ final legacyMatch=RegExp(r'^(member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):(\d+):').firstMatch(period);
  final legacyId=legacyMatch==null?null:int.tryParse(legacyMatch.group(2)??'');
- final installmentMatch=RegExp(r'^(?:member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):\\d+:installment:(\\d+):payment:').firstMatch(period);
+ final installmentMatch=RegExp(r'^(?:member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):\d+:installment:(\d+):payment:').firstMatch(period);
  final legacyIndex=installmentMatch==null?null:int.tryParse(installmentMatch.group(1)??'');
+ if(loanId!=null&&installmentId!=null){
+  final check=await d.query('installments',where:'id=?',whereArgs:[installmentId],limit:1);
+  if(check.isEmpty)throw StateError('قسط مرتبط با پرداخت پیدا نشد.');
+  final paid=(check.first['paid_amount'] as num?)?.toInt()??0;final full=(check.first['amount'] as num).toInt();if(paid+delta<0||paid+delta>full)throw ArgumentError('مبلغ اصلاحی از محدوده پرداخت قسط خارج می‌شود.');
+ }
+ if(legacyId!=null){
+  final check=await d.query('legacy_loan_records',where:'id=?',whereArgs:[legacyId],limit:1);
+  if(check.isNotEmpty){final remaining=(check.first['remaining'] as num?)?.toInt()??0;if(remaining-delta<0)throw ArgumentError('اصلاح مبلغ از مانده وام بیشتر است.');}
+ }
  await updateTransaction(transactionId,{'amount':amount,'date':date.toIso8601String(),'account_id':affectAccountBalance?(accountId??(old['account_id'] as num?)?.toInt()):((old['account_id'] as num?)?.toInt()),'skip_account_balance_update':!affectAccountBalance});
  await d.transaction((tx)async{
   if(loanId!=null){
