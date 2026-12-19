@@ -59,10 +59,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   Future<void> editTransaction(Map<String,Object?> row) async {
     var accountRows=await AppDatabase.instance.accounts(widget.fundId);if(accountRows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accountRows=await AppDatabase.instance.accounts(widget.fundId);}
-    var selectedAccountId=(row['account_id'] as num?)?.toInt()??(accountRows.first['id'] as int);
+    var selectedAccountId=(row['account_id'] as num?)?.toInt()??(accountRows.first['id'] as int);\n    var skipBalanceUpdate=false;
     final amountController=TextEditingController(text:(row['amount'] as int).toString());
     final noteController=TextEditingController(text:row['note'] as String);
-    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('ویرایش تراکنش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>selectedAccountId=v??selectedAccountId),TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))]));
+    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('ویرایش تراکنش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),if(!skipBalanceUpdate)DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>selectedAccountId=v??selectedAccountId),CheckboxListTile(value:skipBalanceUpdate,contentPadding:EdgeInsets.zero,title:const Text('اصلاح دفتر بدون تغییر موجودی حساب'),subtitle:const Text('برای اصلاح اشتباهات ثبت قبلی؛ موجودی حساب دست‌نخورده می‌ماند.'),onChanged:(v)=>setStateDialog(()=>skipBalanceUpdate=v??false)),TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))]));
     final amount=int.tryParse(amountController.text.replaceAll(',','').trim());
     if(confirmed==true&&amount!=null&&amount>0){
       if(row['type']=='bank_withdrawal'){
@@ -74,7 +74,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           amountController.dispose();noteController.dispose();return;
         }
       }
-      await AppDatabase.instance.updateTransaction(row['id'] as int,{'amount':amount,'note':noteController.text.trim(),'account_id':selectedAccountId});
+      await AppDatabase.instance.updateTransaction(row['id'] as int,{'amount':amount,'note':noteController.text.trim(),'account_id':selectedAccountId,'skip_account_balance_update':skipBalanceUpdate});
       if(mounted)setState(()=>revision++);widget.onChanged();
     }
     amountController.dispose();noteController.dispose();
@@ -181,7 +181,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ],
                   onChanged: (value) => setSheetState(() => method = value ?? method),
                 ),
-                TextField(controller: noteController, decoration: const InputDecoration(labelText: 'توضیحات / شماره رسید')),
+                if(!{'loan_payment'}.contains(type))CheckboxListTile(value:affectAccountBalance,contentPadding:EdgeInsets.zero,title:const Text('تغییر موجودی حساب بانکی'),subtitle:const Text('خاموش باشد، فقط دفتر ثبت می‌شود و موجودی حساب تغییر نمی‌کند.'),onChanged:(v)=>setSheetState(()=>affectAccountBalance=v??false)),\n                TextField(controller: noteController, decoration: const InputDecoration(labelText: 'توضیحات / شماره رسید')),
                 OutlinedButton(
                   onPressed: () async {
                     final picked = await showDatePicker(context: sheetContext, initialDate: date, firstDate: DateTime(2000), lastDate: DateTime(2100));
@@ -229,7 +229,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         final fee=fundRows.isEmpty?0:(fundRows.first['membership_entry_fee_amount'] as num?)?.toInt()??0;
         if(!alreadyPaid&&feeEnabled&&fee>0)effectiveAmount=amount-(amount<fee?amount:fee);
       }
-      const accountInTypes={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'};const accountOutTypes={'share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'};final accountDelta=accountInTypes.contains(type)?effectiveAmount:accountOutTypes.contains(type)?-effectiveAmount:0;final affectsAccount=accountDelta!=0;
+      const accountInTypes={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'};const accountOutTypes={'share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'};final accountDelta=!affectAccountBalance?0:accountInTypes.contains(type)?effectiveAmount:accountOutTypes.contains(type)?-effectiveAmount:0;final affectsAccount=accountDelta!=0;
       final approve=affectsAccount?await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selectedAccountId!,amount:accountDelta.abs(),incoming:accountDelta>0,currency:widget.currency,title:'تأیید تراکنش و تغییر موجودی حساب'):await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید ثبت دفتری'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),Text('موجودی فعلی: '+money(currentBalance,widget.currency)),Text('مبلغ ثبت: '+money(amount,widget.currency)),const Divider(),const Text('این نوع ثبت در دفتر صندوق ثبت می‌شود و موجودی حساب بانکی را تغییر نمی‌دهد.')]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
       if(approve!=true){amountController.dispose();periodController.dispose();noteController.dispose();return;}
       if(type=='loan_payment'){
