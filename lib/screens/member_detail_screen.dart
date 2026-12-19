@@ -442,7 +442,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         itemBuilder:(ctx,i){final r=rows[i];return Card(child:ListTile(
           title:Text(labels[r['type']]??r['type'] as String,style:const TextStyle(fontWeight:FontWeight.w600)),
           subtitle:Text(jalali(DateTime.parse(r['date'] as String))),
-          trailing:Text(money(r['amount'] as int,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),
+          trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money(r['amount'] as int,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),IconButton(tooltip:'ویرایش تراکنش',visualDensity:VisualDensity.compact,icon:const Icon(Icons.edit_outlined,size:20),onPressed:(){Navigator.pop(ctx);editMemberTransaction(r);}),IconButton(tooltip:'حذف تراکنش',visualDensity:VisualDensity.compact,icon:const Icon(Icons.delete_outline,color:Colors.redAccent,size:20),onPressed:()async{final ok=await showDialog<bool>(context:ctx,builder:(dc)=>AlertDialog(title:const Text('حذف تراکنش عضو'),content:const Text('این ثبت مالی حذف شود و مانده حساب و عضو اصلاح گردد؟'),actions:[TextButton(onPressed:()=>Navigator.pop(dc,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dc,true),child:const Text('حذف'))]));if(ok==true){await AppDatabase.instance.deleteTransaction((r['id'] as num).toInt());if(ctx.mounted)Navigator.pop(ctx);if(mounted)setState(()=>revision++);}})]),
           onTap:(){Navigator.pop(ctx);editMemberTransaction(r);},
         ));},
       ),
