@@ -164,7 +164,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text('ثبت تراکنش', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text('${a['name']} • ${money((a['balance'] as num).toInt(),widget.currency)}'))).toList(),onChanged:(v)=>setSheetState(()=>selectedAccountId=v)),
+                if(affectAccountBalance)DropdownButtonFormField<int>(initialValue:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text('${a['name']} • ${money((a['balance'] as num).toInt(),widget.currency)}'))).toList(),onChanged:(v)=>setSheetState(()=>selectedAccountId=v)),
                 DropdownButtonFormField<String>(
                   initialValue: type,
                   decoration: const InputDecoration(labelText: 'نوع تراکنش'),
