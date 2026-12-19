@@ -4,7 +4,7 @@ name: SandoghYar Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix-817-fresh-install-and-excel-sync, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558, feature/javanan-fund-import, feature/misc-funds-loans-from-696, feature/account-selection-all-transactions, feature/reconciliation-control-758, formula-control-all-ledgers, fix/839-confirmed-transactions-edit-account-balance, fix/unified-account-confirmation-all-transactions]
+    branches: [main, fix-817-fresh-install-and-excel-sync, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558, feature/javanan-fund-import, feature/misc-funds-loans-from-696, feature/account-selection-all-transactions, feature/reconciliation-control-758, formula-control-all-ledgers, fix/839-confirmed-transactions-edit-account-balance, fix/unified-account-confirmation-all-transactions, feature/transaction-edit-loan-schedule-tools]
   pull_request:
     branches: [main]
 concurrency:
