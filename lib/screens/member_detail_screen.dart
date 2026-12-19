@@ -498,7 +498,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     var raw=amount.text.trim();const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}
     final value=_parseMoney(raw);
     if(ok==true&&value!=null&&value>0){
-      final incoming={'share','saving_in','grant','loan_payment'}.contains(type);final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selectedAccountId,amount:value,incoming:incoming,currency:widget.currency,title:incoming?'تأیید واریز عضو و تغییر موجودی حساب':'تأیید برداشت عضو و تغییر موجودی حساب');if(!approved)return;
+      if(selectedAccountId==null){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ابتدا حساب بانکی را انتخاب کنید')));return;}
+      final incoming={'share','saving_in','grant','loan_payment'}.contains(type);final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selectedAccountId!,amount:value,incoming:incoming,currency:widget.currency,title:incoming?'تأیید واریز عضو و تغییر موجودی حساب':'تأیید برداشت عضو و تغییر موجودی حساب');if(!approved)return;
       if(type=='loan_payment'){
         final matches=paymentOptions.where((x)=>x['id']==installmentId).toList();
         if(matches.isNotEmpty&&value<=(matches.first['remaining'] as int))await AppDatabase.instance.payLoanRecord(source:'standard',id:matches.first['loan_id'] as int,installmentId:installmentId!,amount:value,date:date,accountId:selectedAccountId);
