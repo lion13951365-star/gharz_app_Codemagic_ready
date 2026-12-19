@@ -257,6 +257,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           period: periodController.text,
           method: method,
           note: noteController.text,
+          affectAccountBalance: affectAccountBalance,
         );
       }
       if (mounted) setState(() => revision++);
