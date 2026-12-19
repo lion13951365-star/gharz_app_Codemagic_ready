@@ -498,7 +498,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
             onEdit:(row,amount,date,accountId,affectAccountBalance)async{
               await AppDatabase.instance.editLoanPaymentTransaction(transactionId:_int(row['id']),amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);
               await _refresh();
-            },,
+            },
           ),
           if(schedule.isEmpty)
             Padding(padding:const EdgeInsets.all(12),child:Text(isLegacy?'این وام از سوابق قبلی است و جدول اقساط ندارد.':'برای این وام جدول اقساط ثبت نشده است.'))
