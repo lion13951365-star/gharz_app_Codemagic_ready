@@ -58,21 +58,31 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Future<void> editTransaction(Map<String,Object?> row) async {
-    var accountRows=await AppDatabase.instance.accounts(widget.fundId);if(accountRows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accountRows=await AppDatabase.instance.accounts(widget.fundId);}
-    var selectedAccountId=(row['account_id'] as num?)?.toInt()??(accountRows.first['id'] as int);\n    var skipBalanceUpdate=false;
+    var accountRows=await AppDatabase.instance.accounts(widget.fundId);
+    if(accountRows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);accountRows=await AppDatabase.instance.accounts(widget.fundId);}
+    var selectedAccountId=(row['account_id'] as num?)?.toInt()??(accountRows.first['id'] as int);
+    var skipBalanceUpdate=false;
     final amountController=TextEditingController(text:(row['amount'] as int).toString());
     final noteController=TextEditingController(text:row['note'] as String);
-    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>AlertDialog(title:const Text('ویرایش تراکنش'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),if(!skipBalanceUpdate)DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>selectedAccountId=v??selectedAccountId),CheckboxListTile(value:skipBalanceUpdate,contentPadding:EdgeInsets.zero,title:const Text('اصلاح دفتر بدون تغییر موجودی حساب'),subtitle:const Text('برای اصلاح اشتباهات ثبت قبلی؛ موجودی حساب دست‌نخورده می‌ماند.'),onChanged:(v)=>setStateDialog(()=>skipBalanceUpdate=v??false)),TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات'))]),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))]));
+    final confirmed=await showDialog<bool>(context:context,builder:(dialogContext)=>StatefulBuilder(
+      builder:(dialogContext,setStateDialog)=>AlertDialog(
+        title:const Text('ویرایش تراکنش'),
+        content:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),
+          if(!skipBalanceUpdate)DropdownButtonFormField<int>(value:selectedAccountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accountRows.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>selectedAccountId=v??selectedAccountId),
+          CheckboxListTile(value:skipBalanceUpdate,contentPadding:EdgeInsets.zero,title:const Text('اصلاح دفتر بدون تغییر موجودی حساب'),subtitle:const Text('موجودی حساب بانکی دست‌نخورده می‌ماند.'),onChanged:(v)=>setStateDialog(()=>skipBalanceUpdate=v??false)),
+          TextField(controller:noteController,decoration:const InputDecoration(labelText:'توضیحات')),
+        ]),
+        actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(dialogContext,true),child:const Text('ذخیره'))],
+      ),
+    ));
     final amount=int.tryParse(amountController.text.replaceAll(',','').trim());
     if(confirmed==true&&amount!=null&&amount>0){
-      if(row['type']=='bank_withdrawal'){
+      if(!skipBalanceUpdate&&row['type']=='bank_withdrawal'){
         final oldAccountId=(row['account_id'] as num?)?.toInt();
         final target=accountRows.firstWhere((a)=>(a['id'] as num).toInt()==selectedAccountId,orElse:()=>accountRows.first);
         final available=(target['balance'] as num).toInt()+((oldAccountId==selectedAccountId)?(row['amount'] as num).toInt():0);
-        if(amount>available){
-          if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ برداشت جدید از موجودی قابل برداشت این حساب بیشتر است.')));
-          amountController.dispose();noteController.dispose();return;
-        }
+        if(amount>available){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ برداشت جدید از موجودی قابل برداشت این حساب بیشتر است.')));amountController.dispose();noteController.dispose();return;}
       }
       await AppDatabase.instance.updateTransaction(row['id'] as int,{'amount':amount,'note':noteController.text.trim(),'account_id':selectedAccountId,'skip_account_balance_update':skipBalanceUpdate});
       if(mounted)setState(()=>revision++);widget.onChanged();
