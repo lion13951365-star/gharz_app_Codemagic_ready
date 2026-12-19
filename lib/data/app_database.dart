@@ -624,7 +624,31 @@ Future<int> addTransaction({required int fundId,int? memberId,int? accountId,req
   return firstId??0;
  });
 }
-Future<void> updateTransaction(int id,Map<String,Object?> values)async{final db=await database;await db.transaction((tx)async{final oldRows=await tx.query('transactions',where:'id=?',whereArgs:[id],limit:1);if(oldRows.isEmpty)return;final old=oldRows.first;final oldEffect=(old['account_balance_effect'] as num?)?.toInt()??0;final oldAccount=(old['account_id'] as num?)?.toInt();if(oldEffect!=0&&oldAccount!=null)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=?',[oldEffect,oldAccount]);final newType=(values['type']??old['type']??'').toString();final newAmount=(values['amount'] as num?)?.toInt()??(old['amount'] as num?)?.toInt()??0;final newAccount=(values['account_id'] as num?)?.toInt()??oldAccount;const inflows={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'};const outflows={'share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'};final newEffect=inflows.contains(newType)?newAmount:outflows.contains(newType)?-newAmount:0;if(newEffect!=0&&newAccount!=null)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=?',[newEffect,newAccount]);values['account_balance_effect']=newEffect;await tx.update('transactions',values,where:'id=?',whereArgs:[id]);await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'update','details':values.toString(),'created_at':DateTime.now().toIso8601String()});});}
+Future<void> updateTransaction(int id,Map<String,Object?> values)async{
+ final db=await database;
+ await db.transaction((tx)async{
+  final oldRows=await tx.query('transactions',where:'id=?',whereArgs:[id],limit:1);
+  if(oldRows.isEmpty)return;
+  final old=oldRows.first;
+  final oldEffect=(old['account_balance_effect'] as num?)?.toInt()??0;
+  final oldAccount=(old['account_id'] as num?)?.toInt();
+  final skipBalance=values.remove('skip_account_balance_update')==true;
+  final newType=(values['type']??old['type']??'').toString();
+  final newAmount=(values['amount'] as num?)?.toInt()??(old['amount'] as num?)?.toInt()??0;
+  final newAccount=(values['account_id'] as num?)?.toInt()??oldAccount;
+  const inflows={'share','saving_in','grant','loan_payment','bank_deposit','unclaimed_in','shortage_repayment','adjustment_in'};
+  const outflows={'share_out','saving_out','grant_out','loan_given','bank_withdrawal','adjustment_out'};
+  final calculatedEffect=inflows.contains(newType)?newAmount:outflows.contains(newType)?-newAmount:0;
+  final newEffect=skipBalance?oldEffect:calculatedEffect;
+  if(!skipBalance){
+   if(oldEffect!=0&&oldAccount!=null)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=?',[oldEffect,oldAccount]);
+   if(newEffect!=0&&newAccount!=null)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=?',[newEffect,newAccount]);
+  }
+  values['account_balance_effect']=newEffect;
+  await tx.update('transactions',values,where:'id=?',whereArgs:[id]);
+  await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'update','details':'skip_account_balance:' + skipBalance.toString() + ' • ' + values.toString(),'created_at':DateTime.now().toIso8601String()});
+ });
+}
 Future<void> deleteTransaction(int id)async{
  final db=await database;
  await db.transaction((tx)async{
