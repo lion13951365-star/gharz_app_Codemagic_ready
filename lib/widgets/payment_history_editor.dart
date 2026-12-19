@@ -12,7 +12,7 @@ class PaymentHistoryEditor extends StatefulWidget {
   final List<Map<String,Object?>> history;
   final Future<void> Function(int amount, DateTime date, int accountId) onSave;
   final Future<void> Function(Map<String,Object?> row)? onDelete;
-  final Future<void> Function(Map<String,Object?> row,int amount,DateTime date,int accountId)? onEdit;
+  final Future<void> Function(Map<String,Object?> row,int amount,DateTime date,int accountId,bool affectAccountBalance)? onEdit;
   const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.fundId,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete,this.onEdit});
   @override
   State<PaymentHistoryEditor> createState()=>_PaymentHistoryEditorState();
@@ -50,13 +50,13 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     if(widget.onEdit==null || accounts.isEmpty) return;
     final amountController=TextEditingController(text:groupedNumber((row['amount'] as num?)?.toInt()??0));
     var editDate=DateTime.tryParse((row['date']??'').toString())??DateTime.now();
-    var editAccount=(row['account_id'] as num?)?.toInt()??accountId??accounts.first['id'] as int;
+    var editAccount=(row['account_id'] as num?)?.toInt()??accountId??accounts.first['id'] as int;\n    var affectAccountBalance=true;
     final result=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialogState)=>AlertDialog(
       title:const Text('ویرایش پرداخت قسط'),
       content:Column(mainAxisSize:MainAxisSize.min,children:[
         TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(labelText:'مبلغ')),
         const SizedBox(height:10),
-        DropdownButtonFormField<int>(value:editAccount,decoration:const InputDecoration(labelText:'حساب'),items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v){if(v!=null)setDialogState(()=>editAccount=v);}),
+        if(affectAccountBalance)DropdownButtonFormField<int>(value:editAccount,decoration:const InputDecoration(labelText:'حساب اثر اصلاح'),items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v){if(v!=null)setDialogState(()=>editAccount=v);}),\n        CheckboxListTile(value:affectAccountBalance,contentPadding:EdgeInsets.zero,title:const Text('اعمال اختلاف مبلغ در موجودی حساب'),subtitle:const Text('خاموش باشد، فقط سابقه دفتر و مانده وام اصلاح می‌شود؛ حساب بانکی تغییر نمی‌کند.'),onChanged:(v)=>setDialogState(()=>affectAccountBalance=v??false)),
         const SizedBox(height:10),
         OutlinedButton.icon(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:editDate,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialogState(()=>editDate=picked);},icon:const Icon(Icons.calendar_month),label:Text(jalali(editDate))),
       ]),
@@ -66,7 +66,7 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     final value=_amount(amountController.text);
     amountController.dispose();
     if(value<=0){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ باید بیشتر از صفر باشد.')));return;}
-    try{await widget.onEdit!(row,value,editDate,editAccount);if(!mounted)return;setState((){final index=history.indexWhere((item)=>item['id']==row['id']);if(index>=0)history[index]={...row,'amount':value,'date':editDate.toIso8601String(),'account_id':editAccount};});}
+    try{await widget.onEdit!(row,value,editDate,editAccount,affectAccountBalance);if(!mounted)return;setState((){final index=history.indexWhere((item)=>item['id']==row['id']);if(index>=0)history[index]={...row,'amount':value,'date':editDate.toIso8601String(),'account_id':editAccount};});}
     catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ویرایش پرداخت انجام نشد: $error')));}
   }
   @override
