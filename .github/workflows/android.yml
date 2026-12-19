@@ -1,18 +1,20 @@
 name: SandoghYar Android
+# Build trigger for the latest reconciled financial and reporting changes
+# Rebuild after analyzer cleanup in historical loan repair
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix-817-fresh-install-and-excel-sync, feature/member-loan-total-and-intro-splash, restore-last-good-518, rebuild-build-558, feature/javanan-fund-import, feature/misc-funds-loans-from-696, feature/account-selection-all-transactions, feature/reconciliation-control-758, formula-control-all-ledgers, fix/839-confirmed-transactions-edit-account-balance, fix/unified-account-confirmation-all-transactions, feature/transaction-edit-loan-schedule-tools]
   pull_request:
     branches: [main]
 concurrency:
   group: sandogh-yar-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -21,12 +23,37 @@ jobs:
           java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.2'
           cache: true
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name sandogh_yar --org ir.sandogh .
       - name: Remove generated template test
         run: rm -f test/widget_test.dart
+      - name: Install Android NDK with retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_VERSION="28.2.13676358"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          for attempt in 1 2 3; do
+            echo "Installing Android NDK $NDK_VERSION (attempt $attempt/3)"
+            if "$SDKMANAGER" --install "ndk;$NDK_VERSION"; then
+              if [ -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties" ]; then
+                echo "Android NDK $NDK_VERSION is ready."
+                exit 0
+              fi
+            fi
+            echo "::warning::NDK installation attempt $attempt failed; clearing incomplete download and retrying."
+            rm -rf "$ANDROID_HOME/ndk/$NDK_VERSION" "$ANDROID_HOME/.temp"/*
+            sleep $((attempt * 10))
+          done
+          echo "::error::Could not install Android NDK $NDK_VERSION after three attempts."
+          exit 1
+      - name: Prepare SandoghYar app icon
+        run: |
+          mkdir -p assets/images
+          base64 --decode assets/images/sandogh_icon.png.base64 > assets/images/sandogh_icon.png
       - name: Configure Android release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -52,11 +79,89 @@ jobs:
         run: |
           mkdir -p assets/fonts
           curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabicui/NotoNaskhArabicUI%5Bwght%5D.ttf' -o assets/fonts/NotoNaskhArabicUI.ttf
+      - name: Validate bundled Jawanan fund data
+        run: |
+          python3 - <<'PY'
+          import base64, gzip, json
+          def load(path):
+              with open(path, 'rb') as f:
+                  return json.loads(gzip.decompress(base64.b64decode(f.read().strip())))
+          data = load('assets/data/javanan_fund_data_v2.b64')
+          extra = load('assets/data/javanan_additional_active_loans_v2.b64')
+          assert len(data['members']) == 128, f"Expected 128 members, got {len(data['members'])}"
+          assert len(data['groups']) == 10, f"Expected 10 groups, got {len(data['groups'])}"
+          assert len(data['nonmemberLoans']) == 10, f"Expected 10 non-member loans, got {len(data['nonmemberLoans'])}"
+          assert len(extra) == 5, f"Expected 5 additional active member loans, got {len(extra)}"
+          assert sum(len(m['previousLoans']) for m in data['members']) == 83, 'Settled previous member loan count mismatch'
+          member_debt = sum(m['activeLoan']['remaining'] for m in data['members'] if m.get('activeLoan'))
+          member_debt += sum(x['remaining'] for x in extra)
+          nonmember_debt = sum(x['remaining'] for x in data['nonmemberLoans'])
+          assert member_debt == 1355985000, f"Member outstanding debt mismatch: {member_debt}"
+          assert nonmember_debt == 82985000, f"Non-member outstanding debt mismatch: {nonmember_debt}"
+          assert member_debt + nonmember_debt == 1438970000, f"Total outstanding debt mismatch: {member_debt + nonmember_debt}"
+          assert sum(a['balance'] for a in data['accounts']) == 30120000, 'Bank account total mismatch'
+          assert sum(x['amount'] for x in data['donations']) == 10450000, 'Miscellaneous donation total mismatch'
+          assert sum(x['amount'] for x in data['miscLoans']) == 39820000, 'Miscellaneous loan total mismatch'
+          assert any(x['lender'] == 'هزینه های فرهنگی' and x['amount'] == 5800000 for x in data['miscLoans']), 'Cultural costs donor record missing'
+          assert data['pettyCash'] == 612000 and data['unclaimed'] == -2580000, 'Source workbook petty cash reference or unclaimed adjustment mismatch'
+          assert sum(int(m.get('entryFee', 0)) for m in data['members']) == 640000, 'Current members entry-fee total mismatch'
+          importer = open('lib/services/javanan_fund_importer.dart', encoding='utf-8').read()
+          assert any(x.get('member') == 'اعظم ثانی' and x.get('principal') is None and x.get('remaining') == 13200000 for x in extra), 'Azam Sani 13.2m remaining loan record missing'
+          assert "name == 'اعظم ثانی' && remaining == 13200000 ? 25000000 : null" in importer, 'Azam Sani principal must be imported as 25m'
+          assert "static const _openingMembershipFees = 640000;" in importer
+          assert "static const _openingPettyCashExpense = 28000;" in importer
+          assert "'petty_cash_in_bank_balance': 1" in importer
+          assert "_buildInstallments(principal, remaining, _int(loan['arrears']), 25, now)" in importer
+          assert importer.count("'installment_count': 25") == 2, 'Member loan installment count mismatch'
+          assert "_buildLegacySchedule(remaining, _int(loan['arrears']), 15, now)" in importer
+          print('Jawanan data validated: 128 members, 10 groups, 83 settled loans, 57 active member debts, 10 non-member loans, and exact bank/cash totals.')
+          PY
       - run: flutter pub get
+      - run: dart run flutter_launcher_icons
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build apk --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sandogh-yar-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Verify release APK signature
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+      - name: Publish signed APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          TAG="sandogh-yar-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          TITLE="صندوق‌یار - نسخه ساخت ${GITHUB_RUN_NUMBER}"
+          NOTES="نسخه امضاشده صندوق‌یار\\nCommit: ${GITHUB_SHA}\\nWorkflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          published=false
+          for attempt in 1 2 3 4 5; do
+            echo "Publishing APK to GitHub Releases (attempt $attempt/5)"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              if gh release upload "$TAG" "$APK" --clobber; then
+                published=true
+                break
+              fi
+            else
+              if gh release create "$TAG" "$APK" --title "$TITLE" --notes "$NOTES"; then
+                published=true
+                break
+              fi
+            fi
+            echo "::warning::GitHub Release operation failed; retrying."
+            sleep $((attempt * 15))
+          done
+          if [ "$published" != true ]; then
+            echo "::error::Could not publish APK after five attempts."
+            exit 1
+          fi
+          echo "Published APK: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/$TAG"
+
+# Rebuild after adding miscellaneous charitable loan tracking.
+# Trigger build for account-selection callback fix.
+
+# Trigger build for hardened database migration
