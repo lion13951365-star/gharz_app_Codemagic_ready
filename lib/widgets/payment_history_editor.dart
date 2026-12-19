@@ -47,26 +47,6 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
   }
   Future<void> _editHistory(Map<String,Object?> row)async{
-    final amount=TextEditingController(text:groupedNumber((row['amount'] as num?)?.toInt()??0));
-    var date=DateTime.tryParse((row['date']??'').toString())??DateTime.now();
-    var selected=accountId??(accounts.isEmpty?null:(accounts.first['id'] as int));
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog){
-      return AlertDialog(title:const Text('ویرایش پرداخت قسط'),content:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ (${widget.currency})')),
-        DropdownButtonFormField<int>(initialValue:selected,decoration:const InputDecoration(labelText:'حساب دریافت وجه'),items:accounts.map((a)=>DropdownMenuItem<int>(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setDialog(()=>selected=v)),
-        OutlinedButton(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialog(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}'))
-      ]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ذخیره'))]);
-    }));
-    final value=_amount(amount.text);amount.dispose();if(ok!=true||value<=0||selected==null)return;
-    try{await widget.onEdit!(row,value,date,selected);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('پرداخت و مانده‌ها اصلاح شد.')));}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ویرایش پرداخت انجام نشد: $error')));}
-  }
-    final amount=TextEditingController(text:groupedNumber((row['amount'] as num?)?.toInt()??0));
-    var date=DateTime.tryParse((row['date']??'').toString())??DateTime.now();
-    var selected=accountId??(accounts.isEmpty?null:(accounts.first['id'] as int));
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(title:const Text('ویرایش پرداخت قسط'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ (${widget.currency})')),DropdownButtonFormField<int>(initialValue:selected,decoration:const InputDecoration(labelText:'حساب دریافت وجه'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setDialog(()=>selected=v)),OutlinedButton(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setDialog(()=>date=picked);},child:Text('تاریخ: ${jalali(date)}'))]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ذخیره'))]));
-    final value=_amount(amount.text);amount.dispose();if(ok!=true||value<=0||selected==null)return;
-    try{await widget.onEdit!(row,value,date,selected);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('پرداخت و مانده‌ها اصلاح شد.')));}catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ویرایش پرداخت انجام نشد: $error')));}
-  }
   @override
   Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
