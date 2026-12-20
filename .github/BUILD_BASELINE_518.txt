@@ -1,0 +1,1 @@
+Reproducible baseline build marker. Application source remains pinned to known-good commit 1aedbe8338aaef19c0ac791dd776bfd71c6b09f2.
