@@ -688,8 +688,6 @@ Future<void> editLoanPaymentTransaction({required int transactionId,required int
  final period=(old['period']??'').toString();
  final legacyMatch=RegExp(r'^(member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):(\d+):').firstMatch(period);
  final legacyId=legacyMatch==null?null:int.tryParse(legacyMatch.group(2)??'');
- final installmentMatch=RegExp(r'^(?:member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):\d+:installment:(\d+):payment:').firstMatch(period);
- final legacyIndex=installmentMatch==null?null:int.tryParse(installmentMatch.group(1)??'');
  if(loanId!=null&&installmentId!=null){
   final check=await d.query('installments',where:'id=?',whereArgs:[installmentId],limit:1);
   if(check.isEmpty)throw StateError('قسط مرتبط با پرداخت پیدا نشد.');
