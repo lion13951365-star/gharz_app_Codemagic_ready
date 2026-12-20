@@ -563,7 +563,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
   Future<void> payAuxiliaryLoan(Map<String,Object?> loan)async{
     final id=(loan['id'] as num).toInt();
     final db=await AppDatabase.instance.database;
-    final history=await db.query('auxiliary_fund_transactions',columns:['id','date','amount'],where:'legacy_loan_id=? AND type=?',whereArgs:[id,'legacy_loan_payment'],orderBy:'date,id');
+    final history=await db.query('auxiliary_fund_transactions',columns:['id','date','amount','account_id'],where:'legacy_loan_id=? AND type=?',whereArgs:[id,'legacy_loan_payment'],orderBy:'date,id');
     final remaining=(loan['remaining'] as num?)?.toInt()??0;
     List<dynamic> schedule=[];try{schedule=jsonDecode((loan['schedule_json'] as String?)??'[]') as List<dynamic>;}catch(_){}
     var suggested=remaining;
@@ -578,6 +578,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         suggestedAmount:suggested,
         history:history,
         onSave:(amount,date,accountId)async{await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:id,amount:amount,date:date,accountId:accountId);refresh();widget.onChanged();},
+        onEdit:(row,amount,date,accountId,affectAccountBalance)async{await AppDatabase.instance.updateAuxiliaryLegacyLoanPayment(transactionId:(row['id'] as num).toInt(),amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);refresh();widget.onChanged();},
       )),
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('بستن'))],
     ));
