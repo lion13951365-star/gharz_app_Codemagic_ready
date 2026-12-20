@@ -683,23 +683,23 @@ Future<void> editLoanPaymentTransaction({required int transactionId,required int
  await d.transaction((tx)async{
   if(loanId!=null){
    final installments=await tx.query('installments',where:'loan_id=?',whereArgs:[loanId],orderBy:'due_date,id');
-   if(installmentId!=null){
-    final found=installments.where((r)=>(r['id'] as num).toInt()==installmentId);
-    if(found.isEmpty)throw StateError('قسط مرتبط با پرداخت پیدا نشد.');
-    final item=found.first;final paid=(item['paid_amount'] as num?)?.toInt()??0;final next=paid+delta;final full=(item['amount'] as num).toInt();
-    if(next<0||next>full)throw ArgumentError('مبلغ اصلاحی از محدوده پرداخت قسط خارج می‌شود.');
-    await tx.update('installments',{'paid_amount':next,'paid_at':next>=full?date.toIso8601String():null},where:'id=?',whereArgs:[installmentId]);
-   }else{
-    final payments=await tx.query('transactions',where:"loan_id=? AND type='loan_payment'",whereArgs:[loanId],orderBy:'date,id');
-    final paidAmounts=<int,int>{for(final row in installments)(row['id'] as num).toInt():0};
-    final paidDates=<int,String>{};
-    for(final payment in payments){
-     var left=(payment['amount'] as num).toInt();final target=(payment['installment_id'] as num?)?.toInt();
-     if(target!=null){final found=installments.where((r)=>(r['id'] as num).toInt()==target);if(found.isNotEmpty){final item=found.first;final full=(item['amount'] as num).toInt();final cur=paidAmounts[target]??0;final take=left<(full-cur)?left:(full-cur);if(take>0){paidAmounts[target]=cur+take;left-=take;if(cur+take>=full)paidDates[target]=(payment['date']??'').toString();}}}
-     else{for(final item in installments){if(left<=0)break;final iid=(item['id'] as num).toInt();final full=(item['amount'] as num).toInt();final cur=paidAmounts[iid]??0;final open=full-cur;if(open<=0)continue;final take=left<open?left:open;paidAmounts[iid]=cur+take;left-=take;if(cur+take>=full)paidDates[iid]=(payment['date']??'').toString();}}
+   // Rebuild every installment allocation from the payment ledger after each edit.
+   // This prevents stale partial-payment fragments from surviving an edit/undo.
+   final payments=await tx.query('transactions',where:"loan_id=? AND type='loan_payment'",whereArgs:[loanId],orderBy:'date,id');
+   final paidAmounts=<int,int>{for(final row in installments)(row['id'] as num).toInt():0};
+   final paidDates=<int,String>{};
+   for(final payment in payments){
+    var left=(payment['amount'] as num).toInt();
+    final target=(payment['installment_id'] as num?)?.toInt();
+    var start=0;
+    if(target!=null){final targetIndex=installments.indexWhere((r)=>(r['id'] as num).toInt()==target);if(targetIndex>=0)start=targetIndex;}
+    for(var i=start;i<installments.length&&left>0;i++){
+     final item=installments[i];final iid=(item['id'] as num).toInt();final full=(item['amount'] as num).toInt();final cur=paidAmounts[iid]??0;final open=full-cur;if(open<=0)continue;
+     final take=left<open?left:open;paidAmounts[iid]=cur+take;left-=take;
+     if(cur+take>=full)paidDates[iid]=(payment['date']??'').toString();
     }
-    for(final item in installments){final iid=(item['id'] as num).toInt();final paid=paidAmounts[iid]??0;await tx.update('installments',{'paid_amount':paid,'paid_at':paid>=(item['amount'] as num).toInt()&&paid>0?paidDates[iid]:null},where:'id=?',whereArgs:[iid]);}
    }
+   for(final item in installments){final iid=(item['id'] as num).toInt();final paid=paidAmounts[iid]??0;await tx.update('installments',{'paid_amount':paid,'paid_at':paid>=(item['amount'] as num).toInt()&&paid>0?paidDates[iid]:null},where:'id=?',whereArgs:[iid]);}
    final open=(await tx.rawQuery('SELECT COUNT(*) count FROM installments WHERE loan_id=? AND paid_amount<amount',[loanId])).first['count'] as int;
    await tx.update('loans',{'status':open==0?'closed':'active'},where:'id=?',whereArgs:[loanId]);
   }else if(legacyId!=null){
@@ -708,9 +708,21 @@ Future<void> editLoanPaymentTransaction({required int transactionId,required int
     final loan=loans.first;final remaining=(loan['remaining'] as num?)?.toInt()??0;final nextRemaining=remaining-delta;
     if(nextRemaining<0)throw ArgumentError('اصلاح مبلغ از مانده وام بیشتر است.');
     var schedule=jsonDecode((loan['schedule_json'] as String?)??'[]');
-    if(schedule is List){schedule=schedule.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();
+    if(schedule is List){
+     schedule=schedule.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();
      int n(dynamic v){if(v is Map&&v['cached']!=null)return n(v['cached']);if(v is num)return v.toInt();var s=v?.toString()??'';const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){s=s.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(s.replaceAll(',','').replaceAll('٬','').replaceAll(' ',''))??0;}
-     if(legacyIndex!=null&&legacyIndex>=0&&legacyIndex<schedule.length){final item=schedule[legacyIndex];final full=n(item['amount'])*(item['unit']=='toman'?1:1000);final paid=(item['paid_amount'] as num?)?.toInt()??(item['paid']==null?0:full);final next=paid+delta;if(next<0||next>full)throw ArgumentError('مبلغ اصلاحی از محدوده قسط خارج می‌شود.');item['paid_amount']=next;if(next>=full)item['paid']=date.toIso8601String();else item['paid']='';}
+     final paidAmounts=List<int>.filled(schedule.length,0);final paidDates=List<String?>.filled(schedule.length,null);
+     final payments=await tx.query('transactions',where:"type='loan_payment' AND (period LIKE ? OR period LIKE ? OR period LIKE ?)",whereArgs:['member-legacy-loan:$legacyId:%','managed-legacy-loan:$legacyId:%','auxiliary-legacy-loan:$legacyId:%'],orderBy:'date,id');
+     for(final payment in payments){
+      var left=(payment['amount'] as num?)?.toInt()??0;final p=(payment['period']??'').toString();
+      final m=RegExp(r':installment:(\\d+):payment:').firstMatch(p);var start=m==null?0:(int.tryParse(m.group(1)??'0')??0);
+      if(start<0||start>=schedule.length)start=0;
+      for(var i=start;i<schedule.length&&left>0;i++){
+       final item=schedule[i];final full=n(item['amount'])*(item['unit']=='toman'?1:1000);final open=full-paidAmounts[i];if(open<=0)continue;
+       final take=left<open?left:open;paidAmounts[i]+=take;left-=take;if(paidAmounts[i]>=full)paidDates[i]=(payment['date']??'').toString();
+      }
+     }
+     for(var i=0;i<schedule.length;i++){final item=schedule[i];item['paid_amount']=paidAmounts[i];item['paid']=paidAmounts[i]>0&&paidAmounts[i]>=n(item['amount'])*(item['unit']=='toman'?1:1000)?(paidDates[i]??''):'';}
     }
     await tx.update('legacy_loan_records',{'remaining':nextRemaining,'schedule_json':jsonEncode(schedule)},where:'id=?',whereArgs:[legacyId]);
     final memberId=(loan['member_id'] as num?)?.toInt();if(memberId!=null&&delta!=0)await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),memberId,-delta);
