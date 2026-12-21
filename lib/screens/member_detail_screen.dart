@@ -425,7 +425,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               fundId:widget.fundId,memberId:widget.memberId,accountId:accountId,type:'share',amount:amount,date:date,
               note:'واریز سهم ماهانه',method:'ثبت از پرونده عضو',
             );},
-            onDelete:(row)async{await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt());if(mounted)setState(()=>revision++);},
+            onDelete:(row,affectAccountBalance)async{await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt(),affectAccountBalance:affectAccountBalance);if(mounted)setState(()=>revision++);},
           ),
         ]),
       )));
