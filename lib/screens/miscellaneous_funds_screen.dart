@@ -182,15 +182,27 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
                 final open=(full-paid).clamp(0,full).toInt();
                 final due=DateTime.tryParse((item['due']??'').toString());
                 final status=open==0?'پرداخت‌شده':paid>0?'پرداخت بخشی':'پرداخت‌نشده';
-                return ListTile(
-                  dense:true,
-                  leading:CircleAvatar(radius:16,child:Text('${index+1}')),
-                  title:Text('قسط ${index+1} • ${due==null?'تاریخ نامشخص':jalali(due)}'),
-                  subtitle:Text('مبلغ: ${money(full,currency)} • پرداختی: ${money(paid,currency)}'),
-                  trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
-                    Text(money(open,currency),style:TextStyle(fontWeight:FontWeight.bold,color:open==0?Colors.green:null)),
-                    Text(status,style:TextStyle(fontSize:11,color:open==0?Colors.green:Theme.of(context).colorScheme.onSurfaceVariant)),
-                  ]),
+                return Column(
+                  children:[
+                    ListTile(
+                      dense:true,
+                      leading:CircleAvatar(radius:16,child:Text('${index+1}')),
+                      title:Text('قسط ${index+1} • ${due==null?'تاریخ نامشخص':jalali(due)}'),
+                      subtitle:Text('مبلغ قسط: ${money(full,currency)} • پرداخت واقعی: ${money(paid,currency)}'),
+                      trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
+                        Text(money(open,currency),style:TextStyle(fontWeight:FontWeight.bold,color:open==0?Colors.green:null)),
+                        Text(status,style:TextStyle(fontSize:11,color:open==0?Colors.green:Theme.of(context).colorScheme.onSurfaceVariant)),
+                      ]),
+                    ),
+                    Align(
+                      alignment:Alignment.centerRight,
+                      child:TextButton.icon(
+                        icon:const Icon(Icons.edit_note_outlined,size:18),
+                        label:Text('ویرایش یا حذف پرداخت‌های ثبت‌شده'),
+                        onPressed:()=>payAuxiliaryLoan(loan),
+                      ),
+                    ),
+                  ],
                 );
               },
             )),
