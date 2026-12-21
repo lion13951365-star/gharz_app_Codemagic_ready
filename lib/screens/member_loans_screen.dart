@@ -299,23 +299,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     if (mounted) setState(()=>loans=[...current,...old]);
   }
 
-  Future<void> _saveCurrentInstallment(Map<String,Object?> loan, Map<String,Object?> row, int amount, String date) async {
-    final due = DateTime.tryParse(date.trim());
-    final paid = _int(row['paid_amount']);
-    if (amount <= 0 || amount < paid || due == null) {
-      _message('مبلغ قسط باید حداقل برابر مبلغ پرداخت‌شده باشد و تاریخ به شکل YYYY-MM-DD وارد شود.');
-      return;
-    }
-    try {
-      await AppDatabase.instance.updateInstallmentSchedule(
-        _int(row['id']), amount:amount, dueDate:due,
-      );
-      await _refresh();
-    } catch (error) {
-      _message('ذخیره تغییرات قسط انجام نشد: $error');
-    }
-  }
-
   Future<void> _addPreviousLoan() async {
     final principal=TextEditingController();
     final remaining=TextEditingController();
