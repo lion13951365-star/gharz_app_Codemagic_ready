@@ -517,7 +517,11 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                 Expanded(flex:3,child:isLegacy
                   ?Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)
                   :InkWell(onTap:()async{final c=TextEditingController(text:groupedNumber(_int(row['amount'])));final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(c.text)),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
-                Expanded(flex:2,child:Text(open==0?'پرداخت‌شده':paid>0?'جزئی':late?'معوق':'نشده',style:TextStyle(fontSize:12,color:open==0?Colors.green:paid>0?Colors.orange:late?Colors.red:Colors.blueGrey))),
+                Expanded(flex:2,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                  Text('پرداخت: ${money(paid,widget.currency)}',style:TextStyle(fontSize:11,color:paid>0?Colors.orange:Colors.blueGrey)),
+                  Text('مانده: ${money(open,widget.currency)}',style:TextStyle(fontSize:11,color:open==0?Colors.green:Colors.blueGrey)),
+                  Text(open==0?'تسویه‌شده':paid>0?'جزئی':late?'معوق':'نشده',style:TextStyle(fontSize:11,color:open==0?Colors.green:paid>0?Colors.orange:late?Colors.red:Colors.blueGrey,fontWeight:FontWeight.w600)),
+                ])),
               ]));
             }),
           ],
