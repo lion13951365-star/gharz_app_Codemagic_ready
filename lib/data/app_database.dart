@@ -549,13 +549,13 @@ Future<void> updateMiscellaneousLoanPayment({required int id,required int amount
   await tx.insert('audit_log',{'entity':'misc_loan_payment','entity_id':id,'action':'update','details':'ویرایش بازپرداخت قرض شماره '+loanId.toString()+' • '+amount.toString(),'created_at':DateTime.now().toIso8601String()});
  });
 }
-Future<void> deleteMiscellaneousLoanPayment(int id)async{
+Future<void> deleteMiscellaneousLoanPayment(int id,{bool affectAccountBalance=true})async{
  final d=await database;
  await d.transaction((tx)async{
   final rows=await tx.query('miscellaneous_loan_payments',where:'id=?',whereArgs:[id],limit:1);
   if(rows.isEmpty)return;
-  await tx.insert('audit_log',{'entity':'misc_loan_payment','entity_id':id,'action':'delete','details':'حذف بازپرداخت قرض شماره '+rows.first['loan_id'].toString()+' • '+rows.first['amount'].toString(),'created_at':DateTime.now().toIso8601String()});
-  final payment=rows.first;final loanRows=await tx.query('miscellaneous_loans',where:'id=?',whereArgs:[payment['loan_id']],limit:1);if(loanRows.isNotEmpty){final fundId=(loanRows.first['fund_id'] as num).toInt();await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=? AND fund_id=?',[(payment['amount'] as num).toInt(),payment['account_id'],fundId]);}await tx.delete('miscellaneous_loan_payments',where:'id=?',whereArgs:[id]);
+  await tx.insert('audit_log',{'entity':'misc_loan_payment','entity_id':id,'action':'delete','details':'حذف بازپرداخت قرض شماره '+rows.first['loan_id'].toString()+' • '+rows.first['amount'].toString()+' • accountBalance:$affectAccountBalance','created_at':DateTime.now().toIso8601String()});
+  final payment=rows.first;final loanRows=await tx.query('miscellaneous_loans',where:'id=?',whereArgs:[payment['loan_id']],limit:1);if(loanRows.isNotEmpty){final fundId=(loanRows.first['fund_id'] as num).toInt();if(affectAccountBalance)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance+? WHERE id=? AND fund_id=?',[(payment['amount'] as num).toInt(),payment['account_id'],fundId]);}await tx.delete('miscellaneous_loan_payments',where:'id=?',whereArgs:[id]);
  });
 }
 Future<int> addFund(String name,String description,String currency)async{final d=await database;final id=await d.insert('funds',{'name':name,'description':description,'currency':currency,'start_date':DateTime.now().toIso8601String()});await d.insert('fund_accounts',{'fund_id':id,'name':'حساب پیش‌فرض','opening_balance':0,'is_default':1,'active':1,'created_at':DateTime.now().toIso8601String()});return id;}
