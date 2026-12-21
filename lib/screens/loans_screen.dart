@@ -499,7 +499,10 @@ class _LoansScreenState extends State<LoansScreen>{
           final amount=row['amount'] as int,paid=row['paid_amount'] as int,open=(amount-paid).clamp(0,1<<60);
           final due=DateTime.parse(row['due_date'] as String);
           final late=due.isBefore(DateTime.now())&&open>0;
-          return ListTile(dense:true,title:Text('قسط ${faDigits(((row['legacy_index'] as int)+1).toString())} • ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)} • ${open==0?'پرداخت‌شده':late?'معوق':'باقی‌مانده'}'),trailing:Text(open==0?'تسویه':money(open,widget.currency),style:TextStyle(color:open==0?Colors.green:Colors.blueGrey,fontWeight:FontWeight.w600)));
+          return ListTile(dense:true,title:Text('قسط ${faDigits(((row['legacy_index'] as int)+1).toString())} • ${jalali(due)}'),
+            subtitle:Text('مبلغ قسط: ${money(amount,widget.currency)}\\nپرداخت‌شده: ${money(paid,widget.currency)} • باقی‌مانده: ${money(open,widget.currency)} • ${open==0?'تسویه‌شده':late?'معوق':'در انتظار پرداخت'}'),
+            isThreeLine:true,
+            trailing:Text(open==0?'تسویه':money(open,widget.currency),style:TextStyle(color:open==0?Colors.green:Colors.blueGrey,fontWeight:FontWeight.w600)));
         }),
       ],
     ));
