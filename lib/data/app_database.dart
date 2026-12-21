@@ -422,6 +422,23 @@ Future<void> payAuxiliaryLegacyLoan(int id,int amount,DateTime date,{int? accoun
   await tx.insert('audit_log',{'entity':'auxiliary_loan','entity_id':id,'action':'payment','details':'$amount • remaining:${remaining-amount}','created_at':DateTime.now().toIso8601String()});
  });
 }
+Future<void> deleteAuxiliaryLegacyLoanPayment({required int transactionId,required bool affectAccountBalance})async{
+ final db=await database;
+ await db.transaction((tx)async{
+  final rows=await tx.query('auxiliary_fund_transactions',where:"id=? AND type='legacy_loan_payment' AND legacy_loan_id IS NOT NULL",whereArgs:[transactionId],limit:1);
+  if(rows.isEmpty)throw StateError('سابقه پرداخت وام صندوق متفرقه پیدا نشد.');
+  final p=rows.first;final loanId=(p['legacy_loan_id'] as num).toInt();final amount=(p['amount'] as num).toInt();final accountId=(p['account_id'] as num?)?.toInt();
+  final loans=await tx.query('legacy_loan_records',where:'id=? AND auxiliary_fund_id IS NOT NULL',whereArgs:[loanId],limit:1);if(loans.isEmpty)throw StateError('وام صندوق متفرقه پیدا نشد.');
+  final loan=loans.first;final fundId=(loan['fund_id'] as num).toInt();
+  if(affectAccountBalance&&accountId!=null)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=? AND fund_id=?',[amount,accountId,fundId]);
+  final linked=await tx.query('transactions',where:"fund_id=? AND type='loan_payment' AND amount=? AND date=? AND period LIKE ?",whereArgs:[fundId,amount,p['date'],'auxiliary-legacy-loan:$loanId:payment:%'],orderBy:'id DESC',limit:1);
+  if(linked.isNotEmpty){if(affectAccountBalance)await tx.delete('transactions',where:'id=?',whereArgs:[linked.first['id']]);else await tx.update('transactions',{'account_balance_effect':0},where:'id=?',whereArgs:[linked.first['id']]);}
+  await tx.delete('auxiliary_fund_transactions',where:'id=?',whereArgs:[transactionId]);
+  final payments=await tx.query('auxiliary_fund_transactions',where:"legacy_loan_id=? AND type='legacy_loan_payment'",whereArgs:[loanId],orderBy:'date,id');
+  var schedule=jsonDecode((loan['schedule_json'] as String?)??'[]');if(schedule is List){schedule=schedule.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();int n(dynamic v){if(v is num)return v.toInt();return int.tryParse(v?.toString()??'')??0;}final paid=List<int>.filled(schedule.length,0);final dates=List<String?>.filled(schedule.length,null);for(final pay in payments){var left=(pay['amount'] as num).toInt();for(var i=0;i<schedule.length&&left>0;i++){final item=schedule[i];final full=n(item['amount'])*(item['unit']=='toman'?1:1000);final open=full-paid[i];if(open<=0)continue;final take=left<open?left:open;paid[i]+=take;left-=take;if(paid[i]>=full)dates[i]=(pay['date']??'').toString();}}for(var i=0;i<schedule.length;i++){final item=schedule[i];final full=n(item['amount'])*(item['unit']=='toman'?1:1000);item['paid_amount']=paid[i];item['paid']=paid[i]>=full&&paid[i]>0?(dates[i]??''):'';}await tx.update('legacy_loan_records',{'remaining':((loan['remaining'] as num?)?.toInt()??0)+amount,'schedule_json':jsonEncode(schedule)},where:'id=?',whereArgs:[loanId]);}
+  await tx.insert('audit_log',{'entity':'auxiliary_loan_payment','entity_id':transactionId,'action':'delete','details':'amount:$amount • accountBalance:$affectAccountBalance','created_at':DateTime.now().toIso8601String()});
+ });
+}
 Future<void> updateAuxiliaryLegacyLoanPayment({required int transactionId,required int amount,required DateTime date,int? accountId,required bool affectAccountBalance})async{
  if(amount<=0)throw ArgumentError('مبلغ پرداخت باید بیشتر از صفر باشد.');
  final d=await database;
