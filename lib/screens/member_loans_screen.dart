@@ -526,7 +526,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
             }),
           ],
           const SizedBox(height:8),
-          Text('برای ویرایش هر قسط، تاریخ و مبلغ را در همان ردیف تغییر بده و دکمه ذخیره را بزن.',style:TextStyle(color:Colors.blueGrey.shade600,fontSize:12)),
+          Text('در هر ردیف، مبلغ ماهانه قسط، مبلغ پرداخت‌شده تا امروز و مانده همان قسط جدا نمایش داده می‌شود. پرداخت اضافه به قسط بعد منتقل و در همان قسط به‌صورت مبلغ پرداخت‌شده دیده می‌شود.',style:TextStyle(color:Colors.blueGrey.shade600,fontSize:12)),
         ]),
       ),
     );
