@@ -758,7 +758,7 @@ Future<void> editLoanPaymentTransaction({required int transactionId,required int
   await tx.insert('audit_log',{'entity':'transaction','entity_id':transactionId,'action':'edit_loan_payment','details':'old:$oldAmount • new:$amount • delta:$delta • accountBalance:$affectAccountBalance','created_at':DateTime.now().toIso8601String()});
  });
 }
-Future<void> deleteTransaction(int id)async{
+Future<void> deleteTransaction(int id,{bool affectAccountBalance=true})async{
  final db=await database;
  await db.transaction((tx)async{
   final found=await tx.query('transactions',where:'id=?',whereArgs:[id],limit:1);
@@ -836,8 +836,8 @@ Future<void> deleteTransaction(int id)async{
   }else{
    await tx.delete('transactions',where:'id=?',whereArgs:[id]);
   }
-  final accountEffect=(payment['account_balance_effect'] as num?)?.toInt()??0;final accountId=(payment['account_id'] as num?)?.toInt();if(accountEffect!=0&&accountId!=null)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=?',[accountEffect,accountId]);
-  await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'delete','details':'$type:$amount','created_at':DateTime.now().toIso8601String()});
+  final accountEffect=(payment['account_balance_effect'] as num?)?.toInt()??0;final accountId=(payment['account_id'] as num?)?.toInt();if(affectAccountBalance&&accountEffect!=0&&accountId!=null)await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=?',[accountEffect,accountId]);
+  await tx.insert('audit_log',{'entity':'transaction','entity_id':id,'action':'delete','details':'$type:$amount • accountBalance:$affectAccountBalance','created_at':DateTime.now().toIso8601String()});
  });
 }
 Future<int> addLoan(int fundId,int memberId,int principal,DateTime date,int count,int interval,String note,{List<int>? installmentAmounts,int? accountId})async{if(principal<=0||count<=0||interval<=0)throw ArgumentError('مقادیر وام معتبر نیستند');if(installmentAmounts!=null&&(installmentAmounts.length!=count||installmentAmounts.any((v)=>v<=0)||installmentAmounts.fold<int>(0,(a,b)=>a+b)!=principal))throw ArgumentError('مجموع مبالغ اقساط باید با اصل وام برابر باشد.');final db=await database;final resolvedAccount=accountId??await defaultAccountId(fundId);return db.transaction((tx)async{final id=await tx.insert('loans',{'fund_id':fundId,'member_id':memberId,'principal':principal,'issued_at':date.toIso8601String(),'installment_count':count,'interval_months':interval,'note':note});await tx.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=? AND fund_id=?',[principal,resolvedAccount,fundId]);await tx.insert('transactions',{'fund_id':fundId,'member_id':memberId,'type':'loan_given','amount':principal,'loan_id':id,'date':date.toIso8601String(),'period':'','method':'پرداخت وام','note':'وام شماره $id - $note','account_id':resolvedAccount,'account_balance_effect':-principal,'created_at':DateTime.now().toIso8601String()});final base=principal~/count,rem=principal%count;for(var i=0;i<count;i++){final monthDate=DateTime(date.year,date.month+(i+1)*interval,1);final lastDay=DateTime(monthDate.year,monthDate.month+1,0).day;final due=DateTime(monthDate.year,monthDate.month,date.day>lastDay?lastDay:date.day);await tx.insert('installments',{'loan_id':id,'due_date':due.toIso8601String(),'amount':installmentAmounts==null?base+(i==count-1?rem:0):installmentAmounts[i]});}await tx.insert('audit_log',{'entity':'loan','entity_id':id,'action':'create','details':'member:$memberId • principal:$principal • installments:$count','created_at':DateTime.now().toIso8601String()});return id;});}
