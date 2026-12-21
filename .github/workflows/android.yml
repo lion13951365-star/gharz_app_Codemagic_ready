@@ -169,3 +169,5 @@ jobs:
 # Trigger build after making installment schedule amounts read-only and payment amount editing explicit
 
 # Rebuild after analyzer cleanup and auxiliary-fund loan payment edit/delete support.
+
+# Trigger Android build for per-installment actual-payment edit/delete UI.
