@@ -433,6 +433,44 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     );
   }
 
+  Future<void> _editInstallmentPayments(Map<String,Object?> loan,Map<String,Object?> installment,int index)async{
+    final legacy=loan['history_type']=='legacy';
+    final loanId=_int(loan['id']);
+    final installmentId=legacy?null:_int(installment['id']);
+    final legacyIndex=_int(installment['legacy_index']??index);
+    final all=(loan['payment_history'] as List? ?? const []).cast<Map<String,Object?>>();
+    final history=legacy
+      ? all.where((r)=>(r['period']??'').toString().startsWith('managed-legacy-loan:$loanId:installment:$legacyIndex:payment:')||(r['period']??'').toString().startsWith('member-legacy-loan:$loanId:installment:$legacyIndex:payment:')).toList()
+      : all.where((r)=>(_int(r['installment_id'])==installmentId)).toList();
+    final amount=_int(installment['amount']);
+    final paid=_int(installment['paid_amount']);
+    if(!mounted)return;
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text('پرداخت قسط ${faDigits((index+1).toString())}'),
+      content:SingleChildScrollView(child:PaymentHistoryEditor(
+        title:'ویرایش یا حذف پرداخت‌های همین قسط',
+        currency:widget.currency,
+        fundId:widget.fundId,
+        suggestedAmount:(amount-paid).clamp(0,1<<60),
+        history:history,
+        onSave:(value,date,accountId)async{
+          await AppDatabase.instance.payLoanRecord(source:legacy?'member_legacy':'standard',id:loanId,amount:value,date:date,accountId:accountId,installmentId:installmentId,installmentIndex:legacy?legacyIndex:null);
+          await _refresh();
+        },
+        onEdit:(row,value,date,accountId,affect)async{
+          await AppDatabase.instance.editLoanPaymentTransaction(transactionId:_int(row['id']),amount:value,date:date,accountId:accountId,affectAccountBalance:affect);
+          await _refresh();
+        },
+        onDelete:(row,affect)async{
+          await AppDatabase.instance.deleteTransaction(_int(row['id']),affectAccountBalance:affect);
+          await _refresh();
+        },
+      )),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))],
+    ));
+    await _refresh();
+  }
+
   Widget _header(Map<String,Object?> loan, int index) {
     final isLegacy = loan['history_type']=='legacy';
     final principal = _int(loan['principal']);
@@ -465,24 +503,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
             label:const Text('حذف کامل این وام',style:TextStyle(color:Colors.red)),
           )),
           _LoanHeaderEditor(loan:loan,currency:widget.currency,onSaved:_refresh),
-          PaymentHistoryEditor(
-            title:'سوابق و ثبت پرداخت‌های این وام',
-            currency:widget.currency,
-            fundId:widget.fundId,
-            suggestedAmount: schedule.where((r)=>_int(r['paid_amount'])<_int(r['amount'])).isEmpty
-              ? (remaining>0?remaining:0)
-              : (_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['amount'])-_int(schedule.firstWhere((r)=>_int(r['paid_amount'])<_int(r['amount']))['paid_amount'])).clamp(0,1<<60),
-            history:(loan['payment_history'] as List? ?? const []).cast<Map<String,Object?>>(),
-            onSave:(amount,date,accountId)async{
-              await AppDatabase.instance.payLoanRecord(source:isLegacy?'member_legacy':'standard',id:_int(loan['id']),amount:amount,date:date,accountId:accountId);
-              await _refresh();
-            },
-            onDelete:(row,affectAccountBalance)async{await AppDatabase.instance.deleteTransaction(_int(row['id']),affectAccountBalance:affectAccountBalance);await _refresh();},
-            onEdit:(row,amount,date,accountId,affectAccountBalance)async{
-              await AppDatabase.instance.editLoanPaymentTransaction(transactionId:_int(row['id']),amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);
-              await _refresh();
-            },
-          ),
           if(schedule.isEmpty)
             Padding(padding:const EdgeInsets.all(12),child:Text(isLegacy?'این وام از سوابق قبلی است و جدول اقساط ندارد.':'برای این وام جدول اقساط ثبت نشده است.'))
           else ...[
@@ -503,6 +523,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
                   Text('مانده: ${money(open,widget.currency)}',style:TextStyle(fontSize:11,color:open==0?Colors.green:Colors.blueGrey)),
                   Text(open==0?'تسویه‌شده':paid>0?'جزئی':late?'معوق':'نشده',style:TextStyle(fontSize:11,color:open==0?Colors.green:paid>0?Colors.orange:late?Colors.red:Colors.blueGrey,fontWeight:FontWeight.w600)),
                 ])),
+                IconButton(tooltip:'ویرایش / حذف پرداخت همین قسط',icon:const Icon(Icons.edit_note),onPressed:()=>_editInstallmentPayments(loan,row,i)),
               ]));
             }),
           ],
