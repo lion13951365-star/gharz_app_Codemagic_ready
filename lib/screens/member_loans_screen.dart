@@ -494,7 +494,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               await AppDatabase.instance.payLoanRecord(source:isLegacy?'member_legacy':'standard',id:_int(loan['id']),amount:amount,date:date,accountId:accountId);
               await _refresh();
             },
-            onDelete:(row)async{await AppDatabase.instance.deleteTransaction((_int(row['id'])));await _refresh();},
+            onDelete:(row,affectAccountBalance)async{await AppDatabase.instance.deleteTransaction(_int(row['id']),affectAccountBalance:affectAccountBalance);await _refresh();},
             onEdit:(row,amount,date,accountId,affectAccountBalance)async{
               await AppDatabase.instance.editLoanPaymentTransaction(transactionId:_int(row['id']),amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);
               await _refresh();
