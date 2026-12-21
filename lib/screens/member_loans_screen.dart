@@ -514,9 +514,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
               return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
                 Expanded(flex:1,child:Text(faDigits('${i+1}'))),
                 Expanded(flex:2,child:Text(_date(row['due_date']),style:const TextStyle(fontSize:12))),
-                Expanded(flex:3,child:isLegacy
-                  ?Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)
-                  :InkWell(onTap:()async{final c=TextEditingController(text:groupedNumber(_int(row['amount'])));final v=await showDialog<int>(context:context,builder:(ctx)=>AlertDialog(title:const Text('ویرایش مبلغ قسط'),content:TextField(controller:c,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:const InputDecoration(border:InputBorder.none)),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('لغو')),FilledButton(onPressed:()=>Navigator.pop(ctx,_parseAmount(c.text)),child:const Text('ذخیره'))]));c.dispose();if(v==null)return;_saveCurrentInstallment(loan,row,v,row['due_date']?.toString().split('T').first??'');},child:Row(children:[Expanded(child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),const Icon(Icons.edit_outlined,size:14)]))),
+                Expanded(flex:3,child:Text(money(amount,widget.currency),overflow:TextOverflow.ellipsis)),
                 Expanded(flex:2,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                   Text('پرداخت: ${money(paid,widget.currency)}',style:TextStyle(fontSize:11,color:paid>0?Colors.orange:Colors.blueGrey)),
                   Text('مانده: ${money(open,widget.currency)}',style:TextStyle(fontSize:11,color:open==0?Colors.green:Colors.blueGrey)),
