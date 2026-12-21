@@ -166,3 +166,4 @@ jobs:
 
 # Trigger build for hardened database migration
 # Trigger build after payment history delete callback analyzer fix
+# Trigger build after making installment schedule amounts read-only and payment amount editing explicit
