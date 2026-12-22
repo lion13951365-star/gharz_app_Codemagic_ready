@@ -453,8 +453,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         fundId:widget.fundId,
         suggestedAmount:(amount-paid).clamp(0,1<<60),
         history:history,
-        onSave:(value,date,accountId)async{
-          await AppDatabase.instance.payLoanRecord(source:legacy?'member_legacy':'standard',id:loanId,amount:value,date:date,accountId:accountId,installmentId:installmentId,installmentIndex:legacy?legacyIndex:null);
+        onSave:(value,date,accountId,affect)async{
+          await AppDatabase.instance.payLoanRecord(source:legacy?'member_legacy':'standard',id:loanId,amount:value,date:date,accountId:accountId,installmentId:installmentId,installmentIndex:legacy?legacyIndex:null,affectAccountBalance:affect);
           await _refresh();
         },
         onEdit:(row,value,date,accountId,affect)async{
