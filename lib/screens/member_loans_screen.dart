@@ -456,14 +456,17 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         onSave:(value,date,accountId,affect)async{
           await AppDatabase.instance.payLoanRecord(source:legacy?'member_legacy':'standard',id:loanId,amount:value,date:date,accountId:accountId,installmentId:installmentId,installmentIndex:legacy?legacyIndex:null,affectAccountBalance:affect);
           await _refresh();
+          if(ctx.mounted)Navigator.of(ctx).pop();
         },
         onEdit:(row,value,date,accountId,affect)async{
           await AppDatabase.instance.editLoanPaymentTransaction(transactionId:_int(row['id']),amount:value,date:date,accountId:accountId,affectAccountBalance:affect);
           await _refresh();
+          if(ctx.mounted)Navigator.of(ctx).pop();
         },
         onDelete:(row,affect)async{
           await AppDatabase.instance.deleteTransaction(_int(row['id']),affectAccountBalance:affect);
           await _refresh();
+          if(ctx.mounted)Navigator.of(ctx).pop();
         },
       )),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))],
