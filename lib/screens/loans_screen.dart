@@ -468,7 +468,7 @@ class _LoansScreenState extends State<LoansScreen>{
         ListTile(title:const Text('مانده بدهی'),trailing:Text(money(remaining,widget.currency))),
         FutureBuilder<List<Map<String,Object?>>>(
           future:AppDatabase.instance.database.then((db)=>l['auxiliary_fund_id']!=null
-            ?db.query('auxiliary_fund_transactions',columns:['id','date','amount'],where:'legacy_loan_id=? AND type=?',whereArgs:[l['id'],'legacy_loan_payment'],orderBy:'date,id')
+            ?db.query('auxiliary_fund_transactions',columns:['id','date','amount','account_id'],where:'legacy_loan_id=? AND type=?',whereArgs:[l['id'],'legacy_loan_payment'],orderBy:'date,id')
             :db.rawQuery("SELECT id,date,amount,period,account_id FROM transactions WHERE type='loan_payment' AND period LIKE ? ORDER BY date,id",['managed-legacy-loan:${l['id']}:%'])),
           builder:(context,snapshot){
             if(snapshot.connectionState==ConnectionState.waiting)return const Padding(padding:EdgeInsets.all(12),child:LinearProgressIndicator());
@@ -480,8 +480,8 @@ class _LoansScreenState extends State<LoansScreen>{
               fundId:widget.fundId,
               suggestedAmount:suggested,
               history:snapshot.data??const [],
-              onDelete:l['auxiliary_fund_id']==null?(row,affectAccountBalance)async{await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt(),affectAccountBalance:affectAccountBalance);if(mounted)_refresh();widget.onChanged();}:null,
-              onEdit:l['auxiliary_fund_id']==null?(row,amount,date,accountId,affectAccountBalance)async{await AppDatabase.instance.editLoanPaymentTransaction(transactionId:(row['id'] as num).toInt(),amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);if(mounted)_refresh();widget.onChanged();}:null,
+              onDelete:(row,affectAccountBalance)async{final transactionId=(row['id'] as num).toInt();if(l['auxiliary_fund_id']!=null){await AppDatabase.instance.deleteAuxiliaryLegacyLoanPayment(transactionId:transactionId,affectAccountBalance:affectAccountBalance);}else{await AppDatabase.instance.deleteTransaction(transactionId,affectAccountBalance:affectAccountBalance);}if(mounted)_refresh();widget.onChanged();},
+              onEdit:(row,amount,date,accountId,affectAccountBalance)async{final transactionId=(row['id'] as num).toInt();if(l['auxiliary_fund_id']!=null){await AppDatabase.instance.updateAuxiliaryLegacyLoanPayment(transactionId:transactionId,amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);}else{await AppDatabase.instance.editLoanPaymentTransaction(transactionId:transactionId,amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);}if(mounted)_refresh();widget.onChanged();},
 
               onSave:(amount,date,accountId,affect)async{
                 if(l['auxiliary_fund_id']!=null){
