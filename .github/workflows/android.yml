@@ -171,3 +171,5 @@ jobs:
 # Rebuild after analyzer cleanup and auxiliary-fund loan payment edit/delete support.
 
 # Trigger Android build for per-installment actual-payment edit/delete UI.
+
+# Rebuild after universal payment account-balance impact option updates.
