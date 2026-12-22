@@ -475,6 +475,7 @@ class _LoansScreenState extends State<LoansScreen>{
             final firstOpen=schedule.where((r)=>(r['paid_amount'] as int)<(r['amount'] as int)).toList();
             final suggested=firstOpen.isEmpty?remaining:(firstOpen.first['amount'] as int)-(firstOpen.first['paid_amount'] as int);
             return PaymentHistoryEditor(
+              key:ValueKey('loan-payment-history-${l['id']}-$revision'),
               title:'سوابق و ثبت بازپرداخت',
               currency:widget.currency,
               fundId:widget.fundId,
