@@ -750,7 +750,8 @@ Future<void> editLoanPaymentTransaction({required int transactionId,required int
    final loans=await tx.query('legacy_loan_records',where:'id=?',whereArgs:[legacyId],limit:1);
    if(loans.isNotEmpty){
     final loan=loans.first;final remaining=(loan['remaining'] as num?)?.toInt()??0;final nextRemaining=remaining-delta;
-    if(nextRemaining<0)throw ArgumentError('اصلاح مبلغ از مانده وام بیشتر است.');
+    final principal=(loan['principal'] as num?)?.toInt();
+    if(nextRemaining<0||(principal!=null&&nextRemaining>principal))throw ArgumentError('مبلغ اصلاحی باعث می‌شود مانده وام خارج از محدوده صفر تا اصل وام شود.');
     var schedule=jsonDecode((loan['schedule_json'] as String?)??'[]');
     if(schedule is List){
      schedule=schedule.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();
@@ -768,8 +769,11 @@ Future<void> editLoanPaymentTransaction({required int transactionId,required int
      }
      for(var i=0;i<schedule.length;i++){final item=schedule[i];item['paid_amount']=paidAmounts[i];item['paid']=paidAmounts[i]>0&&paidAmounts[i]>=n(item['amount'])*(item['unit']=='toman'?1:1000)?(paidDates[i]??''):'';}
     }
-    await tx.update('legacy_loan_records',{'remaining':nextRemaining,'schedule_json':jsonEncode(schedule)},where:'id=?',whereArgs:[legacyId]);
-    final memberId=(loan['member_id'] as num?)?.toInt();if(memberId!=null&&delta!=0)await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),memberId,-delta);
+    final memberId=(loan['member_id'] as num?)?.toInt();
+    final auxiliary=(loan['auxiliary_fund_id'] as num?)?.toInt()!=null;
+    final nextKind=memberId!=null?(nextRemaining==0?'legacy_settled':'legacy'):(auxiliary?(nextRemaining==0?'auxiliary_settled':'miscellaneous'):(nextRemaining==0?'legacy_settled':'legacy'));
+    await tx.update('legacy_loan_records',{'remaining':nextRemaining,'schedule_json':jsonEncode(schedule),'record_kind':nextKind},where:'id=?',whereArgs:[legacyId]);
+    if(memberId!=null&&delta!=0)await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),memberId,-delta);
    }
   }
   await tx.insert('audit_log',{'entity':'transaction','entity_id':transactionId,'action':'edit_loan_payment','details':'old:$oldAmount • new:$amount • delta:$delta • accountBalance:$affectAccountBalance','created_at':DateTime.now().toIso8601String()});
@@ -845,8 +849,13 @@ Future<void> deleteTransaction(int id,{bool affectAccountBalance=true})async{
         final item=schedule[i];final full=rawAmount(item['amount'])*(item['unit']=='toman'?1:1000);
         item['paid_amount']=paidAmounts[i];item['paid']=paidAmounts[i]>=full&&paidAmounts[i]>0?(paidDates[i]??''):'';
        }
-       await tx.update('legacy_loan_records',{'remaining':remaining+amount,'schedule_json':jsonEncode(schedule)},where:'id=?',whereArgs:[legacyId]);
+       final nextRemaining=remaining+amount;
+       final principal=(loan['principal'] as num?)?.toInt();
+       if(principal!=null&&nextRemaining>principal)throw StateError('حذف این پرداخت مانده وام را از اصل ثبت‌شده بیشتر می‌کند؛ ابتدا اصل وام را بررسی کنید.');
        final memberId=(loan['member_id'] as num?)?.toInt();
+       final auxiliary=(loan['auxiliary_fund_id'] as num?)?.toInt()!=null;
+       final nextKind=memberId!=null?(nextRemaining==0?'legacy_settled':'legacy'):(auxiliary?(nextRemaining==0?'auxiliary_settled':'miscellaneous'):(nextRemaining==0?'legacy_settled':'legacy'));
+       await tx.update('legacy_loan_records',{'remaining':nextRemaining,'schedule_json':jsonEncode(schedule),'record_kind':nextKind},where:'id=?',whereArgs:[legacyId]);
        if(memberId!=null)await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),memberId,amount);
       }else{
        await tx.update('legacy_loan_records',{'remaining':remaining+amount},where:'id=?',whereArgs:[legacyId]);
