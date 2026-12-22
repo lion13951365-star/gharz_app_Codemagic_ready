@@ -421,9 +421,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             currency:widget.currency,
             suggestedAmount:suggested,
             history:history,
-            onSave:(amount,date,accountId)async{await AppDatabase.instance.addTransaction(
+            onSave:(amount,date,accountId,affect)async{await AppDatabase.instance.addTransaction(
               fundId:widget.fundId,memberId:widget.memberId,accountId:accountId,type:'share',amount:amount,date:date,
-              note:'واریز سهم ماهانه',method:'ثبت از پرونده عضو',
+              note:'واریز سهم ماهانه',method:'ثبت از پرونده عضو',affectAccountBalance:affect,
             );},
             onDelete:(row,affectAccountBalance)async{await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt(),affectAccountBalance:affectAccountBalance);if(mounted)setState(()=>revision++);},
           ),
