@@ -1682,4 +1682,39 @@ Future<void> saveFundFormulaSettings(int fundId,Map<String,dynamic> settings)asy
  if(rows.isEmpty){await d.insert('app_settings',{'key':key,'value':value});}
  else{await d.update('app_settings',{'value':value},where:'key=?',whereArgs:[key]);}
 }
-}
+} Future<String> undoLatestEntry(int fundId) async {
+  final d=await database;
+  final txRows=await d.query('transactions',where:'fund_id=?',whereArgs:[fundId],orderBy:'created_at DESC,id DESC',limit:1);
+  final pettyRows=await d.query('petty_cash_transactions',where:'fund_id=?',whereArgs:[fundId],orderBy:'created_at DESC,id DESC',limit:1);
+  final miscRows=await d.rawQuery('SELECT p.*,l.fund_id FROM miscellaneous_loan_payments p JOIN miscellaneous_loans l ON l.id=p.loan_id WHERE l.fund_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT 1',[fundId]);
+  DateTime stamp(Map<String,Object?> row)=>DateTime.tryParse((row['created_at']??'').toString())??DateTime.fromMillisecondsSinceEpoch(0);
+  String kind=''; Map<String,Object?>? latest;
+  if(txRows.isNotEmpty){kind='transaction';latest=txRows.first;}
+  if(pettyRows.isNotEmpty&&(latest==null||stamp(pettyRows.first).isAfter(stamp(latest)))){kind='petty_cash';latest=pettyRows.first;}
+  if(miscRows.isNotEmpty&&(latest==null||stamp(miscRows.first).isAfter(stamp(latest)))){kind='misc_loan_payment';latest=miscRows.first;}
+  if(latest==null)return 'ثبت قبلی برای بازگشت وجود ندارد.';
+  if(kind=='petty_cash'){await deletePettyCashTransaction((latest['id'] as num).toInt());return 'آخرین ثبت تنخواه برگشت داده شد.';}
+  if(kind=='misc_loan_payment'){await deleteMiscellaneousLoanPayment((latest['id'] as num).toInt());return 'آخرین بازپرداخت قرض متفرقه برگشت داده شد.';}
+  final id=(latest['id'] as num).toInt(); final type=(latest['type']??'').toString(); final period=(latest['period']??'').toString();
+  if(type=='loan_given'){
+   final loanId=(latest['loan_id'] as num?)?.toInt();
+   if(loanId!=null){
+    final repayments=await d.query('transactions',where:'loan_id=? AND type=?',whereArgs:[loanId,'loan_payment']);
+    if(repayments.isNotEmpty)throw StateError('برای بازگشت اصل وام، ابتدا ثبت‌های بازپرداخت آن را یکی‌یکی برگردانید.');
+    await deleteLoan(loanId);return 'آخرین ثبت پرداخت وام برگشت داده شد.';
+   }
+   final managed=RegExp(r'^(member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):(\\d+):').firstMatch(period);
+   if(managed!=null){await deleteManagedLegacyLoan(int.parse(managed.group(2)!));return 'آخرین ثبت وام قبلی برگشت داده شد.';}
+   final aux=RegExp(r'^aux-loan:(\\d+)').firstMatch(period);
+   if(aux!=null){
+    final auxiliaryFundId=int.parse(aux.group(1)!);
+    final rows=await d.query('auxiliary_fund_transactions',where:'fund_id=? AND auxiliary_fund_id=? AND type=? AND amount=? AND date=?',whereArgs:[fundId,auxiliaryFundId,type,latest['amount'],latest['date']],orderBy:'id DESC',limit:1);
+    if(rows.isNotEmpty){await deleteAuxiliaryFundTransaction(fundId:fundId,auxiliaryFundId:auxiliaryFundId,transactionId:(rows.first['id'] as num).toInt());return 'آخرین ثبت وام صندوق متفرقه برگشت داده شد.';}
+   }
+   throw StateError('این نوع ثبت وام را باید از صفحهٔ مدیریت همان وام لغو کنید.');
+  }
+  await deleteTransaction(id);
+  return 'آخرین تراکنش صندوق برگشت داده شد.';
+ }
+
+
