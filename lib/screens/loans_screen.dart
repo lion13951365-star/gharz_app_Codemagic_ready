@@ -483,9 +483,9 @@ class _LoansScreenState extends State<LoansScreen>{
               onDelete:l['auxiliary_fund_id']==null?(row,affectAccountBalance)async{await AppDatabase.instance.deleteTransaction((row['id'] as num).toInt(),affectAccountBalance:affectAccountBalance);if(mounted)_refresh();widget.onChanged();}:null,
               onEdit:l['auxiliary_fund_id']==null?(row,amount,date,accountId,affectAccountBalance)async{await AppDatabase.instance.editLoanPaymentTransaction(transactionId:(row['id'] as num).toInt(),amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);if(mounted)_refresh();widget.onChanged();}:null,
 
-              onSave:(amount,date,accountId)async{
+              onSave:(amount,date,accountId,affect)async{
                 if(l['auxiliary_fund_id']!=null){
-                  await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
+                  await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId,affectAccountBalance:affect);
                 }else{
                   await AppDatabase.instance.payLoanRecord(source:'managed_legacy',id:l['id'] as int,amount:amount,date:date,accountId:accountId);
                 }
