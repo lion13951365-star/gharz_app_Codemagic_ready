@@ -1634,14 +1634,26 @@ Future<String> undoLatestEntry(int fundId) async {
  final pettyRows=await d.query('petty_cash_transactions',where:'fund_id=?',whereArgs:[fundId],orderBy:'created_at DESC,id DESC',limit:1);
  final miscRows=await d.rawQuery('SELECT p.*,l.fund_id FROM miscellaneous_loan_payments p JOIN miscellaneous_loans l ON l.id=p.loan_id WHERE l.fund_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT 1',[fundId]);
  DateTime stamp(Map<String,Object?> row)=>DateTime.tryParse((row['created_at']??'').toString())??DateTime.fromMillisecondsSinceEpoch(0);
+ int rowId(Map<String,Object?> row)=>(row['id'] as num?)?.toInt()??0;
+ bool newerThan(Map<String,Object?> candidate,Map<String,Object?> current){final a=stamp(candidate),b=stamp(current);return a.isAfter(b)||(a.isAtSameMomentAs(b)&&rowId(candidate)>rowId(current));}
  String kind=''; Map<String,Object?>? latest;
  if(txRows.isNotEmpty){kind='transaction';latest=txRows.first;}
- if(pettyRows.isNotEmpty&&(latest==null||stamp(pettyRows.first).isAfter(stamp(latest)))){kind='petty_cash';latest=pettyRows.first;}
- if(miscRows.isNotEmpty&&(latest==null||stamp(miscRows.first).isAfter(stamp(latest)))){kind='misc_loan_payment';latest=miscRows.first;}
+ if(pettyRows.isNotEmpty&&(latest==null||newerThan(pettyRows.first,latest))){kind='petty_cash';latest=pettyRows.first;}
+ if(miscRows.isNotEmpty&&(latest==null||newerThan(miscRows.first,latest))){kind='misc_loan_payment';latest=miscRows.first;}
  if(latest==null)return 'ثبت قبلی برای بازگشت وجود ندارد.';
  if(kind=='petty_cash'){await deletePettyCashTransaction((latest['id'] as num).toInt());return 'آخرین ثبت تنخواه برگشت داده شد.';}
  if(kind=='misc_loan_payment'){await deleteMiscellaneousLoanPayment((latest['id'] as num).toInt());return 'آخرین بازپرداخت قرض متفرقه برگشت داده شد.';}
  final id=(latest['id'] as num).toInt(); final type=(latest['type']??'').toString(); final period=(latest['period']??'').toString();
+ // رکورد وام صندوق فرعی در دفتر اصلی و جدول اختصاصی جفت است؛ هر دو باید یک‌جا برگردند.
+ final auxMatch=RegExp(r'^aux-loan:(\d+)$').firstMatch(period);
+ if(auxMatch!=null){
+  final auxiliaryFundId=int.parse(auxMatch.group(1)!);
+  final linked=await d.query('auxiliary_fund_transactions',where:'fund_id=? AND auxiliary_fund_id=? AND type=? AND amount=? AND date=?',whereArgs:[fundId,auxiliaryFundId,type,latest['amount'],latest['date']],orderBy:'id DESC',limit:1);
+  if(linked.isEmpty)throw StateError('ثبت متناظر وام صندوق متفرقه پیدا نشد؛ برای جلوگیری از به‌هم‌ریختن حساب، بازگشت انجام نشد.');
+  await deleteTransaction(id);
+  await d.delete('auxiliary_fund_transactions',where:'id=?',whereArgs:[linked.first['id']]);
+  return 'آخرین ثبت وام صندوق متفرقه و اثر حساب آن برگشت داده شد.';
+ }
  if(type=='loan_given'){
   final loanId=(latest['loan_id'] as num?)?.toInt();
   if(loanId!=null){
