@@ -28,7 +28,8 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   late final List<_PaymentDraft> drafts;
   late List<Map<String,Object?>> history;
   List<Map<String,Object?>> accounts=[];
-  int? accountId;\n  bool affectAccountBalance=true;
+  int? accountId;
+  bool affectAccountBalance=true;
   @override
   void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];history=List<Map<String,Object?>>.from(widget.history);_loadAccounts();}
   Future<void> _loadAccounts()async{var rows=await AppDatabase.instance.accounts(widget.fundId);if(rows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);rows=await AppDatabase.instance.accounts(widget.fundId);}if(!mounted)return;setState((){accounts=rows;accountId=rows.first['id'] as int;});}
