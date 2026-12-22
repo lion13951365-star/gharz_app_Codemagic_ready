@@ -203,7 +203,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ],
                   onChanged: (value) => setSheetState(() => method = value ?? method),
                 ),
-                if(!{'loan_payment'}.contains(type))CheckboxListTile(value:affectAccountBalance,contentPadding:EdgeInsets.zero,title:const Text('تغییر موجودی حساب بانکی'),subtitle:const Text('خاموش باشد، فقط دفتر ثبت می‌شود و موجودی حساب تغییر نمی‌کند.'),onChanged:(v)=>setSheetState(()=>affectAccountBalance=v??false)),
+                CheckboxListTile(value:affectAccountBalance,contentPadding:EdgeInsets.zero,title:const Text('تغییر موجودی حساب بانکی'),subtitle:const Text('خاموش باشد، فقط دفتر ثبت می‌شود و موجودی حساب تغییر نمی‌کند.'),onChanged:(v)=>setSheetState(()=>affectAccountBalance=v??false)),
                 TextField(controller: noteController, decoration: const InputDecoration(labelText: 'توضیحات / شماره رسید')),
                 OutlinedButton(
                   onPressed: () async {
@@ -256,7 +256,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       final approve=affectsAccount?await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selectedAccountId!,amount:accountDelta.abs(),incoming:accountDelta>0,currency:widget.currency,title:'تأیید تراکنش و تغییر موجودی حساب'):await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('تأیید ثبت دفتری'),content:Column(mainAxisSize:MainAxisSize.min,children:[Text('حساب انتخاب‌شده: '+selectedAccount['name'].toString()),Text('موجودی فعلی: '+money(currentBalance,widget.currency)),Text('مبلغ ثبت: '+money(amount,widget.currency)),const Divider(),const Text('این نوع ثبت در دفتر صندوق ثبت می‌شود و موجودی حساب بانکی را تغییر نمی‌دهد.')]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('بازگشت')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('تأیید و ثبت'))]));
       if(approve!=true){amountController.dispose();periodController.dispose();noteController.dispose();return;}
       if(type=='loan_payment'){
-        if(selectedInstallmentId!=null){final selectedRows=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();if(selectedRows.isNotEmpty)await AppDatabase.instance.payLoanRecord(source:'standard',id:selectedRows.first['loan_id'] as int,installmentId:selectedInstallmentId!,amount:amount,date:date,accountId:selectedAccountId);}
+        if(selectedInstallmentId!=null){final selectedRows=paymentOptions.where((x)=>x['id']==selectedInstallmentId).toList();if(selectedRows.isNotEmpty)await AppDatabase.instance.payLoanRecord(source:'standard',id:selectedRows.first['loan_id'] as int,installmentId:selectedInstallmentId!,amount:amount,date:date,accountId:selectedAccountId,affectAccountBalance:affectAccountBalance);}
       }else{
         await AppDatabase.instance.addTransaction(
           fundId: widget.fundId,
