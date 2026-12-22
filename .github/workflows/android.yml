@@ -173,3 +173,5 @@ jobs:
 # Trigger Android build for per-installment actual-payment edit/delete UI.
 
 # Rebuild after universal payment account-balance impact option updates.
+
+# Retry Android build after fixing payment editor syntax.
