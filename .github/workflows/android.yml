@@ -175,3 +175,5 @@ jobs:
 # Rebuild after universal payment account-balance impact option updates.
 
 # Retry Android build after fixing payment editor syntax.
+
+# Trigger verification build after analyzer warning fix
