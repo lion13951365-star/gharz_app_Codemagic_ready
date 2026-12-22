@@ -54,7 +54,7 @@ class GlobalUndoBar extends StatelessWidget {
             const Icon(Icons.history, size: 18),
             const SizedBox(width: 8),
             const Expanded(child: Text('بازگشت آخرین ثبت', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-            TextButton.icon(onPressed: () => _undo(context), icon: const Icon(Icons.undo, size: 18), label: const Text('آندو')),
+            TextButton.icon(onPressed: () => _undo(context), icon: const Icon(Icons.undo, size: 18), label: const Text('بازگشت')),
           ],
         ),
       ),
