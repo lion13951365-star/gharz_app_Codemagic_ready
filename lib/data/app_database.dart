@@ -1057,7 +1057,8 @@ Future<void> payInstallment(int id,int amount,DateTime date,{int? accountId})asy
 
 
 // مسیر واحد عملیات وام؛ تمام صفحات فقط از این درگاه استفاده می‌کنند.
-Future<void> payLoanRecord({required String source,required int id,required int amount,required DateTime date,int? accountId,int? installmentId,int? installmentIndex})async{
+Future<void> payLoanRecord({required String source,required int id,required int amount,required DateTime date,int? accountId,int? installmentId,int? installmentIndex,bool affectAccountBalance=true})async{
+ final before=affectAccountBalance?null:await database;
  switch(source){
   case 'standard':
    if(installmentId!=null){await payInstallment(installmentId,amount,date,accountId:accountId);}else{await payLoanAmount(id,amount,date,accountId:accountId);}return;
@@ -1068,6 +1069,11 @@ Future<void> payLoanRecord({required String source,required int id,required int 
   case 'auxiliary_legacy':
    await payAuxiliaryLegacyLoan(id,amount,date,accountId:accountId);return;
   default: throw ArgumentError('نوع وام برای ثبت پرداخت شناخته‌شده نیست: $source');
+ }
+ if(!affectAccountBalance){
+  // پرداخت را در دفتر و مانده وام نگه می‌داریم، اما اثر بانکیِ مسیر قدیمی را خنثی می‌کنیم.
+  final rows=await before!.query('transactions',where:'fund_id=? AND type=? AND date=? AND amount=?',whereArgs:[(await before.query('fund_accounts',columns:['fund_id'],where:'id=?',whereArgs:[accountId],limit:1)).first['fund_id'],'loan_payment',date.toIso8601String(),amount],orderBy:'id DESC',limit:1);
+  if(rows.isNotEmpty){final row=rows.first;final acc=(row['account_id'] as num?)?.toInt();if(acc!=null){await before.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=?',[amount,acc]);}await before.update('transactions',{'account_balance_effect':0},where:'id=?',whereArgs:[row['id']]);}
  }
 }
 Future<void> settleLoanRecord({required String source,required int id,DateTime? date,int? accountId})async{
