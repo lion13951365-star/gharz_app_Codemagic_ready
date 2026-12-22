@@ -1061,13 +1061,13 @@ Future<void> payLoanRecord({required String source,required int id,required int 
  final before=affectAccountBalance?null:await database;
  switch(source){
   case 'standard':
-   if(installmentId!=null){await payInstallment(installmentId,amount,date,accountId:accountId);}else{await payLoanAmount(id,amount,date,accountId:accountId);}return;
+   if(installmentId!=null){await payInstallment(installmentId,amount,date,accountId:accountId);}else{await payLoanAmount(id,amount,date,accountId:accountId);}break;
   case 'member_legacy':
-   if(installmentIndex!=null){await payMemberLegacyInstallment(id,installmentIndex,amount,date,accountId:accountId);}else{await payMemberLegacyLoan(id,amount,date,accountId:accountId);}return;
+   if(installmentIndex!=null){await payMemberLegacyInstallment(id,installmentIndex,amount,date,accountId:accountId);}else{await payMemberLegacyLoan(id,amount,date,accountId:accountId);}break;
   case 'managed_legacy':
-   if(installmentIndex!=null){await payManagedLegacyInstallment(id,installmentIndex,amount,date,accountId:accountId);}else{await payManagedLegacyLoan(id,amount,date,accountId:accountId);}return;
+   if(installmentIndex!=null){await payManagedLegacyInstallment(id,installmentIndex,amount,date,accountId:accountId);}else{await payManagedLegacyLoan(id,amount,date,accountId:accountId);}break;
   case 'auxiliary_legacy':
-   await payAuxiliaryLegacyLoan(id,amount,date,accountId:accountId);return;
+   await payAuxiliaryLegacyLoan(id,amount,date,accountId:accountId);break;
   default: throw ArgumentError('نوع وام برای ثبت پرداخت شناخته‌شده نیست: $source');
  }
  if(!affectAccountBalance){
