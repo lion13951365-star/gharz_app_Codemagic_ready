@@ -10,7 +10,7 @@ class PaymentHistoryEditor extends StatefulWidget {
   final int fundId;
   final int suggestedAmount;
   final List<Map<String,Object?>> history;
-  final Future<void> Function(int amount, DateTime date, int accountId) onSave;
+  final Future<void> Function(int amount, DateTime date, int accountId, bool affectAccountBalance) onSave;
   final Future<void> Function(Map<String,Object?> row,bool affectAccountBalance)? onDelete;
   final Future<void> Function(Map<String,Object?> row,int amount,DateTime date,int accountId,bool affectAccountBalance)? onEdit;
   const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.fundId,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete,this.onEdit});
@@ -28,7 +28,7 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   late final List<_PaymentDraft> drafts;
   late List<Map<String,Object?>> history;
   List<Map<String,Object?>> accounts=[];
-  int? accountId;
+  int? accountId;\n  bool affectAccountBalance=true;
   @override
   void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];history=List<Map<String,Object?>>.from(widget.history);_loadAccounts();}
   Future<void> _loadAccounts()async{var rows=await AppDatabase.instance.accounts(widget.fundId);if(rows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);rows=await AppDatabase.instance.accounts(widget.fundId);}if(!mounted)return;setState((){accounts=rows;accountId=rows.first['id'] as int;});}
@@ -41,9 +41,9 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
     final value=_amount(draft.amount.text);
     if(value<=0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('مبلغ واریزی را وارد کنید.')));return;}
     final selected=accountId;if(selected==null)throw StateError('حساب صندوق انتخاب نشده است.');
-    final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selected,amount:value,incoming:true,currency:widget.currency,title:'تأیید دریافت قسط / بازپرداخت');if(!approved)return;
+    if(affectAccountBalance){final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:selected,amount:value,incoming:true,currency:widget.currency,title:'تأیید دریافت قسط / بازپرداخت');if(!approved)return;}
     setState(()=>draft.saving=true);
-    try{await widget.onSave(value,draft.date,selected);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
+    try{await widget.onSave(value,draft.date,selected,affectAccountBalance);if(!mounted)return;setState((){history.add({'date':draft.date.toIso8601String(),'amount':value});history.sort((a,b)=>((b['date']??'').toString()).compareTo((a['date']??'').toString()));draft.amount.text=widget.suggestedAmount>0?groupedNumber(widget.suggestedAmount):'';draft.date=DateTime.now();draft.saving=false;});}
     catch(error){if(mounted){setState(()=>draft.saving=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت واریزی انجام نشد: $error')));}}
   }
   Future<void> _editHistory(Map<String,Object?> row) async {
@@ -88,7 +88,7 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   Widget build(BuildContext context)=>Card(margin:const EdgeInsets.symmetric(vertical:8),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text(widget.title,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:15)),
     const Text('ثبت واریزی جدید',style:TextStyle(fontWeight:FontWeight.w600)),
-    if(accounts.isNotEmpty)DropdownButtonFormField<int>(value:accountId,decoration:const InputDecoration(labelText:'حساب دریافت وجه'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setState(()=>accountId=v)),
+    if(accounts.isNotEmpty)DropdownButtonFormField<int>(value:accountId,decoration:const InputDecoration(labelText:'حساب دریافت وجه'),items:accounts.map((a)=>DropdownMenuItem(value:a['id'] as int,child:Text(a['name'].toString()))).toList(),onChanged:(v)=>setState(()=>accountId=v)),\n    CheckboxListTile(value:affectAccountBalance,contentPadding:EdgeInsets.zero,title:const Text('تأثیر ثبت پرداخت بر موجودی حساب'),subtitle:const Text('خاموش باشد، فقط دفتر و مانده وام اصلاح می‌شود و موجودی حساب ثابت می‌ماند.'),onChanged:(v)=>setState(()=>affectAccountBalance=v??false)),
     ...drafts.asMap().entries.map((entry){final index=entry.key,draft=entry.value;return Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[
       Expanded(flex:2,child:OutlinedButton(style:OutlinedButton.styleFrom(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),padding:const EdgeInsets.symmetric(horizontal:8,vertical:14)),onPressed:draft.saving?null:()async{final picked=await showJalaliDatePicker(context:context,initialDate:draft.date,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null&&mounted)setState(()=>draft.date=picked);},child:Text(jalali(draft.date),maxLines:1,softWrap:false))),
       const SizedBox(width:6),Expanded(flex:3,child:TextField(controller:draft.amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(isDense:true,labelText:'مبلغ (${widget.currency})',border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:Colors.blueGrey.shade200)),contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:13)))),
