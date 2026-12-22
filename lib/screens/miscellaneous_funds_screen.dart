@@ -589,7 +589,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         fundId:widget.fundId,
         suggestedAmount:suggested,
         history:history,
-        onSave:(amount,date,accountId)async{await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:id,amount:amount,date:date,accountId:accountId);refresh();widget.onChanged();},
+        onSave:(amount,date,accountId,affect)async{await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:id,amount:amount,date:date,accountId:accountId,affectAccountBalance:affect);refresh();widget.onChanged();},
         onEdit:(row,amount,date,accountId,affectAccountBalance)async{await AppDatabase.instance.updateAuxiliaryLegacyLoanPayment(transactionId:(row['id'] as num).toInt(),amount:amount,date:date,accountId:accountId,affectAccountBalance:affectAccountBalance);refresh();widget.onChanged();},
         onDelete:(row,affectAccountBalance)async{await AppDatabase.instance.deleteAuxiliaryLegacyLoanPayment(transactionId:(row['id'] as num).toInt(),affectAccountBalance:affectAccountBalance);refresh();widget.onChanged();},
       )),
