@@ -825,18 +825,29 @@ Future<void> deleteTransaction(int id,{bool affectAccountBalance=true})async{
       if(decoded is List){
        final schedule=decoded.map((e)=>e is Map?Map<String,dynamic>.from(e):<String,dynamic>{}).toList();
        int rawAmount(dynamic value){if(value is Map&&value['cached']!=null)return rawAmount(value['cached']);if(value is num)return value.toInt();var raw=value?.toString()??'';const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){raw=raw.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(raw.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').trim())??0;}
-       var left=amount;
-       final managed=RegExp(r'^managed-legacy-loan:\d+:installment:(\d+):payment:').firstMatch(period);
-       final indices=managed!=null?[int.parse(managed.group(1)!)]:List<int>.generate(schedule.length,(i)=>i).reversed.toList();
-       for(final index in indices){
-        if(index<0||index>=schedule.length||left<=0)continue;
-        final item=schedule[index];final full=rawAmount(item['amount'])*(item['unit']=='toman'?1:1000);
-        final oldPaid=(item['paid_amount'] as num?)?.toInt()??(item['paid']==null?0:full);
-        final take=left<oldPaid?left:oldPaid;
-        final next=oldPaid-take;left-=take;item['paid_amount']=next;
-        if(next<full)item['paid']='';
+       final payments=await tx.query('transactions',where:"type='loan_payment' AND (period LIKE ? OR period LIKE ? OR period LIKE ?)",whereArgs:['member-legacy-loan:$legacyId:%','managed-legacy-loan:$legacyId:%','auxiliary-legacy-loan:$legacyId:%'],orderBy:'date,id');
+       final paidAmounts=List<int>.filled(schedule.length,0);
+       final paidDates=List<String?>.filled(schedule.length,null);
+       for(final paymentRow in payments){
+        var left=(paymentRow['amount'] as num?)?.toInt()??0;
+        final paymentPeriod=(paymentRow['period']??'').toString();
+        final target=RegExp(r':installment:(\d+):payment:').firstMatch(paymentPeriod);
+        var start=target==null?0:(int.tryParse(target.group(1)??'0')??0);
+        if(start<0||start>=schedule.length)start=0;
+        for(var i=start;i<schedule.length&&left>0;i++){
+         final item=schedule[i];final full=rawAmount(item['amount'])*(item['unit']=='toman'?1:1000);
+         final open=full-paidAmounts[i];if(open<=0)continue;
+         final take=left<open?left:open;paidAmounts[i]+=take;left-=take;
+         if(paidAmounts[i]>=full)paidDates[i]=(paymentRow['date']??'').toString();
+        }
+       }
+       for(var i=0;i<schedule.length;i++){
+        final item=schedule[i];final full=rawAmount(item['amount'])*(item['unit']=='toman'?1:1000);
+        item['paid_amount']=paidAmounts[i];item['paid']=paidAmounts[i]>=full&&paidAmounts[i]>0?(paidDates[i]??''):'';
        }
        await tx.update('legacy_loan_records',{'remaining':remaining+amount,'schedule_json':jsonEncode(schedule)},where:'id=?',whereArgs:[legacyId]);
+       final memberId=(loan['member_id'] as num?)?.toInt();
+       if(memberId!=null)await _syncMemberLegacyLoanBalance(tx,(loan['fund_id'] as num).toInt(),memberId,amount);
       }else{
        await tx.update('legacy_loan_records',{'remaining':remaining+amount},where:'id=?',whereArgs:[legacyId]);
       }
