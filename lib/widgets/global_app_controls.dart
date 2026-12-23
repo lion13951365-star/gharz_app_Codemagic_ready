@@ -8,35 +8,44 @@ class GlobalAppControls {
   static Future<void> Function()? refresh;
 }
 
-class GlobalUndoBar extends StatelessWidget {
+class GlobalUndoBar extends StatefulWidget {
   const GlobalUndoBar({super.key});
 
-  Future<void> _undo(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('بازگشت آخرین ثبت'),
-        content: const Text('آخرین ثبت صندوق برگردانده شود؟ اثر آن روی دفتر، حساب و در صورت ارتباط، مانده وام و اقساط نیز اصلاح می‌شود.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('انصراف')),
-          FilledButton.icon(onPressed: () => Navigator.pop(dialogContext, true), icon: const Icon(Icons.undo), label: const Text('بازگشت ثبت')),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
+  @override
+  State<GlobalUndoBar> createState() => _GlobalUndoBarState();
+}
+
+class _GlobalUndoBarState extends State<GlobalUndoBar> {
+  bool _busy = false;
+
+  Future<void> _undo() async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       final db = await AppDatabase.instance.database;
-      final rows = await db.query('app_settings', where: 'key=?', whereArgs: ['last_selected_fund_id'], limit: 1);
+      final rows = await db.query(
+        'app_settings',
+        where: 'key=?',
+        whereArgs: ['last_selected_fund_id'],
+        limit: 1,
+      );
       if (rows.isEmpty) throw StateError('صندوق انتخاب‌شده مشخص نیست.');
       final fundId = int.tryParse((rows.first['value'] ?? '').toString());
       if (fundId == null) throw StateError('شناسهٔ صندوق معتبر نیست.');
+
       final message = await AppDatabase.instance.undoLatestEntry(fundId);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
       await GlobalAppControls.refresh?.call();
     } catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('بازگشت انجام نشد: $error')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('بازگشت انجام نشد: $error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -48,13 +57,28 @@ class GlobalUndoBar extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor.withOpacity(.35)))),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Theme.of(context).dividerColor.withOpacity(.35)),
+          ),
+        ),
         child: Row(
           children: [
             const Icon(Icons.history, size: 18),
             const SizedBox(width: 8),
-            const Expanded(child: Text('بازگشت آخرین ثبت', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-            TextButton.icon(onPressed: () => _undo(context), icon: const Icon(Icons.undo, size: 18), label: const Text('بازگشت')),
+            const Expanded(
+              child: Text(
+                'بازگشت آخرین ثبت',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: _busy ? null : _undo,
+              icon: _busy
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.undo, size: 18),
+              label: Text(_busy ? 'در حال بازگشت…' : 'بازگشت'),
+            ),
           ],
         ),
       ),
