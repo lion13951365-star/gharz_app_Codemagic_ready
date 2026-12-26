@@ -33,7 +33,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       final fundId = int.tryParse((rows.first['value'] ?? '').toString());
       if (fundId == null) throw StateError('شناسهٔ صندوق معتبر نیست.');
 
-      final message = await AppDatabase.instance.undoLatestEntry(fundId);
+      final message = await AppDatabase.instance.undoGlobalOperation(fundId);
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -44,6 +44,27 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text('بازگشت انجام نشد: $error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _redo() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final db = await AppDatabase.instance.database;
+      final rows = await db.query('app_settings', where: 'key=?', whereArgs: ['last_selected_fund_id'], limit: 1);
+      if (rows.isEmpty) throw StateError('صندوق انتخاب‌شده مشخص نیست.');
+      final fundId = int.tryParse((rows.first['value'] ?? '').toString());
+      if (fundId == null) throw StateError('شناسهٔ صندوق معتبر نیست.');
+      final message = await AppDatabase.instance.redoGlobalOperation(fundId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(message)));
+      await GlobalAppControls.refresh?.call();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text('انجام مجدد نشد: $error')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -78,6 +99,12 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
                   ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.undo, size: 18),
               label: Text(_busy ? 'در حال بازگشت…' : 'بازگشت'),
+            ),
+            const SizedBox(width: 6),
+            FilledButton.tonalIcon(
+              onPressed: _busy ? null : _redo,
+              icon: const Icon(Icons.redo, size: 18),
+              label: const Text('انجام مجدد'),
             ),
           ],
         ),
