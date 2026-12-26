@@ -65,7 +65,7 @@ class _IntroGateState extends State<IntroGate> {
       } catch (error) {
         debugPrint('Legacy fund import failed: $error');
       }
-      await ThemeSettings.load();
+      // Persist bundled Excel seed/import repairs as the initial baseline; user edits remain draft-only until Save.\n      await AppDatabase.instance.saveDraftChanges();\n      await ThemeSettings.load();
     } catch (error) {
       debugPrint('App initialization failed: $error');
     }
