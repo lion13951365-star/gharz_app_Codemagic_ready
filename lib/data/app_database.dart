@@ -1630,6 +1630,8 @@ Future<void> deletePettyCashTransaction(int id)async{
 
 
 Future<void> _installGlobalHistoryTriggers(Database d) async {
+ await d.execute('CREATE TABLE IF NOT EXISTS operation_history(id INTEGER PRIMARY KEY AUTOINCREMENT,fund_id INTEGER NOT NULL,operation_key TEXT NOT NULL,description TEXT NOT NULL,undo_payload TEXT NOT NULL,redo_payload TEXT NOT NULL,created_at TEXT NOT NULL,undone INTEGER NOT NULL DEFAULT 0)');
+ await d.execute('CREATE INDEX IF NOT EXISTS idx_operation_history_fund_state ON operation_history(fund_id,undone,id)');
  const tracked = <String>[
   'funds','fund_control_settings','fund_accounts','account_transfers','auxiliary_funds',
   'auxiliary_fund_transactions','fund_share_rates','miscellaneous_loans',
