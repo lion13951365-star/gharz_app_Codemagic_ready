@@ -18,6 +18,50 @@ class GlobalUndoBar extends StatefulWidget {
 class _GlobalUndoBarState extends State<GlobalUndoBar> {
   bool _busy = false;
 
+  Future<void> _save() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await AppDatabase.instance.saveDraftChanges();
+      await GlobalAppControls.refresh?.call();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(const SnackBar(content: Text('همه تغییرات ذخیره شد.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text('ذخیره انجام نشد: $error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _discard() async {
+    if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('لغو تغییرات ذخیره‌نشده؟'),
+        content: const Text('تمام تغییرات از آخرین ذخیره حذف می‌شود و اطلاعات ذخیره‌شده قبلی باقی می‌ماند.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('ادامه کار')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('لغو تغییرات')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await AppDatabase.instance.discardDraftChanges();
+      await GlobalAppControls.refresh?.call();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(const SnackBar(content: Text('تغییرات ذخیره‌نشده لغو شد.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text('لغو تغییرات انجام نشد: $error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _undo() async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -89,9 +133,19 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
             const SizedBox(width: 8),
             const Expanded(
               child: Text(
-                'بازگشت آخرین ثبت',
+                'تغییرات موقت',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
+            ),
+            IconButton(
+              tooltip: 'ذخیره همه تغییرات',
+              onPressed: _busy ? null : _save,
+              icon: const Icon(Icons.save_outlined),
+            ),
+            IconButton(
+              tooltip: 'لغو تغییرات ذخیره‌نشده',
+              onPressed: _busy ? null : _discard,
+              icon: const Icon(Icons.delete_sweep_outlined),
             ),
             FilledButton.tonalIcon(
               onPressed: _busy ? null : _undo,
