@@ -1665,7 +1665,7 @@ Future<void> _installGlobalHistoryTriggers(Database d) async {
    final event="json_object('table','$table','pk',$ref.\"$pk\",'action','${action.toLowerCase()}','before',$before,'after',$after)";
    final trigger='global_history_${table}_${action.toLowerCase()}';
    await d.execute('DROP TRIGGER IF EXISTS "$trigger"');
-   await d.execute('CREATE TRIGGER "$trigger" AFTER $action ON "$table" BEGIN DELETE FROM operation_history WHERE fund_id=$fund AND undone=1; INSERT INTO operation_history(fund_id,operation_key,description,undo_payload,redo_payload,created_at,undone) VALUES($fund,strftime("%Y%m%d%H%M%f","now"),"$table:$action",$event,$event,datetime("now"),0); END');
+   await d.execute('CREATE TRIGGER "$trigger" AFTER $action ON "$table" BEGIN DELETE FROM operation_history WHERE fund_id=$fund AND undone=1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='global_history_suspended' AND value='1'); INSERT INTO operation_history(fund_id,operation_key,description,undo_payload,redo_payload,created_at,undone) SELECT $fund,strftime("%Y%m%d%H%M%f","now"),"$table:$action",$event,$event,datetime("now"),0 WHERE NOT EXISTS (SELECT 1 FROM app_settings WHERE key='global_history_suspended' AND value='1'); END');
   }
  }
 }
@@ -1677,6 +1677,7 @@ Future<String> undoGlobalOperation(int fundId) async {
  final rows=await d.query('operation_history',where:'fund_id=? AND operation_key=? AND undone=0',whereArgs:[fundId,key],orderBy:'id DESC');
  const allowed=<String>{'funds','fund_control_settings','fund_accounts','account_transfers','auxiliary_funds','auxiliary_fund_transactions','fund_share_rates','miscellaneous_loans','miscellaneous_loan_payments','petty_cash_transactions','historical_loan_totals','historical_loan_entries','member_exit_records','unclaimed_money','members','member_groups','transactions','loans','installments','legacy_loan_records'};
  await d.transaction((tx)async{
+  await tx.insert('app_settings',{'key':'global_history_suspended','value':'1'},conflictAlgorithm:ConflictAlgorithm.replace);
   for(final history in rows){
    final event=Map<String,dynamic>.from(jsonDecode(history['undo_payload'] as String) as Map);
    final table=event['table'] as String;
@@ -1692,6 +1693,7 @@ Future<String> undoGlobalOperation(int fundId) async {
    }
   }
   await tx.update('operation_history',{'undone':1},where:'fund_id=? AND operation_key=? AND undone=0',whereArgs:[fundId,key]);
+  await tx.delete('app_settings',where:'key=?',whereArgs:['global_history_suspended']);
  });
  return 'آخرین عملیات سراسری با همه تغییرات ثبت‌شده برگشت داده شد.';
 }
@@ -1718,6 +1720,7 @@ Future<String> redoGlobalOperation(int fundId) async {
    }
   }
   await tx.update('operation_history',{'undone':0},where:'fund_id=? AND operation_key=? AND undone=1',whereArgs:[fundId,key]);
+  await tx.delete('app_settings',where:'key=?',whereArgs:['global_history_suspended']);
  });
  return 'آخرین عملیات سراسری دوباره اعمال شد.';
 }
