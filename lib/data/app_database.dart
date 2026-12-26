@@ -1661,9 +1661,9 @@ Future<String> undoLatestEntry(int fundId) async {
    if(repayments.isNotEmpty)throw StateError('برای بازگشت اصل وام، ابتدا ثبت‌های بازپرداخت آن را یکی‌یکی برگردانید.');
    await deleteLoan(loanId);return 'آخرین ثبت پرداخت وام برگشت داده شد.';
   }
-  final managed=RegExp(r'^(member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):(\\d+):').firstMatch(period);
+  final managed=RegExp(r'^(member-legacy-loan|managed-legacy-loan|auxiliary-legacy-loan):(\d+):').firstMatch(period);
   if(managed!=null){await deleteManagedLegacyLoan(int.parse(managed.group(2)!));return 'آخرین ثبت وام قبلی برگشت داده شد.';}
-  final aux=RegExp(r'^aux-loan:(\\d+)').firstMatch(period);
+  final aux=RegExp(r'^aux-loan:(\d+)').firstMatch(period);
   if(aux!=null){
    final auxiliaryFundId=int.parse(aux.group(1)!);
    final rows=await d.query('auxiliary_fund_transactions',where:'fund_id=? AND auxiliary_fund_id=? AND type=? AND amount=? AND date=?',whereArgs:[fundId,auxiliaryFundId,type,latest['amount'],latest['date']],orderBy:'id DESC',limit:1);
