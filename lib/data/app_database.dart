@@ -1665,7 +1665,7 @@ Future<void> _installGlobalHistoryTriggers(Database d) async {
    final event="json_object('table','$table','pk',$ref.\"$pk\",'action','${action.toLowerCase()}','before',$before,'after',$after)";
    final trigger='global_history_${table}_${action.toLowerCase()}';
    await d.execute('DROP TRIGGER IF EXISTS "$trigger"');
-   await d.execute('CREATE TRIGGER "$trigger" AFTER $action ON "$table" BEGIN DELETE FROM operation_history WHERE fund_id=$fund AND undone=1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='global_history_suspended' AND value='1'); INSERT INTO operation_history(fund_id,operation_key,description,undo_payload,redo_payload,created_at,undone) SELECT $fund,strftime("%Y%m%d%H%M%S","now"),"$table:$action",$event,$event,datetime("now"),0 WHERE NOT EXISTS (SELECT 1 FROM app_settings WHERE key='global_history_suspended' AND value='1'); END');
+   await d.execute('''CREATE TRIGGER "$trigger" AFTER $action ON "$table" BEGIN DELETE FROM operation_history WHERE fund_id=$fund AND undone=1 AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key='global_history_suspended' AND value='1'); INSERT INTO operation_history(fund_id,operation_key,description,undo_payload,redo_payload,created_at,undone) SELECT $fund,strftime("%Y%m%d%H%M%S","now"),"$table:$action",$event,$event,datetime("now"),0 WHERE NOT EXISTS (SELECT 1 FROM app_settings WHERE key='global_history_suspended' AND value='1'); END''');
   }
  }
 }
