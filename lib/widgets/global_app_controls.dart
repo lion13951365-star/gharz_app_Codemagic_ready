@@ -6,6 +6,7 @@ class GlobalAppControls {
   static final ValueNotifier<int> selectedTab = ValueNotifier<int>(0);
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   static Future<void> Function()? refresh;
+  static Future<void> Function()? refreshCurrent;
 }
 
 class GlobalUndoBar extends StatefulWidget {
@@ -128,45 +129,64 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
           ),
         ),
         child: SizedBox(
-          height: 44,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            reverse: true,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.history, size: 18),
-                const SizedBox(width: 6),
-                const Text('تغییرات', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'ذخیره همه تغییرات',
-                  onPressed: _busy ? null : _save,
+          height: 38,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Flexible(
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.history, size: 16),
+                  SizedBox(width: 4),
+                  Text('تغییرات', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+              IconButton(
+                tooltip: 'ذخیره همه تغییرات',
+                onPressed: _busy ? null : _save,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.save_outlined, size: 17),
+              ),
+              IconButton(
+                tooltip: 'لغو تغییرات ذخیره‌نشده',
+                onPressed: _busy ? null : _discard,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.delete_sweep_outlined, size: 17),
+              ),
+              FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 30),
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.save_outlined, size: 20),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                IconButton(
-                  tooltip: 'لغو تغییرات ذخیره‌نشده',
-                  onPressed: _busy ? null : _discard,
+                onPressed: _busy ? null : _undo,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _busy
+                      ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.8))
+                      : const Icon(Icons.undo, size: 14),
+                  const SizedBox(width: 3),
+                  const Text('بازگشت', style: TextStyle(fontSize: 11)),
+                ]),
+              ),
+              FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 30),
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _undo,
-                  icon: _busy
-                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.undo, size: 17),
-                  label: const Text('بازگشت'),
-                ),
-                const SizedBox(width: 5),
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _redo,
-                  icon: const Icon(Icons.redo, size: 17),
-                  label: const Text('انجام مجدد'),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ),
+                onPressed: _busy ? null : _redo,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.redo, size: 14),
+                  const SizedBox(width: 3),
+                  const Text('انجام مجدد', style: TextStyle(fontSize: 11)),
+                ]),
+              ),
+            ],
           ),
         )      ),
     ),
