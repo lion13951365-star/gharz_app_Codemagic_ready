@@ -589,6 +589,7 @@ class _MiscellaneousFundsScreenState extends State<MiscellaneousFundsScreen> wit
         title:'سوابق و ثبت بازپرداخت',
         currency:currency,
         fundId:widget.fundId,
+        reloadHistory:()=>AppDatabase.instance.database.then((db)=>db.query('auxiliary_fund_transactions',columns:['id','date','amount','account_id'],where:'legacy_loan_id=? AND type=?',whereArgs:[id,'legacy_loan_payment'],orderBy:'date,id')),
         suggestedAmount:suggested,
         history:history,
         onSave:(amount,date,accountId,affect)async{await AppDatabase.instance.payLoanRecord(source:'auxiliary_legacy',id:id,amount:amount,date:date,accountId:accountId,affectAccountBalance:affect);refresh();widget.onChanged();},
