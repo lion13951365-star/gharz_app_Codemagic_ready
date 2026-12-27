@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../data/app_database.dart';
+import '../widgets/global_app_controls.dart';
 import '../utils/formatters.dart';
 import '../utils/jalali_date_picker.dart';
 import '../utils/loan_totals.dart';
@@ -35,6 +36,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
 
 
   int revision = 0;
+  void _globalRefresh(){if(mounted)setState(()=>revision++);}
+  @override void initState(){super.initState();GlobalAppControls.dataRevision.addListener(_globalRefresh);}
+  @override void dispose(){GlobalAppControls.dataRevision.removeListener(_globalRefresh);super.dispose();}
 
   @override
   Widget build(BuildContext context) {
