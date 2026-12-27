@@ -77,8 +77,20 @@ jobs:
           echo "Persistent release signing configured."
       - name: Bundle Persian PDF font
         run: |
+          set -euo pipefail
           mkdir -p assets/fonts
-          curl --fail --location --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabicui/NotoNaskhArabicUI%5Bwght%5D.ttf' -o assets/fonts/NotoNaskhArabicUI.ttf
+          FONT_URL='https://raw.githubusercontent.com/google/fonts/main/ofl/notonaskharabicui/NotoNaskhArabicUI%5Bwght%5D.ttf'
+          for attempt in 1 2 3 4 5; do
+            if curl --fail --location --retry 2 --retry-all-errors --connect-timeout 20 --max-time 120 "$FONT_URL" -o assets/fonts/NotoNaskhArabicUI.ttf; then
+              test -s assets/fonts/NotoNaskhArabicUI.ttf
+              echo "Persian PDF font downloaded."
+              exit 0
+            fi
+            echo "::warning::Font download failed on attempt $attempt; retrying."
+            sleep $((attempt * 5))
+          done
+          echo "::error::Could not download Persian PDF font after retries."
+          exit 1
       - name: Validate bundled Jawanan fund data
         run: |
           python3 - <<'PY'
