@@ -480,6 +480,7 @@ class _LoansScreenState extends State<LoansScreen>{
               title:'سوابق و ثبت بازپرداخت',
               currency:widget.currency,
               fundId:widget.fundId,
+              reloadHistory:()=>AppDatabase.instance.database.then((db)=>l['auxiliary_fund_id']!=null?db.query('auxiliary_fund_transactions',columns:['id','date','amount','account_id'],where:'legacy_loan_id=? AND type=?',whereArgs:[l['id'],'legacy_loan_payment'],orderBy:'date,id'):db.rawQuery("SELECT id,date,amount,period,account_id FROM transactions WHERE type='loan_payment' AND period LIKE ? ORDER BY date,id",['managed-legacy-loan:${l['id']}:%'])),
               suggestedAmount:suggested,
               history:snapshot.data??const [],
               onDelete:(row,affectAccountBalance)async{final transactionId=(row['id'] as num).toInt();if(l['auxiliary_fund_id']!=null){await AppDatabase.instance.deleteAuxiliaryLegacyLoanPayment(transactionId:transactionId,affectAccountBalance:affectAccountBalance);}else{await AppDatabase.instance.deleteTransaction(transactionId,affectAccountBalance:affectAccountBalance);}if(mounted)_refresh();widget.onChanged();},
