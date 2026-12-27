@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
+import '../widgets/global_app_controls.dart';
 import '../utils/formatters.dart';
 import '../utils/account_confirmation.dart';
 
@@ -12,6 +13,9 @@ class PettyCashScreen extends StatefulWidget {
 }
 class _PettyCashScreenState extends State<PettyCashScreen>{
   int revision=0;
+  void _globalRefresh(){if(mounted)setState(()=>revision++);}
+  @override void initState(){super.initState();GlobalAppControls.dataRevision.addListener(_globalRefresh);}
+  @override void dispose(){GlobalAppControls.dataRevision.removeListener(_globalRefresh);super.dispose();}
   void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
   int? parse(String value){
     var s=value.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');
