@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
+import '../widgets/global_app_controls.dart';
 import '../utils/formatters.dart';
 
 class AccountsScreen extends StatefulWidget {
@@ -11,6 +12,9 @@ class AccountsScreen extends StatefulWidget {
 }
 class _AccountsScreenState extends State<AccountsScreen>{
   int revision=0;
+  void _globalRefresh(){if(mounted)setState(()=>revision++);}
+  @override void initState(){super.initState();GlobalAppControls.dataRevision.addListener(_globalRefresh);}
+  @override void dispose(){GlobalAppControls.dataRevision.removeListener(_globalRefresh);super.dispose();}
   int? parse(String s){var v=s.trim().replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(v);}
   void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('مدیریت حساب‌های صندوق'),actions:[IconButton(onPressed:transfer,icon:const Icon(Icons.swap_horiz),tooltip:'انتقال بین حساب‌ها')]),floatingActionButton:FloatingActionButton.extended(onPressed:()=>edit(),icon:const Icon(Icons.add),label:const Text('حساب جدید')),body:FutureBuilder<List<Map<String,Object?>>>(key:ValueKey(revision),future:AppDatabase.instance.accounts(widget.fundId),builder:(context,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());final rows=s.data!;final total=rows.fold<int>(0,(a,r)=>a+(r['balance'] as num).toInt());return ListView(padding:const EdgeInsets.fromLTRB(14,12,14,90),children:[Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('موجودی کل صندوق',style:TextStyle(color:Colors.grey)),const SizedBox(height:8),Text(money(total,widget.currency),style:const TextStyle(fontSize:25,fontWeight:FontWeight.w900))]))),const SizedBox(height:8),...rows.map((r)=>Card(child:ListTile(leading:CircleAvatar(child:Icon((r['is_default'] as int)==1?Icons.star:Icons.account_balance_wallet_outlined)),title:Text(r['name'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text((r['is_default'] as int)==1?'حساب پیش‌فرض':'موجودی افتتاحیه: '+money(r['opening_balance'] as int,widget.currency)),trailing:Row(mainAxisSize:MainAxisSize.min,children:[Text(money((r['balance'] as num).toInt(),widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)),IconButton(tooltip:'ویرایش نام و موجودی حساب',icon:const Icon(Icons.edit_outlined),onPressed:()=>edit(row:r))]),onTap:()=>edit(row:r)))),FutureBuilder<List<Map<String,Object?>>>(future:AppDatabase.instance.accountTransfers(widget.fundId),builder:(context,ts){final transfers=ts.data??[];return Card(child:ExpansionTile(title:const Text('سوابق انتقال بین حساب‌ها'),subtitle:Text('${transfers.length} انتقال ثبت‌شده'),children:transfers.isEmpty?[const ListTile(title:Text('هنوز انتقالی ثبت نشده است.'))]:transfers.map((x)=>ListTile(dense:true,title:Text('از ${x['from_name']} به ${x['to_name']}'),subtitle:Text('${jalali(DateTime.parse(x['date'] as String))} • ${x['note']??''}'),trailing:Text(money(x['amount'] as int,widget.currency),style:const TextStyle(fontWeight:FontWeight.bold)))).toList()));})]);}));
