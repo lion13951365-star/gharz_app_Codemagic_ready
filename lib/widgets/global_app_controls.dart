@@ -80,7 +80,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       final fundId = int.tryParse((rows.first['value'] ?? '').toString());
       if (fundId == null) throw StateError('شناسهٔ صندوق معتبر نیست.');
 
-      final message = await AppDatabase.instance.undoGlobalOperation(fundId);
+      await AppDatabase.instance.undoGlobalOperation(fundId);
       if (!mounted) return;
       // Successful Undo is intentionally silent; errors are still reported.
       GlobalAppControls.dataRevision.value++;
@@ -104,7 +104,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       if (rows.isEmpty) throw StateError('صندوق انتخاب‌شده مشخص نیست.');
       final fundId = int.tryParse((rows.first['value'] ?? '').toString());
       if (fundId == null) throw StateError('شناسهٔ صندوق معتبر نیست.');
-      final message = await AppDatabase.instance.redoGlobalOperation(fundId);
+      await AppDatabase.instance.redoGlobalOperation(fundId);
       if (!mounted) return;
       // Successful Redo is intentionally silent; errors are still reported.
       GlobalAppControls.dataRevision.value++;
