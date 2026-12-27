@@ -327,6 +327,18 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               title: const Text('مانده وام'),
               trailing: Text(money(remaining, widget.currency)),
             ),
+          if (!isLegacy && (remaining ?? 0) > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => _payThisLoan(loan),
+                  icon: const Icon(Icons.payments_outlined),
+                  label: const Text('ثبت بازپرداخت قسط همین وام'),
+                ),
+              ),
+            ),
           if (isLegacy) ...[
             ListTile(
               dense: true,
@@ -378,6 +390,131 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           ),
         ),
       );
+
+  Future<void> _payThisLoan(Map<String, Object?> loan) async {
+    final loanId = loan['id'] as int;
+    final db = await AppDatabase.instance.database;
+    final rows = await db.query(
+      'installments',
+      where: 'loan_id=? AND paid_amount<amount',
+      whereArgs: [loanId],
+      orderBy: 'due_date',
+    );
+    if (rows.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('برای این وام قسط پرداخت‌نشده‌ای پیدا نشد.')),
+        );
+      }
+      return;
+    }
+    final accounts = await AppDatabase.instance.accounts(widget.fundId);
+    int? accountId = accounts.isEmpty
+        ? await AppDatabase.instance.defaultAccountId(widget.fundId)
+        : accounts.first['id'] as int;
+    int? installmentId = rows.first['id'] as int;
+    final amount = TextEditingController(
+      text: ((rows.first['amount'] as int) - (rows.first['paid_amount'] as int)).toString(),
+    );
+    var date = DateTime.now();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text('بازپرداخت وام شماره $loanId'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  value: installmentId,
+                  decoration: const InputDecoration(labelText: 'قسط پرداختی'),
+                  items: rows.map((r) {
+                    final due = (r['amount'] as int) - (r['paid_amount'] as int);
+                    return DropdownMenuItem<int>(
+                      value: r['id'] as int,
+                      child: Text('قسط ${r['installment_no']} • مانده ${money(due, widget.currency)}'),
+                    );
+                  }).toList(),
+                  onChanged: (v) {
+                    if (v == null) return;
+                    final r = rows.firstWhere((x) => x['id'] == v);
+                    final due = (r['amount'] as int) - (r['paid_amount'] as int);
+                    setDialogState(() {
+                      installmentId = v;
+                      amount.text = due.toString();
+                    });
+                  },
+                ),
+                DropdownButtonFormField<int>(
+                  value: accountId,
+                  decoration: const InputDecoration(labelText: 'حساب صندوق'),
+                  items: accounts.map((a) => DropdownMenuItem<int>(
+                    value: a['id'] as int,
+                    child: Text(a['name'] as String),
+                  )).toList(),
+                  onChanged: (v) => setDialogState(() => accountId = v),
+                ),
+                TextField(
+                  controller: amount,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(labelText: 'مبلغ پرداخت به ${widget.currency}'),
+                ),
+                OutlinedButton(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: date,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (picked != null) setDialogState(() => date = picked);
+                  },
+                  child: Text('تاریخ پرداخت: ${jalali(date)}'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('انصراف'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('ثبت بازپرداخت'),
+            ),
+          ],
+        ),
+      ),
+    );
+    var normalized = amount.text.trim();
+    const fa = '۰۱۲۳۴۵۶۷۸۹';
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    const en = '0123456789';
+    for (var i = 0; i < 10; i++) {
+      normalized = normalized.replaceAll(fa[i], en[i]).replaceAll(ar[i], en[i]);
+    }
+    final value = int.tryParse(normalized.replaceAll(',', '').replaceAll('٬', '').replaceAll(' ', ''));
+    if (ok == true && installmentId != null && value != null && value > 0) {
+      final current = rows.firstWhere((r) => r['id'] == installmentId);
+      final due = (current['amount'] as int) - (current['paid_amount'] as int);
+      if (value <= due) {
+        await AppDatabase.instance.payInstallment(
+          installmentId!,
+          value,
+          date,
+          accountId: accountId,
+        );
+        if (mounted) setState(() => revision++);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('مبلغ پرداخت از مانده قسط بیشتر است: ${money(due, widget.currency)}')),
+        );
+      }
+    }
+    amount.dispose();
+  }
 
   Future<void> editMemberTransaction(Map<String,Object?> row)async{
     const choices={'share':'سهم ماهانه','opening_share':'مانده قبلی سهم','share_out':'اصلاح کاهشی سهم','opening_saving':'مانده قبلی پس‌انداز','donation':'نذر حضرت مهدی','opening_loan':'مانده قبلی بدهی','saving_in':'واریز پس‌انداز','saving_out':'برداشت پس‌انداز','grant':'بلاعوض','grant_out':'اصلاح کاهشی بلاعوض','adjustment_in':'اصلاحیه افزایشی','adjustment_out':'اصلاحیه کاهشی'};
