@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
+import '../widgets/global_app_controls.dart';
 import '../services/credit_service.dart';
 import '../utils/formatters.dart';
 import '../utils/account_confirmation.dart';
@@ -11,7 +12,7 @@ import '../utils/jalali_date_picker.dart';
 
 class LoansScreen extends StatefulWidget{final int fundId;final String currency;final VoidCallback onChanged;final bool onlyNonMember;const LoansScreen({super.key,required this.fundId,required this.currency,required this.onChanged,this.onlyNonMember=false});@override State<LoansScreen> createState()=>_LoansScreenState();}
 class _LoansScreenState extends State<LoansScreen>{
- int revision=0;final search=TextEditingController();String query='';late Future<List<Map<String,Object?>>> loansFuture;@override void initState(){super.initState();loansFuture=load();}void _refresh(){if(!mounted)return;setState((){revision++;loansFuture=load();});}
+ int revision=0;final search=TextEditingController();String query='';late Future<List<Map<String,Object?>>> loansFuture;void _globalRefresh(){if(!mounted)return;setState((){revision++;loansFuture=load();});}@override void initState(){super.initState();loansFuture=load();GlobalAppControls.dataRevision.addListener(_globalRefresh);}void _refresh(){if(!mounted)return;setState((){revision++;loansFuture=load();});}
   int? _parseMoney(String value){
     var raw=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','').replaceAll('٫','.');
     const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';
@@ -21,7 +22,7 @@ class _LoansScreenState extends State<LoansScreen>{
   String _normalizeSearch(String value){var v=value.toLowerCase().replaceAll(' ','').replaceAll('‌','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){v=v.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return v;}
   bool _matchesLoan(Map<String,Object?> loan){final q=_normalizeSearch(query);if(q.isEmpty)return true;final values=['member_name','borrower_name','loan_label','source_sheet','issued_at','issued_at_raw','note','guarantor_name','record_kind','id','principal','remaining'].map((k)=>(loan[k]??'').toString());return values.any((v)=>_normalizeSearch(v).contains(q));}
   @override void didUpdateWidget(covariant LoansScreen oldWidget){super.didUpdateWidget(oldWidget);if(oldWidget.fundId!=widget.fundId){loansFuture=load();}}
-  @override void dispose(){search.dispose();super.dispose();}
+  @override void dispose(){GlobalAppControls.dataRevision.removeListener(_globalRefresh);search.dispose();super.dispose();}
   @override
   Widget build(BuildContext context)=>Scaffold(
     appBar:widget.onlyNonMember?AppBar(title:const Text('وام‌های غیرعضو صندوق اصلی')):null,
