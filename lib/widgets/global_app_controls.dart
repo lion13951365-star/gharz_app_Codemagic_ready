@@ -152,6 +152,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surface,
     child: SafeArea(
+      top: false,
       bottom: false,
       child: Container(
         width: double.infinity,
@@ -164,9 +165,8 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
         child: SizedBox(
           height: 34,
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              const SizedBox(width: 0),
               IconButton(
                 tooltip: 'ذخیره همه تغییرات',
                 onPressed: _busy ? null : _save,
@@ -179,7 +179,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
                 tooltip: 'لغو تغییرات ذخیره‌نشده',
                 onPressed: _busy ? null : _discard,
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                 padding: EdgeInsets.zero,
                 icon: const Icon(Icons.delete_sweep_outlined, size: 25),
               ),
@@ -194,9 +194,9 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   _busy
                       ? const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.8))
-                      : const Icon(Icons.undo, size: 14),
+                      : const Icon(Icons.undo, size: 18),
                   const SizedBox(width: 3),
-                  const Text('بازگشت', style: TextStyle(fontSize: 11)),
+                  const Text('بازگشت', style: TextStyle(fontSize: 13)),
                 ]),
               ),
               FilledButton.tonal(
@@ -208,9 +208,9 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
                 ),
                 onPressed: _busy ? null : _redo,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.redo, size: 14),
+                  const Icon(Icons.redo, size: 18),
                   const SizedBox(width: 3),
-                  const Text('انجام مجدد', style: TextStyle(fontSize: 11)),
+                  const Text('انجام مجدد', style: TextStyle(fontSize: 13)),
                 ]),
               ),
             ],
