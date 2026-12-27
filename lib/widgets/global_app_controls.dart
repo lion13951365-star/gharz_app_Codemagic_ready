@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
 
@@ -20,6 +21,36 @@ class GlobalUndoBar extends StatefulWidget {
 
 class _GlobalUndoBarState extends State<GlobalUndoBar> {
   bool _busy = false;
+  Timer? _dirtyCheckTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncDirtyState();
+    // SQLite history is written by triggers from many different screens;
+    // poll it while the toolbar stays mounted so the save color updates
+    // without waiting for navigation/reload callbacks.
+    _dirtyCheckTimer = Timer.periodic(const Duration(milliseconds: 350), (_) => _syncDirtyState());
+  }
+
+  Future<void> _syncDirtyState() async {
+    try {
+      final db = await AppDatabase.instance.database;
+      final rows = await db.query('operation_history', columns: ['id'], limit: 1);
+      final dirty = rows.isNotEmpty;
+      if (GlobalAppControls.hasUnsavedChanges.value != dirty) {
+        GlobalAppControls.hasUnsavedChanges.value = dirty;
+      }
+    } catch (_) {
+      // Keep the last known state if the database is temporarily unavailable.
+    }
+  }
+
+  @override
+  void dispose() {
+    _dirtyCheckTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _save() async {
     if (_busy) return;
@@ -140,9 +171,9 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
                 tooltip: 'ذخیره همه تغییرات',
                 onPressed: _busy ? null : _save,
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                 padding: EdgeInsets.zero,
-                icon: ValueListenableBuilder<bool>(valueListenable: GlobalAppControls.hasUnsavedChanges, builder: (context, dirty, _) => Icon(Icons.save_outlined, size: 17, color: dirty ? Colors.red : Colors.green)),
+                icon: ValueListenableBuilder<bool>(valueListenable: GlobalAppControls.hasUnsavedChanges, builder: (context, dirty, _) => Icon(Icons.save_outlined, size: 25, color: dirty ? Colors.red : Colors.green)),
               ),
               IconButton(
                 tooltip: 'لغو تغییرات ذخیره‌نشده',
@@ -150,7 +181,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                 padding: EdgeInsets.zero,
-                icon: const Icon(Icons.delete_sweep_outlined, size: 17),
+                icon: const Icon(Icons.delete_sweep_outlined, size: 25),
               ),
               FilledButton.tonal(
                 style: FilledButton.styleFrom(
