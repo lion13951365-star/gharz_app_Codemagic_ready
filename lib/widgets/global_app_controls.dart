@@ -7,6 +7,7 @@ class GlobalAppControls {
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   static Future<void> Function()? refresh;
   static Future<void> Function()? refreshCurrent;
+  static final ValueNotifier<int> dataRevision = ValueNotifier<int>(0);
 }
 
 class GlobalUndoBar extends StatefulWidget {
@@ -83,6 +84,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
+      GlobalAppControls.dataRevision.value++;
       await GlobalAppControls.refreshCurrent?.call();
     } catch (error) {
       if (!mounted) return;
