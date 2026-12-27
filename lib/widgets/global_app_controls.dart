@@ -155,23 +155,23 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       bottom: false,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(color: Theme.of(context).dividerColor.withOpacity(.35)),
           ),
         ),
         child: SizedBox(
-          height: 38,
+          height: 34,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const SizedBox(width: 2),
+              const SizedBox(width: 0),
               IconButton(
                 tooltip: 'ذخیره همه تغییرات',
                 onPressed: _busy ? null : _save,
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                 padding: EdgeInsets.zero,
                 icon: ValueListenableBuilder<bool>(valueListenable: GlobalAppControls.hasUnsavedChanges, builder: (context, dirty, _) => Icon(Icons.save_outlined, size: 25, color: dirty ? Colors.red : Colors.green)),
               ),
