@@ -11,6 +11,8 @@ class _AppShellState extends State<AppShell>{
   try {
    final f=await AppDatabase.instance.funds();
    final db=await AppDatabase.instance.database;
+   final history=await db.query('operation_history',columns:['id'],limit:1);
+   GlobalAppControls.hasUnsavedChanges.value=history.isNotEmpty;
    final saved=await db.query('app_settings',where:'key=?',whereArgs:['last_selected_fund_id'],limit:1);
    final savedId=saved.isEmpty?null:int.tryParse((saved.first['value']??'').toString());
    if(!mounted)return;
