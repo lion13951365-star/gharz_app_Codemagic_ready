@@ -604,17 +604,20 @@ class LegacyFundImporter {
           final sourceRemaining = _number(old['remaining']);
           final sourceRowNumber = (old['row'] as num?)?.toInt() ?? i+1;
           final existing = existingBySourceRow[sourceRowNumber];
-          if (sourceRemaining == null || sourceRemaining == 0) {
-            if (existing != null) {
-              await tx.delete('legacy_loan_records',
-                where:'id=?',whereArgs:[existing['id']]);
-            }
+          // سابقهٔ وام صفرمانده هم باید نگه داشته شود؛ صفر بودن مانده یعنی تسویه،
+          // نه حذف سابقه. حذف این ردیف‌ها باعث ناپدیدشدن وام از صفحه عضو می‌شود،
+          // در حالی که جمع‌های مالی و تراکنش‌های تاریخی آن هنوز باقی‌اند.
+          if (existing != null && (sourceRemaining == null || sourceRemaining == 0)) {
+            await tx.update('legacy_loan_records',
+              {'remaining':0,'record_kind':'legacy_settled'},
+              where:'id=?',whereArgs:[existing['id']]);
             continue;
           }
           if (existing == null) continue; // حذف قبلی کاربر حفظ می‌شود.
           final currentRemaining = (existing['remaining'] as num?)?.toInt() ?? 0;
           if (currentRemaining == 0) {
-            await tx.delete('legacy_loan_records',
+            await tx.update('legacy_loan_records',
+              {'remaining':0,'record_kind':'legacy_settled'},
               where:'id=?',whereArgs:[existing['id']]);
           }
         }
