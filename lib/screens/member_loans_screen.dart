@@ -518,7 +518,6 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     }
     amountController.dispose();
   }
-  void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   Widget _header(Map<String,Object?> loan, int index) {
     final isLegacy = loan['history_type']=='legacy';
     final principal = _int(loan['principal']);
