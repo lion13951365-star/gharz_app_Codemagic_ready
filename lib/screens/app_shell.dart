@@ -5,7 +5,6 @@ class _AppShellState extends State<AppShell>{
  int tab=0,revision=0;int? fundId;String currency='تومان';String? loadError;void _globalTabChanged(){if(mounted&&tab!=GlobalAppControls.selectedTab.value)setState(()=>tab=GlobalAppControls.selectedTab.value);}@override void initState(){super.initState();tab=GlobalAppControls.selectedTab.value;GlobalAppControls.visible.value=true;GlobalAppControls.refresh=reload;GlobalAppControls.refreshCurrent=refreshAfterGlobalUndo;GlobalAppControls.selectedTab.addListener(_globalTabChanged);reload();}@override void dispose(){GlobalAppControls.selectedTab.removeListener(_globalTabChanged);GlobalAppControls.visible.value=false;GlobalAppControls.refresh=null;GlobalAppControls.refreshCurrent=null;super.dispose();}
  Future<void> refreshAfterGlobalUndo() async {
   // Refresh active screen data immediately after global undo/redo.
-  GlobalAppControls.navigatorKey.currentState?.popUntil((route)=>route.isFirst);
   await reload();
  }
  Future<void> reload()async{
