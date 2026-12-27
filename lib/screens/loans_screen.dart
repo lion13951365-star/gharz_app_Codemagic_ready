@@ -27,6 +27,7 @@ class _LoansScreenState extends State<LoansScreen>{
   Widget build(BuildContext context)=>Scaffold(
     appBar:widget.onlyNonMember?AppBar(title:const Text('وام‌های غیرعضو صندوق اصلی')):null,
     floatingActionButton:FloatingActionButton.extended(onPressed:widget.onlyNonMember?()=>managedDialog('miscellaneous'):addLoan,icon:const Icon(Icons.add),label:Text(widget.onlyNonMember?'ثبت وام غیرعضو':'وام جدید عضو')),
+    floatingActionButtonLocation:FloatingActionButtonLocation.endFloat,
     body:FutureBuilder<List<Map<String,Object?>>>(
       future:loansFuture,
       builder:(context,s){
@@ -96,6 +97,7 @@ class _LoansScreenState extends State<LoansScreen>{
           final visibleMisc=misc.where(_matchesLoan).toList();
           final visibleSettled=settledMiscLoans.where(_matchesLoan).toList();
           return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+            if(!widget.onlyNonMember)Padding(padding:const EdgeInsets.only(bottom:10),child:FilledButton.icon(onPressed:()=>openLoanPaymentEntry(active),icon:const Icon(Icons.payments_outlined),label:const Text('ثبت بازپرداخت / تراکنش وام'),style:FilledButton.styleFrom(minimumSize:const Size.fromHeight(46)))),
             TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی نام، تاریخ، مبلغ یا مانده وام‌گیرنده',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
             const SizedBox(height:12),
             Text('وام‌های پرداخت‌شده از صندوق اصلی به افراد غیرعضو',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.bold)),
@@ -111,6 +113,7 @@ class _LoansScreenState extends State<LoansScreen>{
           ]);
         }
         return ListView(padding:const EdgeInsets.fromLTRB(12,12,12,90),children:[
+          Padding(padding:const EdgeInsets.only(bottom:10),child:FilledButton.icon(onPressed:()=>openLoanPaymentEntry(active),icon:const Icon(Icons.payments_outlined),label:const Text('ثبت بازپرداخت / تراکنش وام'),style:FilledButton.styleFrom(minimumSize:const Size.fromHeight(46)))),
           TextField(controller:search,decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'جستجوی وام‌گیرنده، تاریخ، مبلغ، مانده یا عضو',suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:(){search.clear();setState(()=>query='');}),border:const OutlineInputBorder()),onChanged:(v)=>setState(()=>query=v.trim())),
 
           if(query.isNotEmpty)FutureBuilder<List<Map<String,Object?>>>(
@@ -310,6 +313,26 @@ class _LoansScreenState extends State<LoansScreen>{
       final member=memberById[id];out.add({...summary,'loan_label':'وام قبلی','member_name':member?['name']??summary['member_name'],'group_id':member?['group_id'],'group_name':member==null?'بدون گروه':groupNames[(member['group_id'] as num?)?.toInt()]??'بدون گروه','is_legacy':true,'installments':<Map<String,Object?>>[],'legacy_overdue':<Map<String,Object?>>[]});
     }
     return out;
+  }
+  Future<void> openLoanPaymentEntry(List<Map<String,Object?>> activeLoans)async{
+    final memberLoans=activeLoans.where((loan)=>loan['member_id']!=null).toList();
+    if(memberLoans.isEmpty){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('وام فعالِ عضو برای ثبت بازپرداخت پیدا نشد. برای وام‌های غیرعضو، ردیف وام را باز کنید و بخش «سوابق و ثبت بازپرداخت» را انتخاب کنید.')));
+      return;
+    }
+    var selected=memberLoans.first;
+    final chosen=await showDialog<Map<String,Object?>>(context:context,builder:(c)=>StatefulBuilder(builder:(c,setS)=>AlertDialog(
+      title:const Text('انتخاب وام برای ثبت بازپرداخت'),
+      content:DropdownButtonFormField<Map<String,Object?>>(
+        value:selected,
+        isExpanded:true,
+        decoration:const InputDecoration(labelText:'عضو و وام'),
+        items:memberLoans.map((loan)=>DropdownMenuItem(value:loan,child:Text('${loan['member_name']??'عضو'} • ${loan['loan_label']??'وام شماره ${loan['id']}'}',overflow:TextOverflow.ellipsis))).toList(),
+        onChanged:(v)=>setS(()=>selected=v??selected),
+      ),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,selected),child:const Text('ادامه برای ثبت پرداخت'))],
+    )));
+    if(chosen!=null)await openMemberLoans(chosen);
   }
   Future<void> openMemberLoans(Map<String,Object?> loan)async{
     final memberId=(loan['member_id'] as num?)?.toInt();
