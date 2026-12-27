@@ -8,6 +8,7 @@ class GlobalAppControls {
   static Future<void> Function()? refresh;
   static Future<void> Function()? refreshCurrent;
   static final ValueNotifier<int> dataRevision = ValueNotifier<int>(0);
+  static final ValueNotifier<bool> hasUnsavedChanges = ValueNotifier<bool>(false);
 }
 
 class GlobalUndoBar extends StatefulWidget {
@@ -25,9 +26,9 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
     setState(() => _busy = true);
     try {
       await AppDatabase.instance.saveDraftChanges();
+      GlobalAppControls.hasUnsavedChanges.value = false;
       await GlobalAppControls.refresh?.call();
       if (!mounted) return;
-      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(const SnackBar(content: Text('همه تغییرات ذخیره شد.')));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text('ذخیره انجام نشد: $error')));
@@ -53,9 +54,9 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
     setState(() => _busy = true);
     try {
       await AppDatabase.instance.discardDraftChanges();
+      GlobalAppControls.hasUnsavedChanges.value = false;
       await GlobalAppControls.refresh?.call();
       if (!mounted) return;
-      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(const SnackBar(content: Text('تغییرات ذخیره‌نشده لغو شد.')));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text('لغو تغییرات انجام نشد: $error')));
@@ -81,9 +82,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
 
       final message = await AppDatabase.instance.undoGlobalOperation(fundId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
+      // Successful Undo is intentionally silent; errors are still reported.
       GlobalAppControls.dataRevision.value++;
       await GlobalAppControls.refreshCurrent?.call();
     } catch (error) {
@@ -107,7 +106,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       if (fundId == null) throw StateError('شناسهٔ صندوق معتبر نیست.');
       final message = await AppDatabase.instance.redoGlobalOperation(fundId);
       if (!mounted) return;
-      ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(message)));
+      // Successful Redo is intentionally silent; errors are still reported.
       GlobalAppControls.dataRevision.value++;
       await GlobalAppControls.refreshCurrent?.call();
     } catch (error) {
@@ -149,7 +148,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints.tightFor(width: 32, height: 32),
                 padding: EdgeInsets.zero,
-                icon: const Icon(Icons.save_outlined, size: 17),
+                icon: ValueListenableBuilder<bool>(valueListenable: GlobalAppControls.hasUnsavedChanges, builder: (context, dirty, _) => Icon(Icons.save_outlined, size: 17, color: dirty ? Colors.red : Colors.green)),
               ),
               IconButton(
                 tooltip: 'لغو تغییرات ذخیره‌نشده',
