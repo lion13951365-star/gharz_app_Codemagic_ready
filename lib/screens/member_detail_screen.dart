@@ -114,9 +114,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             _metric('وام',totalLoanPrincipal,'loan',transactions,allLoans,outstandingLoans,memberName:member['name'] as String,
               subtitle:'مانده بدهی فعلی: ${money(currentLoanDebt,widget.currency)} • معوق: ${faDigits(lateInstallments.toString())} قسط'),
             Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[_detailLine('مجموع اصل وام‌های فعال',money(activeLoanPrincipal,widget.currency)),_detailLine('مجموع وام‌های تسویه‌شده تا امروز',money(settledLoanPrincipal,widget.currency)),_detailLine('مجموع کل وام‌های دریافتی',money(totalLoanPrincipal,widget.currency))]))),
-            if((member['exit_status'] as num?)?.toInt()==1)
-              Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                const Text('سوابق وام اعضای انصرافی',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
+            Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text((member['exit_status'] as num?)?.toInt()==1?'سوابق وام عضو انصرافی':'وام‌ها و بازپرداخت‌های عضو',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)),
                 const SizedBox(height:8),
                 if(allLoans.isEmpty)const Text('برای این عضو سابقه وامی ثبت نشده است.'),
                 ...allLoans.map(_loanCard),
