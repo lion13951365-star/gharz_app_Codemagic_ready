@@ -33,12 +33,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
           final rows = snapshot.data ?? [];
-          if (rows.isEmpty) return const Center(child: Text('گردش مالی خالی است.'));
           return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
-            itemCount: rows.length,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            itemCount: rows.length + 1,
             itemBuilder: (context, index) {
-              final row = rows[index];
+              if(index==0)return Padding(padding:const EdgeInsets.only(bottom:10),child:FilledButton.icon(onPressed:add,icon:const Icon(Icons.add),label:const Text('ثبت تراکنش جدید'),style:FilledButton.styleFrom(minimumSize:const Size.fromHeight(48))));
+              if(rows.isEmpty)return const Card(child:ListTile(leading:Icon(Icons.receipt_long_outlined),title:Text('گردش مالی خالی است.'),subtitle:Text('برای شروع، تراکنش جدید ثبت کنید.')));
+              final row = rows[index-1];
               final type = row['type'] as String;
               final outgoing = {'saving_out', 'share_out', 'grant_out', 'misc_donation_out', 'loan_given', 'adjustment_out', 'bank_withdrawal'}.contains(type);
               return Card(
