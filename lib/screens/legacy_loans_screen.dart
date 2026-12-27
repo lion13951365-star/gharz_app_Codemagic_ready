@@ -1,6 +1,7 @@
 // Build trigger after duplicate declaration fix.
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
+import '../widgets/global_app_controls.dart';
 import '../utils/formatters.dart';
 
 class LegacyLoansScreen extends StatefulWidget {
@@ -13,6 +14,9 @@ class LegacyLoansScreen extends StatefulWidget {
 
 class _LegacyLoansScreenState extends State<LegacyLoansScreen> {
   int revision=0;
+  void _globalRefresh(){if(mounted)setState(()=>revision++);}
+  @override void initState(){super.initState();GlobalAppControls.dataRevision.addListener(_globalRefresh);}
+  @override void dispose(){GlobalAppControls.dataRevision.removeListener(_globalRefresh);super.dispose();}
   void refresh(){if(mounted)setState(()=>revision++);}
 
   @override
