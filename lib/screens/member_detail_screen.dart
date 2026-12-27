@@ -369,19 +369,42 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
     if(ok==true){try{await AppDatabase.instance.settleLoanRecord(source:loan['history_type']=='legacy'?'member_legacy':'standard',id:loan['id'] as int,date:DateTime.now(),accountId:accountId);if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تسویه وام انجام نشد: $e')));}}
   }
 
-  Future<void> payCurrentLoan(Map<String,Object?> loan) async {
-    final accountId=await _chooseFundAccount();if(accountId==null)return;
-    final amount=TextEditingController();
-    final remaining=(loan['remaining'] as num?)?.toInt()??0;
-    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(
-      title:Text('پرداخت چند قسط • ${loan['id']}'),
-      content:Column(mainAxisSize:MainAxisSize.min,children:[Text('مانده وام: ${money(remaining,widget.currency)}'),TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ پرداخت (حداکثر ${money(remaining,widget.currency)})'))]),
-      actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('ثبت پرداخت'))],
-    ));
-    final value=_parseMoney(amount.text);amount.dispose();
-    if(ok==true&&value!=null){try{await AppDatabase.instance.payLoanRecord(source:'standard',id:loan['id'] as int,amount:value,date:DateTime.now(),accountId:accountId);if(mounted)setState(()=>revision++);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}}
+  Future<void> payCurrentLoan(Map<String, Object?> loan) async {
+    final accountId = await _chooseFundAccount();
+    if (accountId == null) return;
+    final amount = TextEditingController();
+    final remaining = (loan['remaining'] as num?)?.toInt() ?? 0;
+    var paymentDate = DateTime.now();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setDialogState) => AlertDialog(
+          title: Text('ثبت بازپرداخت وام شماره ${loan['id']}'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('مانده وام: ${money(remaining, widget.currency)}'),
+            TextField(controller: amount, keyboardType: TextInputType.number, inputFormatters: [ThousandsSeparatorInputFormatter()], decoration: InputDecoration(labelText: 'مبلغ پرداخت (حداکثر ${money(remaining, widget.currency)})')),
+            OutlinedButton(onPressed: () async {
+              final picked = await showJalaliDatePicker(context: c, initialDate: paymentDate, firstDate: DateTime(2000), lastDate: DateTime(2100));
+              if (picked != null) setDialogState(() => paymentDate = picked);
+            }, child: Text('تاریخ بازپرداخت: ${jalali(paymentDate)}')),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('ثبت پرداخت'))],
+        ),
+      ),
+    );
+    final value = _parseMoney(amount.text);
+    amount.dispose();
+    if (ok == true && value != null && value > 0) {
+      final approved = await confirmAccountMovement(context: context, fundId: widget.fundId, accountId: accountId, amount: value, incoming: true, currency: widget.currency, title: 'تأیید ثبت بازپرداخت وام عضو');
+      if (!approved) return;
+      try {
+        await AppDatabase.instance.payLoanRecord(source: 'standard', id: loan['id'] as int, amount: value, date: paymentDate, accountId: accountId);
+        if (mounted) setState(() => revision++);
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ثبت بازپرداخت وام ناموفق بود: $e')));
+      }
+    }
   }
-
   Future<void> deleteCurrentLoan(Map<String, Object?> loan) async {
     final ok = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
       title: const Text('حذف کامل وام'),
