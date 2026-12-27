@@ -135,13 +135,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Flexible(
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.history, size: 16),
-                  SizedBox(width: 4),
-                  Text('تغییرات', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-                ]),
-              ),
+              const SizedBox(width: 2),
               IconButton(
                 tooltip: 'ذخیره همه تغییرات',
                 onPressed: _busy ? null : _save,
