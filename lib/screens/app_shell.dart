@@ -7,7 +7,8 @@ class _AppShellState extends State<AppShell>{
   // Refresh active screen data immediately after global undo/redo.
   GlobalAppControls.navigatorKey.currentState?.popUntil((route)=>route.isFirst);
   await reload();
- }\n Future<void> reload()async{
+ }
+ Future<void> reload()async{
   try {
    final f=await AppDatabase.instance.funds();
    final db=await AppDatabase.instance.database;
@@ -26,7 +27,7 @@ class _AppShellState extends State<AppShell>{
     revision++;
    });
   } catch(error, stack){
-   debugPrint('AppShell loading failed: $error\\n$stack');
+   debugPrint('AppShell loading failed: $error\n$stack');
    if(mounted)setState(()=>loadError=error.toString());
   }
  }
