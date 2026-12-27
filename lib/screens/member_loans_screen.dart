@@ -451,6 +451,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
         title:'ویرایش یا حذف پرداخت‌های همین قسط',
         currency:widget.currency,
         fundId:widget.fundId,
+        memberId:widget.memberId,
+        reloadHistory:()=>AppDatabase.instance.database.then((db)=>db.query('transactions',where:'fund_id=? AND member_id=? AND type=? AND installment_id=?',whereArgs:[widget.fundId,widget.memberId,'loan_payment',installmentId],orderBy:'date DESC,id DESC')),
         suggestedAmount:(amount-paid).clamp(0,1<<60),
         history:history,
         onSave:(value,date,accountId,affect)async{
