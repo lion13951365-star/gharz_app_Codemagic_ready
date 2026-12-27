@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
+import '../widgets/global_app_controls.dart';
 import '../utils/formatters.dart';
 import '../utils/account_confirmation.dart';
 
@@ -10,6 +11,9 @@ class MiscellaneousLoansScreen extends StatefulWidget {
 }
 class _MiscellaneousLoansScreenState extends State<MiscellaneousLoansScreen>{
  int revision=0;
+ void _globalRefresh(){if(mounted)setState(()=>revision++);}
+ @override void initState(){super.initState();GlobalAppControls.dataRevision.addListener(_globalRefresh);}
+ @override void dispose(){GlobalAppControls.dataRevision.removeListener(_globalRefresh);super.dispose();}
  void refresh(){if(mounted)setState(()=>revision++);widget.onChanged();}
  @override Widget build(BuildContext context)=>Scaffold(
   appBar:AppBar(title:const Text('قرض‌الحسنه متفرقه')),
