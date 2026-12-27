@@ -83,7 +83,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
-      await GlobalAppControls.refresh?.call();
+      await GlobalAppControls.refreshCurrent?.call();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -106,7 +106,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       final message = await AppDatabase.instance.redoGlobalOperation(fundId);
       if (!mounted) return;
       ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(message)));
-      await GlobalAppControls.refresh?.call();
+      await GlobalAppControls.refreshCurrent?.call();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text('انجام مجدد نشد: $error')));
