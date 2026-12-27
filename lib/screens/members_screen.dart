@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
+import '../widgets/global_app_controls.dart';
 import '../utils/formatters.dart';
 import 'member_detail_screen.dart';
 import 'member_groups_screen.dart';
@@ -16,9 +17,12 @@ class MembersScreen extends StatefulWidget {
 class _MembersScreenState extends State<MembersScreen> {
   int revision = 0;
   final search = TextEditingController();
+  void _globalRefresh(){if(mounted)setState(()=>revision++);}
+  @override void initState(){super.initState();GlobalAppControls.dataRevision.addListener(_globalRefresh);}
 
   @override
   void dispose() {
+    GlobalAppControls.dataRevision.removeListener(_globalRefresh);
     search.dispose();
     super.dispose();
   }
