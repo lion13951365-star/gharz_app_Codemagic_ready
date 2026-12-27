@@ -9,13 +9,14 @@ class PaymentHistoryEditor extends StatefulWidget {
   final String title;
   final String currency;
   final int fundId;
-  final int memberId;
+  final int? memberId;
+  final Future<List<Map<String,Object?>>> Function()? reloadHistory;
   final int suggestedAmount;
   final List<Map<String,Object?>> history;
   final Future<void> Function(int amount, DateTime date, int accountId, bool affectAccountBalance) onSave;
   final Future<void> Function(Map<String,Object?> row,bool affectAccountBalance)? onDelete;
   final Future<void> Function(Map<String,Object?> row,int amount,DateTime date,int accountId,bool affectAccountBalance)? onEdit;
-  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.fundId,required this.memberId,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete,this.onEdit});
+  const PaymentHistoryEditor({super.key,required this.title,required this.currency,required this.fundId,this.memberId,this.reloadHistory,required this.suggestedAmount,required this.history,required this.onSave,this.onDelete,this.onEdit});
   @override
   State<PaymentHistoryEditor> createState()=>_PaymentHistoryEditorState();
 }
@@ -34,7 +35,7 @@ class _PaymentHistoryEditorState extends State<PaymentHistoryEditor> {
   bool affectAccountBalance=true;
   @override
   void initState(){super.initState();drafts=[_PaymentDraft(widget.suggestedAmount)];history=List<Map<String,Object?>>.from(widget.history);GlobalAppControls.dataRevision.addListener(_globalRefresh);_loadAccounts();}
-  Future<void> _globalRefresh() async {final db=await AppDatabase.instance.database;final rows=await db.query('transactions',where:'fund_id=? AND member_id=? AND type=?',whereArgs:[widget.fundId,widget.memberId,'share'],orderBy:'date DESC,id DESC');if(!mounted)return;setState(()=>history=rows);}
+  Future<void> _globalRefresh() async {try{final rows=widget.reloadHistory!=null?await widget.reloadHistory!():widget.memberId==null?List<Map<String,Object?>>.from(widget.history):await (await AppDatabase.instance.database).query('transactions',where:'fund_id=? AND member_id=? AND type=?',whereArgs:[widget.fundId,widget.memberId,'share'],orderBy:'date DESC,id DESC');if(!mounted)return;setState(()=>history=rows);}catch(_){if(mounted)setState(()=>history=List<Map<String,Object?>>.from(widget.history));}}
 
   Future<void> _loadAccounts()async{var rows=await AppDatabase.instance.accounts(widget.fundId);if(rows.isEmpty){await AppDatabase.instance.defaultAccountId(widget.fundId);rows=await AppDatabase.instance.accounts(widget.fundId);}if(!mounted)return;setState((){accounts=rows;accountId=rows.first['id'] as int;});}
   @override
