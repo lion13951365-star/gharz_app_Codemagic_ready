@@ -480,6 +480,45 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     await _refresh();
   }
 
+  Future<void> _openLoanPayment(Map<String,Object?> loan) async {
+    final legacy=loan['history_type']=='legacy';
+    final id=_int(loan['id']);
+    final remaining=_int(loan['remaining']);
+    if(remaining<=0){_message('این وام مانده‌ای برای پرداخت ندارد.');return;}
+    final accounts=await AppDatabase.instance.accounts(widget.fundId);
+    if(accounts.isEmpty){_message('برای این صندوق حساب فعالی تعریف نشده است.');return;}
+    final schedule=legacy?_legacySchedule(loan):(loan['installments'] as List).cast<Map<String,Object?>>();
+    final firstOpen=schedule.where((row)=>_int(row['amount'])>_int(row['paid_amount'])).toList();
+    final suggested=firstOpen.isEmpty?remaining:(_int(firstOpen.first['amount'])-_int(firstOpen.first['paid_amount']));
+    final amountController=TextEditingController(text:groupedNumber(suggested.clamp(1,remaining)));
+    var accountId=_int(accounts.first['id']);
+    final defaultRows=accounts.where((a)=>_int(a['is_default'])==1).toList();
+    if(defaultRows.isNotEmpty)accountId=_int(defaultRows.first['id']);
+    var affect=true; var date=DateTime.now();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,setS)=>AlertDialog(
+      title:const Text('ثبت پرداخت اقساط وام'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text('مانده کل وام: '+money(remaining,widget.currency)),
+        const SizedBox(height:8),
+        TextField(controller:amountController,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ پرداخت ('+widget.currency+')',helperText:'پیش‌فرض برابر مانده اولین قسط پرداخت‌نشده است.')),
+        const SizedBox(height:10),
+        DropdownButtonFormField<int>(value:accountId,decoration:const InputDecoration(labelText:'حساب صندوق'),items:accounts.map((a)=>DropdownMenuItem<int>(value:_int(a['id']),child:Text((a['name']??'حساب').toString()))).toList(),onChanged:(v){if(v!=null)setS(()=>accountId=v);}),
+        CheckboxListTile(contentPadding:EdgeInsets.zero,title:const Text('تأثیر در موجودی حساب'),value:affect,onChanged:(v)=>setS(()=>affect=v??true)),
+        OutlinedButton.icon(onPressed:()async{final picked=await showJalaliDatePicker(context:ctx,initialDate:date);if(picked!=null)setS(()=>date=picked);},icon:const Icon(Icons.calendar_month),label:Text('تاریخ پرداخت: '+jalali(date))),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت پرداخت'))],
+    )));
+    if(ok==true){
+      final amount=_parseAmount(amountController.text);
+      if(amount<=0||amount>remaining){_message('مبلغ پرداخت باید بیشتر از صفر و حداکثر برابر مانده کل وام باشد.');}
+      else{try{
+        await AppDatabase.instance.payLoanRecord(source:legacy?'member_legacy':'standard',id:id,amount:amount,date:date,accountId:accountId,affectAccountBalance:affect);
+        await _refresh(); _message('پرداخت ثبت شد؛ اقساط و گردش مالی صندوق به‌روزرسانی شدند.');
+      }catch(error){_message('ثبت پرداخت انجام نشد: '+error.toString());}}
+    }
+    amountController.dispose();
+  }
+  void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   Widget _header(Map<String,Object?> loan, int index) {
     final isLegacy = loan['history_type']=='legacy';
     final principal = _int(loan['principal']);
@@ -506,6 +545,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
             _summary('تعداد اقساط',faDigits(schedule.length.toString())),
           ]),
           const Divider(height:24),
+          FilledButton.icon(onPressed:remaining>0?()=>_openLoanPayment(loan):null,icon:const Icon(Icons.payments_outlined),label:const Text('ثبت پرداخت اقساط'),style:FilledButton.styleFrom(minimumSize:const Size.fromHeight(48))),
+          const SizedBox(height:8),
           Align(alignment:AlignmentDirectional.centerEnd,child:OutlinedButton.icon(
             onPressed:()=>_deleteSelectedLoan(loan),
             icon:const Icon(Icons.delete_outline,color:Colors.red),
