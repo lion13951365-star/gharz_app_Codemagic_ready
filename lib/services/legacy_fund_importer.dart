@@ -1126,6 +1126,7 @@ class LegacyFundImporter {
     if (marker.isNotEmpty) {
       await _repairSettledHistoricalLoans(db,fundId);
       await _repairImportedMainLoanSchedules(db,fundId);
+      await _repairMainLoanBalancesFromSource(db,fundId);
       return;
     }
     await db.transaction((tx) async {
@@ -1246,8 +1247,100 @@ class LegacyFundImporter {
     // بعد از اصلاحات قدیمی نوع رکوردها را تثبیت می‌کنیم تا وام‌های تسویه‌شده دوباره فعال نشوند.
     await _repairSettledHistoricalLoans(db,fundId);
     await _repairImportedMainLoanSchedules(db,fundId);
+    await _repairMainLoanBalancesFromSource(db,fundId);
   }
 
+  // بازسازی مانده وام‌های اصلی فعال از منبع اکسل، بدون ساخت تراکنش یا تغییر حساب بانکی.
+  // این مهاجرت یک‌باره است و اقساط پرداخت‌شده داخل برنامه را از مانده منبع کم می‌کند.
+  Future<void> _repairMainLoanBalancesFromSource(Database db,int fundId) async {
+    const markerKey='legacy_main_loan_balances_source_v1';
+    final marker=await db.query('app_settings',where:'key=?',whereArgs:[markerKey],limit:1);
+    if(marker.isNotEmpty)return;
+    final batches=await db.query('import_batches',where:'source_key=?',whereArgs:[_sourceKey],limit:1);
+    if(batches.isEmpty)return;
+    final sourceRows=await db.query('imported_source_rows',where:'batch_id=? AND row_number=0',whereArgs:[batches.first['id']]);
+    var processed=0,restored=0,updated=0;
+    final issues=<String>[];
+    await db.transaction((tx) async {
+      for(final sourceRow in sourceRows){
+        try{
+          final decoded=jsonDecode(sourceRow['cells_json'] as String);
+          if(decoded is! Map||decoded['loanSchedules'] is! List||decoded['name']==null)continue;
+          final payload=Map<String,dynamic>.from(decoded);
+          final sheet=(payload['sheet']??sourceRow['sheet_name']).toString();
+          final displayName=payload['name'].toString().trim();
+          final cleanName=displayName.replaceAll(RegExp(r'\\s*\\(\\s*\\d+\\s*سهم\\s*\\)'), '').trim();
+          var members=await tx.query('members',where:'fund_id=? AND note=?',whereArgs:[fundId,'انتقال از برگه «$sheet» در فایل اکسل صندوق'],limit:1);
+          if(members.isEmpty)members=await tx.query('members',where:'fund_id=? AND name=?',whereArgs:[fundId,cleanName],limit:1);
+          if(members.isEmpty){issues.add('$sheet: عضو پیدا نشد');continue;}
+          final memberId=(members.first['id'] as num).toInt();
+          final existing=await tx.query('legacy_loan_records',where:'fund_id=? AND member_id=? AND source_sheet=?',whereArgs:[fundId,memberId,sheet]);
+          final byRow=<int,Map<String,Object?>>{for(final row in existing)if(row['source_row'] is num)(row['source_row'] as num).toInt():row};
+          final oldLoans=payload['oldLoans'] as List? ?? const [];
+          final schedules=payload['loanSchedules'] as List;
+          final usedOld=<int>{};
+          for(var i=0;i<schedules.length;i++){
+            if(schedules[i] is! Map)continue;
+            final schedule=Map<String,dynamic>.from(schedules[i] as Map);
+            final principal=_number(schedule['principal']);
+            final sourceRemaining=_number(schedule['remaining']);
+            if(principal==null||principal<=0||sourceRemaining==null)continue;
+            int? oldIndex;
+            for(var j=0;j<oldLoans.length;j++){
+              if(usedOld.contains(j)||oldLoans[j] is! Map)continue;
+              final old=oldLoans[j] as Map;
+              final label=(old['label']??'').toString();
+              if(label.contains('قبلی'))continue;
+              if(label.startsWith('وام اصلی')||label.startsWith('اصلی')||
+                  (_number(old['principal'])==principal&&_number(old['remaining'])==sourceRemaining)){
+                oldIndex=j;usedOld.add(j);break;
+              }
+            }
+            final oldRow=oldIndex==null?null:oldLoans[oldIndex] as Map;
+            final label=(oldRow?['label']??(schedules.length==1?'وام اصلی':'وام اصلی ${i+1}')).toString();
+            final sourceRow=(schedule['startRow'] as num?)?.toInt()??i+1;
+            Map<String,Object?>? record=byRow[sourceRow];
+            if(record==null&&oldRow?['row'] is num)record=byRow[(oldRow!['row'] as num).toInt()];
+            if(record==null){
+              for(final candidate in existing){if((candidate['loan_label']??'').toString()==label){record=candidate;break;}}
+            }
+            final sourceInstallments=(schedule['installments'] as List? ?? const []).whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).toList();
+            final priorSchedule=record==null?'[]':((record['schedule_json'] as String?)??'[]');
+            try{
+              final prior=jsonDecode(priorSchedule);
+              if(prior is List){
+                for(final sourceItem in sourceInstallments){
+                  final due=_dateText(sourceItem['due']??sourceItem['due_date']);
+                  for(final oldItem in prior.whereType<Map>()){
+                    if(due.isEmpty||_dateText(oldItem['due']??oldItem['due_date'])!=due)continue;
+                    final paid=(oldItem['paid_amount'] as num?)?.toInt()??0;
+                    if(paid>0)sourceItem['paid_amount']=paid;
+                    if(oldItem['paid']!=null&&oldItem['paid'].toString().trim().isNotEmpty)sourceItem['paid']=oldItem['paid'];
+                    break;
+                  }
+                }
+              }
+            }catch(_){}
+            final id=record==null?null:(record['id'] as num).toInt();
+            final appPayments=id==null?0:(await tx.query('transactions',columns:['amount'],where:'fund_id=? AND member_id=? AND period LIKE ?',whereArgs:[fundId,memberId,'member-legacy-loan:$id:payment:%'])).fold<int>(0,(sum,row)=>sum+((row['amount'] as num?)?.toInt()??0));
+            final correctRemaining=(sourceRemaining*_multiplier-appPayments).clamp(0,principal*_multiplier);
+            final values=<String,Object?>{'loan_label':label,'principal':principal*_multiplier,'remaining':correctRemaining,'issued_at_raw':_dateText(schedule['date']),'source_sheet':sheet,'source_row':sourceRow,'record_kind':correctRemaining==0?'legacy_settled':'legacy','schedule_json':jsonEncode(sourceInstallments)};
+            if(record==null){
+              final newId=await tx.insert('legacy_loan_records',{'fund_id':fundId,'member_id':memberId,'borrower_name':cleanName,'guarantor_name':'',...values});
+              byRow[sourceRow]={'id':newId,...values};restored++;
+            }else{
+              await tx.update('legacy_loan_records',values,where:'id=?',whereArgs:[record['id']]);
+              byRow[sourceRow]={'id':record['id'],...values};updated++;
+            }
+          }
+          processed++;
+        }catch(error){issues.add('${sourceRow['sheet_name']}: $error');}
+      }
+      final report={'fundId':fundId,'sourceSheets':sourceRows.length,'processedSheets':processed,'restoredActiveSchedules':restored,'updatedSchedules':updated,'issues':issues,'completed':issues.isEmpty,'at':DateTime.now().toIso8601String()};
+      await tx.insert('app_settings',{'key':'legacy_main_loan_balances_source_v1_report','value':jsonEncode(report)},conflictAlgorithm:ConflictAlgorithm.replace);
+      if(issues.isEmpty&&processed>0)await tx.insert('app_settings',{'key':markerKey,'value':DateTime.now().toIso8601String()},conflictAlgorithm:ConflictAlgorithm.replace);
+    });
+  }
 
   Map<String,dynamic> _expand(Map<String,dynamic> mini) {
     final groups=(mini['groups'] as List).map((g)=>{'name':g[0],'memberCount':g[1]}).toList();
