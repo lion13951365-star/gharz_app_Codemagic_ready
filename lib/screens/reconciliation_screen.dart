@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/app_database.dart';
+import '../widgets/global_app_controls.dart';
 import '../utils/formatters.dart';
 import '../utils/account_confirmation.dart';
 
@@ -10,8 +11,10 @@ class ReconciliationScreen extends StatefulWidget {
 }
 class _ReconciliationScreenState extends State<ReconciliationScreen>{
  final shortage=TextEditingController(); int revision=0;
- @override void initState(){super.initState();loadShortage();}
- @override void dispose(){shortage.dispose();super.dispose();}
+ void _globalRefresh(){if(mounted)setState(()=>revision++);}
+ @override void initState(){super.initState();GlobalAppControls.dataRevision.addListener(_globalRefresh);loadShortage();}
+ 
+ @override void dispose(){GlobalAppControls.dataRevision.removeListener(_globalRefresh);shortage.dispose();super.dispose();}
  int parse(String value){var s=value.replaceAll(',','').replaceAll('٬','').replaceAll(' ','');const fa='۰۱۲۳۴۵۶۷۸۹',ar='٠١٢٣٤٥٦٧٨٩',en='0123456789';for(var i=0;i<10;i++){s=s.replaceAll(fa[i],en[i]).replaceAll(ar[i],en[i]);}return int.tryParse(s)??0;}
  Future<void> loadShortage()async{
   final db=AppDatabase.instance;final settings=await db.fundControlSettings(widget.fundId);var amount=settings['accepted_shortage']??0;
