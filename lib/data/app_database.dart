@@ -1083,7 +1083,20 @@ Future<void> payInstallment(int id,int amount,DateTime date,{int? accountId})asy
 
 // مسیر واحد عملیات وام؛ تمام صفحات فقط از این درگاه استفاده می‌کنند.
 Future<void> payLoanRecord({required String source,required int id,required int amount,required DateTime date,int? accountId,int? installmentId,int? installmentIndex,bool affectAccountBalance=true})async{
- final before=affectAccountBalance?null:await database;
+ final db=await database;
+ // پرداخت جدید را با شناسهٔ تراکنشِ قبل از عملیات ردیابی می‌کنیم؛ جست‌وجوی صرفاً مبلغ/تاریخ ممکن بود ثبت قبلی را اشتباه انتخاب کند.
+ int fundId;
+ if(source=='standard'){
+  final rows=await db.query('loans',columns:['fund_id'],where:'id=?',whereArgs:[id],limit:1);
+  if(rows.isEmpty)throw StateError('وام پیدا نشد.');
+  fundId=(rows.first['fund_id'] as num).toInt();
+ }else{
+  final rows=await db.query('legacy_loan_records',columns:['fund_id'],where:'id=?',whereArgs:[id],limit:1);
+  if(rows.isEmpty)throw StateError('وام پیدا نشد.');
+  fundId=(rows.first['fund_id'] as num).toInt();
+ }
+ final beforeRows=await db.query('transactions',columns:['id'],where:'fund_id=?',whereArgs:[fundId],orderBy:'id DESC',limit:1);
+ final beforeId=beforeRows.isEmpty?0:(beforeRows.first['id'] as num).toInt();
  switch(source){
   case 'standard':
    if(installmentId!=null){await payInstallment(installmentId,amount,date,accountId:accountId);}else{await payLoanAmount(id,amount,date,accountId:accountId);}break;
@@ -1096,9 +1109,11 @@ Future<void> payLoanRecord({required String source,required int id,required int 
   default: throw ArgumentError('نوع وام برای ثبت پرداخت شناخته‌شده نیست: $source');
  }
  if(!affectAccountBalance){
-  // پرداخت را در دفتر و مانده وام نگه می‌داریم، اما اثر بانکیِ مسیر قدیمی را خنثی می‌کنیم.
-  final rows=await before!.query('transactions',where:'fund_id=? AND type=? AND date=? AND amount=?',whereArgs:[(await before.query('fund_accounts',columns:['fund_id'],where:'id=?',whereArgs:[accountId],limit:1)).first['fund_id'],'loan_payment',date.toIso8601String(),amount],orderBy:'id DESC',limit:1);
-  if(rows.isNotEmpty){final row=rows.first;final acc=(row['account_id'] as num?)?.toInt();if(acc!=null){await before.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=?',[amount,acc]);}await before.update('transactions',{'account_balance_effect':0},where:'id=?',whereArgs:[row['id']]);}
+  final rows=await db.query('transactions',where:'fund_id=? AND id>? AND type=? AND amount=? AND date=?',whereArgs:[fundId,beforeId,'loan_payment',amount,date.toIso8601String()],orderBy:'id DESC',limit:1);
+  if(rows.isEmpty)throw StateError('پرداخت ثبت شد اما تراکنش تازه برای خنثی‌کردن اثر حساب پیدا نشد.');
+  final row=rows.first;final acc=(row['account_id'] as num?)?.toInt();
+  if(acc!=null){await db.rawUpdate('UPDATE fund_accounts SET current_balance=current_balance-? WHERE id=? AND fund_id=?',[amount,acc,fundId]);}
+  await db.update('transactions',{'account_balance_effect':0},where:'id=?',whereArgs:[row['id']]);
  }
 }
 Future<void> settleLoanRecord({required String source,required int id,DateTime? date,int? accountId})async{
