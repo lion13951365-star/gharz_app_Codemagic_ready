@@ -269,9 +269,51 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   }
 
   Widget _loanCard(Map<String,Object?> loan){
-    final isLegacy=loan['history_type']=='legacy';final principal=(loan['principal'] as num?)?.toInt()??0;final remaining=(loan['remaining'] as num?)?.toInt()??0;final date=isLegacy?parseLegacyDate(loan['issued_at_raw'] as String?):parseLegacyDate(loan['issued_at'] as String?);
-    final overdue=isLegacy?(loan['overdue_count'] as int?)??0:(loan['installments'] as List<Map<String,Object?>>).where((i){final due=DateTime.tryParse(i['due_date'] as String? ?? '');return due!=null&&due.isBefore(DateTime.now())&&(i['paid_amount'] as num)<(i['amount'] as num);}).length;
-    return Card(child:ExpansionTile(leading:Icon(Icons.account_balance_wallet_outlined,color:remaining>0?Colors.teal:Colors.grey),title:Text(isLegacy?(loan['loan_label'] as String? ?? 'وام قبلی شماره ${loan['id']}'):'وام شماره ${loan['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\nتاریخ: ${date==null?'ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),trailing:PopupMenuButton<String>(onSelected:(v){if(isLegacy){if(v=='pay')payLegacyLoan(loan);if(v=='settle')settleMemberLoan(loan);if(v=='edit')editLegacyLoan(loan);if(v=='delete')deleteLegacyLoan(loan);}else{if(v=='pay')payCurrentLoan(loan);if(v=='settle')settleMemberLoan(loan);if(v=='edit')editCurrentLoan(loan);if(v=='delete')deleteCurrentLoan(loan);}},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت پرداخت')),PopupMenuItem(value:'settle',child:Text('تسویه وام')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))]),children:[_detailLine('اصل وام',money(principal,widget.currency)),_detailLine('مانده بدهی',money(remaining,widget.currency)),_detailLine('اقساط معوق','${faDigits(overdue.toString())} قسط'),Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),child:SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:()=>isLegacy?payLegacyLoan(loan):payCurrentLoan(loan),icon:const Icon(Icons.payments_outlined),label:const Text('ثبت تراکنش پرداخت قسط / بازپرداخت وام')))),if(!isLegacy)...(loan['installments'] as List<Map<String,Object?>>).map((i){final amount=(i['amount'] as num).toInt(),paid=(i['paid_amount'] as num).toInt();final due=DateTime.parse(i['due_date'] as String);return ListTile(title:Text('قسط ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)}'),trailing:paid<amount?IconButton(icon:const Icon(Icons.payment),onPressed:()=>payInstallmentFromMember(i)):const Icon(Icons.check_circle,color:Colors.green));})]));
+    final isLegacy=loan['history_type']=='legacy';
+    final principal=(loan['principal'] as num?)?.toInt()??0;
+    final remaining=(loan['remaining'] as num?)?.toInt()??0;
+    final date=isLegacy?parseLegacyDate(loan['issued_at_raw'] as String?):parseLegacyDate(loan['issued_at'] as String?);
+    final installments=loan['installments'] as List<Map<String,Object?>>? ?? const [];
+    final defaultPayment=installments.where((i)=>(i['amount'] as num).toInt()>(i['paid_amount'] as num).toInt()).map((i)=>(i['amount'] as num).toInt()-(i['paid_amount'] as num).toInt()).firstOrNull??remaining;
+    final overdue=isLegacy?(loan['overdue_count'] as int?)??0:installments.where((i){final due=DateTime.tryParse(i['due_date'] as String? ?? '');return due!=null&&due.isBefore(DateTime.now())&&(i['paid_amount'] as num)<(i['amount'] as num);}).length;
+    return Card(child:ExpansionTile(
+      leading:Icon(Icons.account_balance_wallet_outlined,color:remaining>0?Colors.teal:Colors.grey),
+      title:Text(isLegacy?(loan['loan_label'] as String? ?? 'وام قبلی شماره ${loan['id']}'):'وام شماره ${loan['id']}',style:const TextStyle(fontWeight:FontWeight.bold)),
+      subtitle:Text('اصل: ${money(principal,widget.currency)} • مانده: ${money(remaining,widget.currency)}\\nتاریخ: ${date==null?'ثبت نشده':jalali(date)} • معوق: ${faDigits(overdue.toString())} قسط'),
+      trailing:PopupMenuButton<String>(onSelected:(v){if(isLegacy){if(v=='pay')payLegacyLoan(loan);if(v=='settle')settleMemberLoan(loan);if(v=='edit')editLegacyLoan(loan);if(v=='delete')deleteLegacyLoan(loan);}else{if(v=='pay')payCurrentLoan(loan);if(v=='settle')settleMemberLoan(loan);if(v=='edit')editCurrentLoan(loan);if(v=='delete')deleteCurrentLoan(loan);}},itemBuilder:(_)=>const [PopupMenuItem(value:'pay',child:Text('ثبت پرداخت')),PopupMenuItem(value:'settle',child:Text('تسویه وام')),PopupMenuItem(value:'edit',child:Text('ویرایش وام')),PopupMenuItem(value:'delete',child:Text('حذف وام'))]),
+      children:[
+        _detailLine('اصل وام',money(principal,widget.currency)),
+        _detailLine('مانده بدهی',money(remaining,widget.currency)),
+        _detailLine('اقساط معوق','${faDigits(overdue.toString())} قسط'),
+        if(!isLegacy&&remaining>0)_memberLoanPaymentPanel(loan,defaultPayment,remaining),
+        if(!isLegacy)...installments.map((i){final amount=(i['amount'] as num).toInt(),paid=(i['paid_amount'] as num).toInt();final due=DateTime.parse(i['due_date'] as String);return ListTile(title:Text('قسط ${jalali(due)}'),subtitle:Text('${money(paid,widget.currency)} از ${money(amount,widget.currency)}'),trailing:paid<amount?const Icon(Icons.hourglass_bottom):const Icon(Icons.check_circle,color:Colors.green));}),
+      ],
+    ));
+  }
+
+  Widget _memberLoanPaymentPanel(Map<String,Object?> loan,int defaultPayment,int remaining){
+    final amount=TextEditingController(text:groupedNumber(defaultPayment>remaining?remaining:defaultPayment));
+    var affectAccount=true;
+    var paymentDate=DateTime.now();
+    return StatefulBuilder(builder:(context,setPanelState)=>Padding(
+      padding:const EdgeInsets.fromLTRB(14,12,14,16),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('پرداخت اقساط',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        TextField(controller:amount,keyboardType:TextInputType.number,inputFormatters:[ThousandsSeparatorInputFormatter()],decoration:InputDecoration(labelText:'مبلغ پرداخت به ${widget.currency}',helperText:'مبلغ پیش‌فرض برابر مانده اولین قسط پرداخت‌نشده است؛ قابل تغییر است.')),
+        const SizedBox(height:6),
+        OutlinedButton.icon(onPressed:()async{final picked=await showJalaliDatePicker(context:context,initialDate:paymentDate,firstDate:DateTime(2000),lastDate:DateTime(2100));if(picked!=null)setPanelState(()=>paymentDate=picked);},icon:const Icon(Icons.calendar_month),label:Text('تاریخ پرداخت: ${jalali(paymentDate)}')),
+        CheckboxListTile(contentPadding:EdgeInsets.zero,value:affectAccount,onChanged:(v)=>setPanelState(()=>affectAccount=v??true),title:const Text('تأثیر در موجودی حساب صندوق')),
+        SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:()async{
+          final value=_parseMoney(amount.text);
+          if(value==null||value<=0||value>remaining){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('مبلغ باید بیشتر از صفر و حداکثر ${money(remaining,widget.currency)} باشد.')));return;}
+          final accountId=await _chooseFundAccount();if(accountId==null)return;
+          if(affectAccount){final approved=await confirmAccountMovement(context:context,fundId:widget.fundId,accountId:accountId,amount:value,incoming:true,currency:widget.currency,title:'تأیید دریافت بازپرداخت وام عضو');if(!approved)return;}
+          try{await AppDatabase.instance.payLoanRecord(source:'standard',id:loan['id'] as int,amount:value,date:paymentDate,accountId:accountId,affectAccountBalance:affectAccount);if(mounted)setState(()=>revision++);}
+          catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ثبت پرداخت ناموفق بود: $e')));}
+        },icon:const Icon(Icons.save),label:const Text('ثبت پرداخت اقساط'))),
+      ]),
+    ));
   }
   Future<int?> _chooseFundAccount()async{
     var accounts=await AppDatabase.instance.accounts(widget.fundId);
