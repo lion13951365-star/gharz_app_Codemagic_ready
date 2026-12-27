@@ -5,6 +5,7 @@ import '../utils/formatters.dart';
 import '../utils/jalali_date_picker.dart';
 import '../utils/loan_totals.dart';
 import '../widgets/payment_history_editor.dart';
+import '../widgets/global_app_controls.dart';
 
 class _LoanHeaderEditor extends StatefulWidget {
   final Map<String,Object?> loan;
@@ -141,6 +142,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
   void initState() {
     super.initState();
     loans = widget.loans.map((e) => Map<String,Object?>.from(e)).toList();
+    GlobalAppControls.dataRevision.addListener(_globalRefresh);
     WidgetsBinding.instance.addPostFrameCallback((_)=>_refresh());
   }
 
@@ -238,6 +240,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     }
     return null;
   }
+
+  void _globalRefresh(){if(mounted)_refresh();}
 
   Future<void> _refresh() async {
     await AppDatabase.instance.ensureMemberLoanInstallments(widget.fundId,widget.memberId);
@@ -547,7 +551,7 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
 
   @override
   @override
-  void dispose(){super.dispose();}
+  void dispose(){GlobalAppControls.dataRevision.removeListener(_globalRefresh);super.dispose();}
 
   @override
   Widget build(BuildContext context) {
