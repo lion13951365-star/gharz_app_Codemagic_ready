@@ -36,7 +36,7 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
   Future<void> _syncDirtyState() async {
     try {
       final db = await AppDatabase.instance.database;
-      final rows = await db.query('operation_history', columns: ['id'], limit: 1);
+      final rows = await db.query('operation_history', columns: ['id'], where: 'is_saved=0', limit: 1);
       final dirty = rows.isNotEmpty;
       if (GlobalAppControls.hasUnsavedChanges.value != dirty) {
         GlobalAppControls.hasUnsavedChanges.value = dirty;
