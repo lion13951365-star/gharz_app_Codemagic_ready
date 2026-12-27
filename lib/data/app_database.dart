@@ -1710,6 +1710,7 @@ Future<String> redoGlobalOperation(int fundId) async {
  final rows=await d.query('operation_history',where:'fund_id=? AND operation_key=? AND undone=1',whereArgs:[fundId,key],orderBy:'id ASC');
  const allowed=<String>{'funds','fund_control_settings','fund_accounts','account_transfers','auxiliary_funds','auxiliary_fund_transactions','fund_share_rates','miscellaneous_loans','miscellaneous_loan_payments','petty_cash_transactions','historical_loan_totals','historical_loan_entries','member_exit_records','unclaimed_money','members','member_groups','transactions','loans','installments','legacy_loan_records'};
  await d.transaction((tx)async{
+  await tx.insert('app_settings',{'key':'global_history_suspended','value':'1'},conflictAlgorithm:ConflictAlgorithm.replace);
   for(final history in rows){
    final event=Map<String,dynamic>.from(jsonDecode(history['redo_payload'] as String) as Map);
    final table=event['table'] as String;
