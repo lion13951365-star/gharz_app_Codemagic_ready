@@ -421,6 +421,7 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         body:ListView(padding:const EdgeInsets.all(12),children:[
           PaymentHistoryEditor(
             fundId:widget.fundId,
+            memberId:widget.memberId,
             title:'واریزی‌های سهم ماهانه',
             currency:widget.currency,
             suggestedAmount:suggested,
