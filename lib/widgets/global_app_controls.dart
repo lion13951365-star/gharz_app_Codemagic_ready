@@ -135,11 +135,23 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       if (rows.isEmpty) throw StateError('صندوق انتخاب‌شده مشخص نیست.');
       final fundId = int.tryParse((rows.first['value'] ?? '').toString());
       if (fundId == null) throw StateError('شناسهٔ صندوق معتبر نیست.');
-      await AppDatabase.instance.redoGlobalOperation(fundId);
+      final message = await AppDatabase.instance.redoGlobalOperation(fundId);
       if (!mounted) return;
-      // Successful Redo is intentionally silent; errors are still reported.
       GlobalAppControls.dataRevision.value++;
-      await GlobalAppControls.refreshCurrent?.call();
+      // Always show the database result: previously a no-op (empty redo stack)
+      // looked exactly like a broken button because the success path was silent.
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+      try {
+        await GlobalAppControls.refreshCurrent?.call();
+        await GlobalAppControls.refresh?.call();
+      } catch (refreshError) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('عملیات انجام مجدد شد، اما تازه‌سازی صفحه خطا داشت: $refreshError')));
+      }
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text('انجام مجدد نشد: $error')));
