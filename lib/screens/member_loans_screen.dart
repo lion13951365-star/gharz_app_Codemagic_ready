@@ -241,7 +241,15 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     return null;
   }
 
-  void _globalRefresh(){if(mounted)_refresh();}
+  // Force the member-loans detail view to rebuild immediately on global redo/undo,
+  // then reload the installment and payment data from SQLite in the same screen.
+  void _globalRefresh(){
+    if(!mounted)return;
+    setState((){});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if(mounted)_refresh();
+    });
+  }
 
   Future<void> _refresh() async {
     await AppDatabase.instance.ensureMemberLoanInstallments(widget.fundId,widget.memberId);
