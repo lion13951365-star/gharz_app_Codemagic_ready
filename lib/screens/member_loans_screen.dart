@@ -480,6 +480,46 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
     await _refresh();
   }
 
+  Future<void> _editLoanPaymentHistory(Map<String,Object?> loan) async {
+    final legacy=loan['history_type']=='legacy';
+    final id=_int(loan['id']);
+    Future<List<Map<String,Object?>>> loadHistory() async {
+      final db=await AppDatabase.instance.database;
+      if(!legacy){
+        return db.query('transactions',where:'fund_id=? AND member_id=? AND loan_id=? AND type=?',whereArgs:[widget.fundId,widget.memberId,id,'loan_payment'],orderBy:'id DESC');
+      }
+      return db.rawQuery("SELECT id,date,amount,loan_id,installment_id,period,account_id FROM transactions WHERE fund_id=? AND member_id=? AND type='loan_payment' AND (period LIKE ? OR period LIKE ?) ORDER BY id DESC",[widget.fundId,widget.memberId,'member-legacy-loan:$id:%','managed-legacy-loan:$id:%']);
+    }
+    final history=(loan['payment_history'] as List? ?? const []).cast<Map<String,Object?>>();
+    if(!mounted)return;
+    await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('سوابق پرداخت و حذف آخرین ثبت'),
+      content:SingleChildScrollView(child:PaymentHistoryEditor(
+        title:'تمام پرداخت‌های این وام',
+        currency:widget.currency,
+        fundId:widget.fundId,
+        memberId:widget.memberId,
+        reloadHistory:loadHistory,
+        suggestedAmount:0,
+        history:history,
+        onSave:(value,date,accountId,affect)async{
+          await AppDatabase.instance.payLoanRecord(source:legacy?'member_legacy':'standard',id:id,amount:value,date:date,accountId:accountId,affectAccountBalance:affect);
+          await _refresh();
+        },
+        onEdit:(row,value,date,accountId,affect)async{
+          await AppDatabase.instance.editLoanPaymentTransaction(transactionId:_int(row['id']),amount:value,date:date,accountId:accountId,affectAccountBalance:affect);
+          await _refresh();
+        },
+        onDelete:(row,affect)async{
+          await AppDatabase.instance.deleteTransaction(_int(row['id']),affectAccountBalance:affect);
+          await _refresh();
+        },
+      )),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن'))],
+    ));
+    await _refresh();
+  }
+
   Future<void> _openLoanPayment(Map<String,Object?> loan) async {
     final legacy=loan['history_type']=='legacy';
     final id=_int(loan['id']);
@@ -545,6 +585,8 @@ class _MemberLoansScreenState extends State<MemberLoansScreen> {
           ]),
           const Divider(height:24),
           FilledButton.icon(onPressed:remaining>0?()=>_openLoanPayment(loan):null,icon:const Icon(Icons.payments_outlined),label:const Text('ثبت پرداخت اقساط'),style:FilledButton.styleFrom(minimumSize:const Size.fromHeight(48))),
+          const SizedBox(height:6),
+          OutlinedButton.icon(onPressed:()=>_editLoanPaymentHistory(loan),icon:const Icon(Icons.history),label:const Text('سوابق و ویرایش / حذف پرداخت‌ها')),
           const SizedBox(height:8),
           Align(alignment:AlignmentDirectional.centerEnd,child:OutlinedButton.icon(
             onPressed:()=>_deleteSelectedLoan(loan),
