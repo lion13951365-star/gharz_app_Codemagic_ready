@@ -86,6 +86,10 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
     try {
       await AppDatabase.instance.discardDraftChanges();
       GlobalAppControls.hasUnsavedChanges.value = false;
+      // Discard replaces the working database file; notify every open screen so
+      // loan/member/transaction widgets cannot keep stale in-memory rows.
+      GlobalAppControls.dataRevision.value++;
+      await GlobalAppControls.refreshCurrent?.call();
       await GlobalAppControls.refresh?.call();
       if (!mounted) return;
     } catch (error) {
