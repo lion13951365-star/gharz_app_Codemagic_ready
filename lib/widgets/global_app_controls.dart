@@ -89,7 +89,6 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       // Discard replaces the working database file; notify every open screen so
       // loan/member/transaction widgets cannot keep stale in-memory rows.
       GlobalAppControls.dataRevision.value++;
-      await GlobalAppControls.refreshCurrent?.call();
       await GlobalAppControls.refresh?.call();
       if (!mounted) return;
     } catch (error) {
@@ -148,8 +147,8 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
       try {
-        await GlobalAppControls.refreshCurrent?.call();
-        await GlobalAppControls.refresh?.call();
+        // Screen-level listeners refresh the open view. Do not reload AppShell,
+        // because its keyed page tree would destroy nested detail/navigation state.
       } catch (refreshError) {
         if (!mounted) return;
         ScaffoldMessenger.of(context)
