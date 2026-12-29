@@ -1709,11 +1709,16 @@ Future<String> undoGlobalOperation(int fundId) async {
    final pkInfo=await tx.rawQuery('PRAGMA table_info("$table")');
    final pk=(pkInfo.firstWhere((x)=>(x['pk'] as num).toInt()>0)['name'] as String);
    final action=event['action'] as String;
-   if(action=='insert'||event['before']==null){await tx.delete(table,where:'"$pk"=?',whereArgs:[event['pk']]);}
-   else{
+   if(action=='insert'||event['before']==null){
+    await tx.delete(table,where:'"$pk"=?',whereArgs:[event['pk']]);
+   }else{
     final row=Map<String,Object?>.from(event['before'] as Map);
-    final columns=row.keys.toList();
-    await tx.rawInsert('INSERT OR REPLACE INTO "$table" (${columns.map((x)=>'"$x"').join(',')}) VALUES (${List.filled(columns.length,'?').join(',')})',columns.map((x)=>row[x]).toList());
+    if(action=='update'){
+     final changed=await tx.update(table,row,where:'"$pk"=?',whereArgs:[event['pk']]);
+     if(changed==0)await tx.insert(table,row);
+    }else{
+     await tx.insert(table,row);
+    }
    }
   }
   await tx.update('operation_history',{'undone':1,'is_saved':0},where:'fund_id=? AND operation_key=? AND undone=0',whereArgs:[fundId,key]);
@@ -1737,11 +1742,16 @@ Future<String> redoGlobalOperation(int fundId) async {
    final pkInfo=await tx.rawQuery('PRAGMA table_info("$table")');
    final pk=(pkInfo.firstWhere((x)=>(x['pk'] as num).toInt()>0)['name'] as String);
    final action=event['action'] as String;
-   if(action=='delete'||event['after']==null){await tx.delete(table,where:'"$pk"=?',whereArgs:[event['pk']]);}
-   else{
+   if(action=='delete'||event['after']==null){
+    await tx.delete(table,where:'"$pk"=?',whereArgs:[event['pk']]);
+   }else{
     final row=Map<String,Object?>.from(event['after'] as Map);
-    final columns=row.keys.toList();
-    await tx.rawInsert('INSERT OR REPLACE INTO "$table" (${columns.map((x)=>'"$x"').join(',')}) VALUES (${List.filled(columns.length,'?').join(',')})',columns.map((x)=>row[x]).toList());
+    if(action=='update'){
+     final changed=await tx.update(table,row,where:'"$pk"=?',whereArgs:[event['pk']]);
+     if(changed==0)await tx.insert(table,row);
+    }else{
+     await tx.insert(table,row);
+    }
    }
   }
   await tx.update('operation_history',{'undone':0,'is_saved':0},where:'fund_id=? AND operation_key=? AND undone=1',whereArgs:[fundId,key]);
