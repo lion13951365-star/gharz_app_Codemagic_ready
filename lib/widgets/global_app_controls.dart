@@ -118,7 +118,6 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       if (!mounted) return;
       // Successful Undo is intentionally silent; errors are still reported.
       GlobalAppControls.dataRevision.value++;
-      await GlobalAppControls.refreshCurrent?.call();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -146,15 +145,8 @@ class _GlobalUndoBarState extends State<GlobalUndoBar> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));
-      try {
-        // Screen-level listeners refresh the open view. Do not reload AppShell,
-        // because its keyed page tree would destroy nested detail/navigation state.
-      } catch (refreshError) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text('عملیات انجام مجدد شد، اما تازه‌سازی صفحه خطا داشت: $refreshError')));
-      }
+      // Screen-level listeners refresh the open view; avoid reloading AppShell,
+      // which previously recreated keyed pages and reset nested detail state.
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text('انجام مجدد نشد: $error')));
